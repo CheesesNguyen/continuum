@@ -98,37 +98,37 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SCHM-01 | — | Pending |
-| SCHM-02 | — | Pending |
-| SCHM-03 | — | Pending |
-| SCHM-04 | — | Pending |
-| SCHM-05 | — | Pending |
-| SCHM-06 | — | Pending |
-| SCHM-07 | — | Pending |
-| BAWS-01 | — | Pending |
-| BAWS-02 | — | Pending |
-| BAWS-03 | — | Pending |
-| BAWS-04 | — | Pending |
-| BAWS-05 | — | Pending |
-| BAWS-06 | — | Pending |
-| BAWS-07 | — | Pending |
-| DEVW-01 | — | Pending |
-| DEVW-02 | — | Pending |
-| DEVW-03 | — | Pending |
-| DEVW-04 | — | Pending |
-| DEVW-05 | — | Pending |
-| DEVW-06 | — | Pending |
-| DEVW-07 | — | Pending |
-| DEVW-08 | — | Pending |
-| PLAT-01 | — | Pending |
-| PLAT-02 | — | Pending |
-| PLAT-03 | — | Pending |
+| SCHM-01 | 1 | Pending |
+| SCHM-02 | 1 | Pending |
+| SCHM-03 | 1 | Pending |
+| SCHM-04 | 1 | Pending |
+| SCHM-05 | 1 | Pending |
+| SCHM-06 | 1 | Pending |
+| SCHM-07 | 1 | Pending |
+| BAWS-01 | 2 | Pending |
+| BAWS-02 | 2 | Pending |
+| BAWS-03 | 2 | Pending |
+| BAWS-04 | 3 | Pending |
+| BAWS-05 | 3 | Pending |
+| BAWS-06 | 3 | Pending |
+| BAWS-07 | 3 | Pending |
+| DEVW-01 | 4 | Pending |
+| DEVW-02 | 4 | Pending |
+| DEVW-03 | 4 | Pending |
+| DEVW-04 | 4 | Pending |
+| DEVW-05 | 4 | Pending |
+| DEVW-06 | 5 | Pending |
+| DEVW-07 | 5 | Pending |
+| DEVW-08 | 4 | Pending |
+| PLAT-01 | 1 | Pending |
+| PLAT-02 | 1 | Pending |
+| PLAT-03 | 1 | Pending |
 
 **Coverage:**
 - v1 requirements: 25 total
-- Mapped to phases: 0
-- Unmapped: 25 ⚠️
+- Mapped to phases: 25
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-05-29*
-*Last updated: 2026-05-29 after initial definition*
+*Last updated: 2026-05-29 after roadmap creation*
