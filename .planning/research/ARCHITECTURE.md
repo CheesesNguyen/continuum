@@ -1,289 +1,121 @@
 # Architecture Patterns
 
-**Domain:** AI-integrated SDLC platform (BA View + DEV Workflow)
+**Domain:** Host-agnostic workflow protocol for BA, DEV and Tester
 **Researched:** 2026-05-29
+**Revised:** 2026-11-25 after host-agnostic pivot (ADR-0001..0003). The two-surface Electron + Claude Code architecture is replaced; previous version in git history.
+
+Vocabulary: [GLOSSARY.md](../../GLOSSARY.md).
 
 ## Recommended Architecture
 
-Continuum is a two-surface system connected by a shared contract schema:
+Continuum has no runtime of its own. It is a protocol stored in the repo, a deterministic CLI that enforces it, and skills that let any Host Agent follow it.
 
 ```
-+---------------------------+       +----------------------------+
-|       BA View             |       |      DEV Workflow          |
-|    (Electron App)         |       |  (Claude Code Extension)  |
-+---------------------------+       +----------------------------+
-|  Renderer (React)         |       |  Hooks (PreToolUse/Stop)  |
-|  Preload (contextBridge)  |       |  Skills (.md instructions)|
-|  Main (Node.js)           |       |  Rules (CLAUDE.md)        |
-+---------------------------+       +----------------------------+
-         |                                     |
-         v                                     v
-+---------------------------+       +----------------------------+
-|  Local Store (SQLite)     |       |  .continuum/ in project    |
-|  ~/.continuum/artifacts/  |       |  (reads BA artifacts)      |
-+---------------------------+       +----------------------------+
-         |                                     ^
-         +----------> Contract Schema <--------+
-                    (JSON Schema validated)
-         |
-         v
-+---------------------------+
-|  Claude API (Shared)      |
-|  - BA conversations       |
-|  - Gate reviews           |
-+---------------------------+
+  BA's Host Agent          DEV's Host Agent          Tester's Host Agent
+ (Claude/Kiro/Codex/AG)   (any of the four)          (any of the four)
+ ┌──────────────────┐     ┌──────────────────┐       ┌──────────────────┐
+ │ Base/own skills  │     │ Base/own skills  │       │ Base/own skills  │
+ │ Adapter wiring   │     │ hooks (Tier 2)   │       │ Adapter wiring   │
+ └────────┬─────────┘     └────────┬─────────┘       └────────┬─────────┘
+          │  continuum CLI          │  continuum CLI           │  continuum CLI
+          ▼                         ▼                          ▼
+ ┌───────────────────────── code repo ──────────────────────────────────┐
+ │ .continuum/  Contract Versions · Decisions · Test Spec · state files │
+ │ src/ … (code)        tests/continuum/ … (Tester-owned tests)          │
+ └───────┬──────────────────────────────┬───────────────────────────────┘
+         │ publish (one-way)            │ PR
+         ▼                              ▼
+ ┌─────────────────┐  comments,  ┌─────────────────────────────┐
+ │ Confluence      │  Sign-off   │ CI: continuum verify        │
+ │ (Review Surface)│ ──────────▶ │ (authoritative backstop)    │
+ └─────────────────┘  pulled in  └─────────────────────────────┘
+ ┌─────────────────┐
+ │ Jira (mirror)   │ ◀── status, Escalations, Defects (one-way)
+ └─────────────────┘
 ```
 
 ## Component Boundaries
 
-### 1. BA View (Electron Desktop App)
-
-| Layer | Responsibility | Technology |
-|-------|---------------|------------|
-| Renderer Process | UI, conversation display, artifact editing, docx export | React + TypeScript |
-| Preload Script | Controlled API surface via contextBridge | Electron contextBridge |
-| Main Process | File I/O, SQLite, Claude API calls, window management | Node.js, better-sqlite3 |
-| AI Service | Conversation management, prompt construction, streaming | Claude API (Messages API) |
-
-**Security boundaries:**
-- `nodeIntegration: false`, `contextIsolation: true`
-- Renderer never touches filesystem or network directly
-- All Claude API calls go through main process (API key never in renderer)
-- IPC channels are typed and validated
-
-### 2. DEV Workflow (Claude Code Extension)
-
-| Layer | Responsibility | Technology |
-|-------|---------------|------------|
-| Hooks | Gate enforcement (PreToolUse, Stop) | Shell scripts / Node.js |
-| Skills | Phase-specific instructions loaded on demand | Markdown files |
-| Rules | Always-on project conventions | CLAUDE.md |
-| Artifact Reader | Parse and validate BA artifacts from `.continuum/` | JSON Schema validation |
-
-**Trust boundary:**
-- Hooks are workspace-trust-gated (user must approve)
-- Skills activate contextually (not always in memory)
-- Rules are passive text injection (no execution)
-- Exit-code-based control flow (fail-closed)
-
-### 3. Contract Schema (Shared Bridge)
-
-| Aspect | Detail |
-|--------|--------|
-| Format | JSON files validated against JSON Schema |
-| Location (BA side) | `~/.continuum/artifacts/{project-id}/` |
-| Location (DEV side) | `.continuum/` in project root (synced subset) |
-| Versioning | Schema version field in every artifact |
-| Validation | At write (BA View) and at read (DEV hooks) |
-
-### 4. AI Integration Layer
-
-| Concern | Approach |
-|---------|----------|
-| Provider | Claude API only (V1) |
-| BA conversations | Streaming via Messages API, conversation stored locally |
-| Gate reviews | Single-shot analysis of diff vs. artifact |
-| Token optimization | Structured prompts, artifact summarization, conversation pruning |
-| Key management | Main process only, never exposed to renderer |
+| Component | Owns | Never does |
+|-----------|------|-----------|
+| **Formats** (`.continuum/`) | Contract Versions, Decisions, Test Spec, Workflow state, Sign-off records (mirrors) | Hold anything only a host can read |
+| **CLI** | State transitions, Readiness Gate, Contract/Test Spec validation, `verify`, Confluence/Jira REST, docx export | Call an LLM; trust a Sign-off it cannot confirm on the Review Surface |
+| **Base Skills** | Default method inside each Slot (elicitation, decomposition, phase planning, test design…) | Change state directly — they call the CLI |
+| **Adapters** | Copy/symlink skills to the host's dirs, wire `AGENTS.md`, install hooks and reviewer subagent | Contain Workflow logic (if an Adapter needs logic, it belongs in the CLI) |
+| **Hooks (Tier 2)** | Early, in-host blocking (e.g. DEV agent editing Tester tests, writes before Contract Ready) | Be the only enforcement — CI repeats every rule |
+| **CI (`verify`)** | Final, host-independent enforcement on every PR | Depend on which host produced the change |
+| **Confluence** | Human review: comments and Sign-off | Hold authoritative Contract content (ADR-0002) |
+| **Jira** | Notifying humans: Ready for Dev, Escalations, Defects | Hold authoritative state |
 
 ## Data Flow
 
-### Flow 1: BA Creates Requirements
+### BA → Contract Ready → Handoff
+1. BA runs the BA Workflow in their host; skills elicit and decompose; CLI validates as they go.
+2. *Publish* Step: host commits `.continuum/` on a branch, opens a PR; CLI creates an immutable Contract Version and publishes it to Confluence (comment-only).
+3. Reviewers comment; BA's agent pulls comments; BA resolves each into a Decision; new version if content changes (prior Sign-offs invalidated, open comments carried forward).
+4. Required Reviewers (Tester mandatory) give Sign-off on Confluence; CLI confirms each against Confluence and mirrors it into the repo.
+5. Readiness Gate passes + all Sign-offs → Contract Ready → `.continuum/`-only PR auto-merges → **Handoff**; Jira story → Ready for Dev.
 
-```
-BA interacts with UI (Renderer)
-  → IPC invoke("ai:sendMessage", payload)
-    → Main process constructs prompt with context
-      → Claude API (streaming response)
-    → Main process stores conversation turn (SQLite)
-  → IPC response streams back to Renderer
-  → BA refines, then "publishes" artifact
-    → Main process validates against Contract Schema
-    → Main process writes to ~/.continuum/artifacts/{project}/
-```
+### After Handoff (DEV and Tester in parallel)
+- **DEV:** starts DEV Workflow in own host → plan → phases → after each phase a Gate: fresh-context reviewer compares against Contract + Decisions, Tester's tests run. Pass → continue autonomously. Serious drift / unanswerable question → **Escalation** (state file + Jira issue to owning Role) → answer becomes Decision or Change → DEV resumes.
+- **Tester:** Test Design from the Contract Version without reading code → Test Spec → automatable cases written into `tests/continuum/` (DEV agents may not edit) → Verify when code is done → failed case = **Defect** routed to DEV / BA / Tester.
 
-### Flow 2: DEV Syncs Artifacts to Project
-
-```
-DEV runs sync command (or hook triggers on session start)
-  → Reads from ~/.continuum/artifacts/{project}/
-  → Copies validated subset to .continuum/ in project root
-  → Schema validation at copy boundary
-  → .continuum/ is gitignored (artifacts are reference, not source)
-```
-
-### Flow 3: DEV Hits a Gate
-
-```
-Claude Code attempts tool use (e.g., file write)
-  → PreToolUse hook fires
-    → Hook reads .continuum/current-phase.json
-    → Hook reads relevant artifact (use-case, acceptance-criteria)
-    → Hook calls Claude API for drift analysis (diff vs. artifact)
-    → If drift detected: exit 1 (blocks tool use), shows deviation
-    → If aligned: exit 0 (allows tool use to proceed)
-```
-
-### Flow 4: BA Exports for Stakeholders
-
-```
-BA clicks "Export" in UI
-  → Renderer sends IPC invoke("export:docx", artifactIds)
-  → Main process reads artifacts from SQLite/filesystem
-  → Main process renders to docx template (docx-templater or similar)
-  → Save dialog → filesystem write
-```
+### Host Switch
+All state is in `.continuum/`. A new host reads `AGENTS.md`, finds the active Workflow and Step via the CLI, and continues. Personal skills missing on the new host fall back to Base Skills.
 
 ## Patterns to Follow
 
-### Pattern 1: IPC Channel Registry (Type-Safe IPC)
-
-Define all IPC channels in a shared types package. Both main and renderer import from it.
-
-```typescript
-// packages/shared/src/ipc-channels.ts
-export const IPC = {
-  AI_SEND_MESSAGE: 'ai:sendMessage',
-  AI_CANCEL: 'ai:cancel',
-  ARTIFACT_SAVE: 'artifact:save',
-  ARTIFACT_LIST: 'artifact:list',
-  EXPORT_DOCX: 'export:docx',
-} as const;
-
-export interface IpcHandlers {
-  [IPC.AI_SEND_MESSAGE]: (payload: SendMessagePayload) => AsyncGenerator<StreamChunk>;
-  [IPC.ARTIFACT_SAVE]: (artifact: Artifact) => SaveResult;
-  [IPC.ARTIFACT_LIST]: (projectId: string) => ArtifactSummary[];
-}
-```
-
-### Pattern 2: Schema-First Artifact Design
-
-Every artifact type has a JSON Schema definition. Validation happens at both boundaries.
-
-```typescript
-// packages/schema/src/use-case.schema.ts
-export const useCaseSchema = {
-  $schema: 'https://json-schema.org/draft/2020-12/schema',
-  type: 'object',
-  required: ['id', 'version', 'title', 'actors', 'preconditions', 'flow', 'acceptanceCriteria'],
-  properties: {
-    id: { type: 'string', format: 'uuid' },
-    version: { type: 'integer', minimum: 1 },
-    schemaVersion: { const: '1.0.0' },
-    title: { type: 'string', minLength: 1 },
-    actors: { type: 'array', items: { type: 'string' }, minItems: 1 },
-    preconditions: { type: 'array', items: { type: 'string' } },
-    flow: { type: 'array', items: { $ref: '#/$defs/step' } },
-    acceptanceCriteria: { type: 'array', items: { $ref: '#/$defs/criterion' } },
-  }
-};
-```
-
-### Pattern 3: Conversation Pruning for Token Efficiency
-
-Since the platform pays tokens, aggressive context management is essential.
-
-```typescript
-// Conversation window strategy
-interface ConversationConfig {
-  maxTurns: 20;           // Keep last N turns in context
-  summaryThreshold: 10;   // Summarize after N turns
-  artifactContext: 'relevant-only'; // Only include artifacts referenced in current task
-}
-```
-
-### Pattern 4: Offline-First with Optional Sync
-
-SQLite is the source of truth. Cloud sync is additive, not required.
-
-```
-Write path:  UI → Main Process → SQLite (immediate) → Sync queue (eventual)
-Read path:   UI → Main Process → SQLite (always local, always fast)
-```
+- **Content flows out, feedback flows in.** Repo is the only place Contract content changes; everything external is a projection or a source of comments.
+- **Deterministic core, probabilistic edges.** Anything checkable by code (IDs, coverage, signatures, states) is the CLI's job; LLMs only do judgment inside Slots and the Gate reviewer.
+- **Verify at the boundary you trust.** Sign-off is confirmed on Confluence, not from repo files; Tester-test immutability is enforced in CI, not only by hooks.
+- **Immutable versions.** Every review, Sign-off, Test Spec and Handoff points at a Contract Version ID.
+- **Lowest common denominator in the core.** If only some hosts support a mechanism, it is a Tier 2 enhancement, never required for correctness.
 
 ## Anti-Patterns to Avoid
 
-### Anti-Pattern 1: Renderer-Side AI Calls
-**What:** Making Claude API calls from the renderer process.
-**Why bad:** Exposes API key, bypasses rate limiting, breaks offline story.
-**Instead:** All AI calls go through main process IPC handlers.
-
-### Anti-Pattern 2: Monolithic Artifact Files
-**What:** Storing all BA output in one large JSON file per project.
-**Why bad:** Merge conflicts, large reads for small queries, hard to version individual pieces.
-**Instead:** One file per artifact (use-case, constraint, decision), linked by project manifest.
-
-### Anti-Pattern 3: DEV Hooks Calling Claude API Directly
-**What:** Each hook makes its own API call for gate review.
-**Why bad:** No token budgeting, no caching, no rate limiting, expensive.
-**Instead:** Gate reviews go through a local service layer that manages token budget and caches recent reviews.
-
-### Anti-Pattern 4: Tight Coupling Between BA View and DEV Workflow
-**What:** DEV workflow importing BA View code or depending on BA View being installed.
-**Why bad:** Different users, different machines, different lifecycles.
-**Instead:** Contract Schema is the only coupling. DEV reads files, never imports BA code.
+- **Logic in Adapters.** Four copies of the same rule drift apart. Adapters are wiring only.
+- **Using host-native plan storage as state** (Antigravity brain dir, Kiro specs, Claude session). Breaks Host Switch.
+- **Agent-writable approvals.** Any approval or Sign-off an agent can create by writing a file is forgeable.
+- **Two-way sync with Confluence/Jira.** Conflicts and silent loss (ADR-0002).
+- **DEV agent writing the tests that judge it.** Collapses the independent check (ADR-0003).
 
 ## Build Order (Dependencies)
 
-The components have clear dependency ordering:
+See [ROADMAP.md](../ROADMAP.md). Formats + CLI → BA Workflow on Claude Code → Kiro + Host Switch (validate the abstraction early) → Review/Sign-off/Handoff → DEV Workflow + Gates + CI → Tester Workflows → Codex, Antigravity, end-to-end.
 
-```
-Phase 1: Contract Schema (packages/schema)
-  ↓ no dependencies, everything else depends on this
-Phase 2: BA View Core (Electron shell + SQLite + basic UI)
-  ↓ depends on schema for artifact validation
-Phase 3: AI Integration (conversation engine in main process)
-  ↓ depends on BA View shell for IPC, schema for structured output
-Phase 4: DEV Workflow (hooks + skills + rules)
-  ↓ depends on schema for artifact reading, independent of BA View code
-Phase 5: Sync Layer (BA artifacts → project .continuum/)
-  ↓ depends on schema, BA artifact storage format, DEV read format
-Phase 6: Export (docx generation)
-  ↓ depends on schema, BA artifacts existing
-```
-
-**Key insight:** Schema must be designed and stabilized first. Getting the schema wrong means both BA View and DEV Workflow build on a broken foundation. This aligns with the project's "schema-first" constraint.
-
-## Monorepo Structure
+## Repository Structure (proposed, settle in Phase 1)
 
 ```
 continuum/
 ├── packages/
-│   ├── schema/           # Contract artifact schemas (JSON Schema + TS types)
-│   ├── shared/           # IPC types, constants, utilities
-│   ├── ba-main/          # Electron main process
-│   ├── ba-renderer/      # React UI (Vite-bundled)
-│   ├── ba-preload/       # Preload scripts
-│   ├── ai-service/       # Claude API wrapper, token management
-│   └── dev-extension/    # Claude Code hooks, skills, rules
-├── .continuum/           # (in target projects) synced artifacts
-└── .planning/            # Project planning docs
+│   ├── formats/      # Zod schemas + JSON Schema export
+│   ├── cli/          # continuum CLI (verify, gates, publish, Confluence/Jira, docx)
+│   └── skills/       # Base Skills (SKILL.md), one dir per Slot
+├── adapters/
+│   ├── claude-code/
+│   ├── kiro/
+│   ├── codex/
+│   └── antigravity/
+└── e2e/              # end-to-end scenario across host combinations
+```
+
+Installed into a customer repo:
+
+```
+.continuum/
+├── config.*          # Required Reviewers, added/tightened Gates, Confluence/Jira targets
+├── contracts/<feature>/   # Contract Versions, Decisions
+├── test-specs/<feature>/
+├── state/            # active Workflows, Gate results, Escalations, Defects, Sign-off mirrors
+└── skills/           # team skills (installed into every host)
+tests/continuum/      # Tester-owned automated tests (path configurable)
 ```
 
 ## Scalability Considerations
 
-| Concern | Single User | Team (5-20) | Organization (100+) |
-|---------|-------------|-------------|---------------------|
-| Artifact storage | Local SQLite | Local + file sync (git) | Cloud store + local cache |
-| AI token budget | Per-user cap | Shared pool with per-user limits | Org-level billing |
-| Artifact sync | Manual export/import | Git-based (.continuum in repo) | Real-time sync service |
-| Conflict resolution | N/A | Last-write-wins on artifacts | CRDT or explicit locking |
-
-**V1 targets single user / small team.** The architecture supports scaling without rewrite because:
-- SQLite → PostgreSQL migration is straightforward (same query patterns)
-- File-based sync → cloud sync is additive (local-first preserved)
-- Schema validation at boundaries means components can be replaced independently
-
-## Sources
-
-- [Electron IPC Tutorial](https://electronjs.org/docs/latest/tutorial/ipc)
-- [Electron Preload Scripts](https://electronjs.org/docs/latest/tutorial/tutorial-preload)
-- [Advanced Electron.js Architecture](https://blog.logrocket.com/advanced-electron-js-architecture/)
-- [RxDB Electron Database](https://rxdb.info/electron-database.html)
-- [better-sqlite3](https://github.com/WiseLibs/better-sqlite3)
-- [Anthropic Hooks Guide](https://docs.anthropic.com/en/docs/claude-code/hooks-guide)
-- [Claude Code Extension Architecture](https://oldeucryptoboi.substack.com/p/agent-extension-architecture-deep-dive)
-- [Contract-First API Design](https://harrisoncramer.me/contract-first-api-design/)
-- [Canonical Schema Definition](http://www.futureagi.com/glossary/canonical-schema)
-- [Schema-Validated Handoffs Between AI Components](https://tianpan.co/blog/2026-04-20-contract-testing-ai-pipelines)
+| Concern | V1 stance |
+|---------|-----------|
+| Many concurrent features | One directory per feature; state files per Workflow to avoid merge conflicts |
+| Large Contracts | Split per requirement file so diffs and agent context stay small |
+| Gate reviewer token cost | Paid by the user's host plan; keep reviewer prompts narrow (see PITFALLS) |
+| Multi-repo features | Out of scope (V2-04) |

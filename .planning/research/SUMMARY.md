@@ -1,71 +1,52 @@
 # Project Research Summary
 
 **Project:** Continuum
-**Domain:** AI-integrated SDLC platform (BA workspace + DEV verification gates)
+**Domain:** Host-agnostic workflow protocol for BA, DEV and Tester
 **Researched:** 2026-05-29
-**Confidence:** MEDIUM-HIGH
+**Revised:** 2026-11-25 after host-agnostic pivot
+**Confidence:** MEDIUM
 
 ## Executive Summary
 
-Continuum is a two-surface system: an Electron desktop app where Business Analysts create structured requirements through AI-guided conversation, and a Claude Code extension where developers hit verification gates that enforce alignment with those requirements. The bridge between them is a shared contract schema — JSON artifacts validated by Zod at both boundaries.
+Continuum is no longer an app. It is a set of standard Workflows for BA, DEV and Tester that run inside the AI agent each person already uses (Claude Code, Kiro, Codex, Antigravity). The protocol between Roles — Contract, Gates, Handoff, Escalation, Defects — lives as files in the code repo and is enforced by a deterministic `continuum` CLI, in-host hooks where available, and CI as the final backstop. Confluence is where large organisations review and sign off; Jira is a notification mirror.
 
-The recommended approach is schema-first development with progressive structuring. The schema must support freeform-to-structured evolution (not force premature rigidity) while including provenance metadata from day one.
+Research on 2026-11-22/25 confirmed all four hosts support `SKILL.md` skills, `AGENTS.md`, blocking `PreToolUse` hooks and fresh-context subagents — enough to run Workflows in-host. None of them carries plan state across hosts, so all state must live in the repo.
 
 ## Recommended Stack
 
-- **Electron 35 + electron-vite**: Desktop shell with fast HMR, cross-platform distribution
-- **React 19 + TypeScript 5.7+**: Renderer UI with concurrent features for streaming AI UX
-- **electron-trpc + tRPC 11**: Type-safe IPC with subscription support for streaming responses
-- **Zod v4**: Schema source of truth — runtime validation, static types, JSON Schema export
-- **@anthropic-ai/sdk**: Official Claude TypeScript SDK for streaming conversations
-- **Claude Code Hooks/Skills/Commands**: DEV gate enforcement via PreToolUse/Stop lifecycle
-- **SQLite (better-sqlite3)**: Local-first artifact storage, offline-capable
-- **Zustand**: Lightweight state management for desktop app scope
+See [STACK.md](STACK.md). Zod 4 schemas → JSON Schema; CLI (language open — recommended TypeScript compiled to a single binary); `SKILL.md` Base Skills; thin per-host Adapters; Confluence/Jira over REST with the user's token; docx export. No LLM SDK, no database, no backend.
 
 ## Table Stakes (must have)
 
-- AI conversation for requirements elicitation (guided, not blank prompt)
-- Structured requirements output (use cases, user stories, acceptance criteria)
-- Export to docx/PDF (stakeholder sharing)
-- Version history and change tracking
-- Templates for common artifact types
-- Bilingual support (Vietnamese + English)
-- Offline capability
+1. Contract format that BAs' agents can produce and DEV/Tester agents can verify against
+2. BA Workflow that beats "BA using an agent with no standard tooling"
+3. Confluence review + Sign-off that fits how large orgs already accept requirements
+4. Gates that are near-invisible when on track and loud only on drift
+5. Host Switch with zero state loss
+6. CI enforcement that does not depend on hooks
+7. Bring-your-own skills with Base Skill fallback
 
 ## Differentiators
 
-- Contract schema bridging BA-to-DEV (core platform value)
-- AI-guided requirements decomposition (methodology-aware)
-- Verification gates in DEV workflow (no competitor does this)
-- Decision log with rationale capture
-- Artifact completeness scoring
-- Constraint and assumption tracking
+1. Cross-Role thread: BA intent → DEV Gates → Tester verification, on any host
+2. Review feedback becomes Decisions that DEV Gates enforce ("legal rejected X in round 2")
+3. Tester-designed tests the DEV agent cannot edit — a truly independent check
+4. Escalations and Defects routed to the Role that owns them
+5. Formal, verifiable Sign-off tied to an immutable Contract Version
 
 ## Critical Pitfalls
 
-1. **Token cost spiral** — Per-workspace budgets from day one, model routing (Haiku for formatting, Sonnet for reasoning)
-2. **Schema too rigid** — Progressive structuring (freeform → semi-structured → fully structured)
-3. **AI hallucination in requirements** — Provenance tracking, confidence scoring, distinguish "BA stated" vs "AI inferred"
-4. **DEV gates feel bureaucratic** — Informational by default, <30s interaction for pass cases
-5. **Electron memory bloat** — Conversation virtualization, session persistence, memory budgets
+See [PITFALLS.md](PITFALLS.md). Highest: schema too rigid or too loose (P2), hallucinated requirements passing as BA intent (P3), Gates as bureaucracy or rubber stamps (P4), forgeable Sign-off/approvals (P5), Adapter drift across four hosts (P7), Confluence Cloud vs Data Center (P8).
 
 ## Suggested Build Order
 
-| Phase | Focus | Rationale |
-|-------|-------|-----------|
-| 1 | Contract Schema | Foundation both surfaces validate against |
-| 2 | BA View Core | Standalone BA value; validates schema with real usage |
-| 3 | DEV Workflow | Gate enforcement using stable schema + existing BA artifacts |
-| 4 | Integration & Polish | Connects surfaces, adds traceability |
+See [ROADMAP.md](../ROADMAP.md) — 7 phases, Formats + CLI first, second host (Kiro) immediately after the first Workflow to validate the abstraction.
 
 ## Gaps to Address
 
-- Rich text editor choice (Tiptap vs ProseMirror vs custom)
-- Token cost modeling (per-conversation estimates needed)
-- Claude Code hooks stability (known bugs with additionalContext)
-- BA workflow validation with real users
-- Offline sync strategy for team scenarios (acceptable for V1 single-user)
-
----
-*Research completed: 2026-05-29*
-*Ready for roadmap: yes*
+- CLI language and distribution (single binary vs npm) — Phase 1
+- Confluence/Jira Cloud vs Data Center support — Phase 4
+- How a Sign-off is expressed and verifiable on Confluence — Phase 4
+- Kiro hook exit-code semantics; Codex `.git` read-only sandbox; Antigravity hooks in auto-approve — Phases 3 and 7
+- Gate reviewer token cost on users' plans — Phase 5
+- How much BA reasoning happens in agent conversations vs meetings (design-doc priority-one question)
