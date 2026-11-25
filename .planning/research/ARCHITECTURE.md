@@ -40,7 +40,8 @@ Continuum has no runtime of its own. It is a protocol stored in the repo, a dete
 |-----------|------|-----------|
 | **Formats** (`.continuum/`) | Contract Versions, Decisions, Test Spec, Workflow state, Sign-off records (mirrors) | Hold anything only a host can read |
 | **CLI** | State transitions, Readiness Gate, Contract/Test Spec validation, `verify`, Confluence/Jira REST, docx export | Call an LLM; trust a Sign-off it cannot confirm on the Review Surface |
-| **Base Skills** | Default method inside each Slot (elicitation, decomposition, phase planning, test design…) | Change state directly — they call the CLI |
+| **Workflow Skills** | One per Role: walking the Steps, handing each Slot a Slot Brief, running Gates (incl. the reviewer prompt), raising Escalations | Get replaced by a person's own skill |
+| **Base Skills** | Default method inside each Slot (elicitation, decomposition, phase planning, test design…), distilled and self-contained (ADR-0004) | Change state directly — the Workflow Skill calls the CLI |
 | **Adapters** | Copy/symlink skills to the host's dirs, wire `AGENTS.md`, install hooks and reviewer subagent | Contain Workflow logic (if an Adapter needs logic, it belongs in the CLI) |
 | **Hooks (Tier 2)** | Early, in-host blocking (e.g. DEV agent editing Tester tests, writes before Contract Ready) | Be the only enforcement — CI repeats every rule |
 | **CI (`verify`)** | Final, host-independent enforcement on every PR | Depend on which host produced the change |

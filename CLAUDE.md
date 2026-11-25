@@ -9,7 +9,7 @@ A set of standard, opinionated workflows for BA, DEV and Tester that run inside 
 ### Read first
 
 - [GLOSSARY.md](GLOSSARY.md) — canonical vocabulary. Use these terms exactly; avoid the listed synonyms.
-- [docs/adr/](docs/adr/) — ADR-0001 run inside Host Agents · ADR-0002 repo is the only place Contract content is edited · ADR-0003 fix the protocol, not the method
+- [docs/adr/](docs/adr/) — ADR-0001 run inside Host Agents · ADR-0002 repo is the only place Contract content is edited · ADR-0003 fix the protocol, not the method · ADR-0004 outside skills fill one Slot; Base Skills are distilled
 - [.planning/PROJECT.md](.planning/PROJECT.md), [REQUIREMENTS.md](.planning/REQUIREMENTS.md), [ROADMAP.md](.planning/ROADMAP.md), [STATE.md](.planning/STATE.md)
 - `design-doc-20260518.md` is the original (pre-pivot) design doc — historical; its Electron and Claude-only parts are superseded.
 

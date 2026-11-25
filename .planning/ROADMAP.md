@@ -41,7 +41,8 @@
 2. BA decomposes an epic into requirements and EARS-style ACs, and the result passes the Readiness Gate
 3. BA asks "how does the system handle X today?" and gets an answer grounded in the codebase
 4. Start / Publish / Update work end-to-end on a real remote with zero git commands typed by the BA
-5. Replacing the Base Skill of one Slot with a custom skill still produces a Contract that passes the same Gate
+5. Replacing the Base Skill of one Slot with a custom skill (e.g. `/speckit.clarify` for Elicit) still produces a Contract that passes the same Gate
+6. Each BA Base Skill passes its eval on the real BA document
 
 ### Phase 3: Kiro Adapter & Host Switch
 **Goal:** The shared core runs unchanged on a second host, and a Workflow started on one host finishes on the other
@@ -79,6 +80,7 @@
 4. An attempt by the DEV agent to edit a Tester test is blocked by the hook, and by `continuum verify` in CI when hooks are bypassed
 5. `continuum verify` fails a PR that skips Contract Ready, leaves an Escalation open, or removes a Continuum Gate
 6. Any requirement can be traced to its ACs, test cases and code changes
+7. A plan whose phases leave an AC uncovered is rejected by the CLI; DEV Base Skills pass their eval
 
 ### Phase 6: Tester Workflows
 **Goal:** The Tester designs tests from the Contract without seeing the code, and verification failures route to the right Role
@@ -90,6 +92,7 @@
 2. Automatable cases become runnable tests that DEV Gates execute
 3. A Contract Change flags exactly the test cases linked to changed ACs
 4. Verify records results; a failed case becomes a Defect linked to its AC and lands with DEV, BA or Tester according to its classification
+5. Tester Base Skills pass their eval; no gating test contains a model-judged assertion
 
 ### Phase 7: Codex, Antigravity & End-to-End
 **Goal:** All four hosts are supported, and the V1 end-to-end scenario passes across host combinations

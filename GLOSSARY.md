@@ -37,12 +37,20 @@ One unit of work inside a Workflow; it may end in a Gate.
 _Avoid_: phase (unless referring to a DEV implementation phase), task, stage
 
 **Slot**:
-The fixed interface of a Step — its inputs, the output it must produce, and the Gate that checks it — into which a skill is plugged.
+The fixed interface of a Step — its inputs, the output it must produce, and the Gate that checks it — into which a skill is plugged. Steps with no method to choose (e.g. Publish, Verify) have no Slot.
 _Avoid_: hook, extension point
 
+**Workflow Skill**:
+The one skill per Role, owned by Continuum and never replaced, that walks a person through the Workflow's Steps, runs the Gates and raises Escalations. It decides *where* the work is; skills in Slots decide *how* it is done.
+_Avoid_: orchestrator, router, main skill
+
 **Base Skill**:
-The default skill Continuum provides for a Slot; always available, and used whenever a person's own skill for that Slot is absent on the current Host Agent.
+The default skill Continuum provides for a Slot; always available, and used whenever a person's own skill for that Slot is absent on the current Host Agent. It holds method only and never changes Workflow state itself.
 _Avoid_: built-in skill, core skill
+
+**Slot Brief**:
+What the Workflow Skill hands to whichever skill fills a Slot: the inputs, the required output format and where to put it. A skill that spans several Steps cannot fill a Slot.
+_Avoid_: prompt, context, instructions
 
 **Gate**:
 A checkpoint at the end of a Step where the result is checked against the Contract before the Workflow may continue. Gates judge outputs, never methods.
@@ -78,6 +86,18 @@ _Avoid_: draft, revision, release
 The state of a Contract Version that has passed the Readiness Gate and holds a Sign-off from every Required Reviewer. Any later content change produces a new Contract Version that is not Ready.
 _Avoid_: approved, final, done
 
+**Requirement**:
+One user-facing capability in a Contract, written as a user story (who, what, why) with a priority and a statement of how it can be tested on its own. Every Requirement has at least one acceptance criterion.
+_Avoid_: feature (which is the whole Contract), story, FR
+
+**Acceptance criterion** (AC):
+One testable condition of a Requirement, written in an EARS pattern; the unit that test cases, Defects and Clarifications refer to.
+_Avoid_: acceptance scenario, Given/When/Then (a Test Spec form), rule
+
+**Open Question**:
+A point in a Contract that the BA could not settle and the AI could not reasonably infer; it blocks the Readiness Gate until a Decision resolves it.
+_Avoid_: TBD, NEEDS CLARIFICATION, assumption (an inferred item is not a question)
+
 ### How people outside the repo take part
 
 **Review Surface**:
@@ -97,7 +117,7 @@ A recorded resolution of a question or review comment: what was decided, who rai
 _Avoid_: note, comment resolution
 
 **Readiness Gate**:
-The machine-checked Gate a Contract must pass to become Contract Ready: every acceptance criterion testable, no open questions, every requirement identified, every AI-inferred item confirmed by the BA.
+The machine-checked Gate a Contract must pass to become Contract Ready: every acceptance criterion in a recognised EARS pattern, no Open Questions, every Requirement identified and covered by at least one acceptance criterion, every AI-inferred item confirmed by the BA. It checks form, not meaning; ambiguity is caught by Required Reviewers.
 _Avoid_: validation, review
 
 **Test Spec**:

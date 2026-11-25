@@ -11,13 +11,13 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 ### Contract & Protocol
 
 - [ ] **CTRT-01**: Contract format lives in `.continuum/` in the code repo, with stable IDs for feature, requirements and acceptance criteria
-- [ ] **CTRT-02**: Acceptance criteria are written in EARS-style syntax so each one is testable
+- [ ] **CTRT-02**: Requirements are user stories (who, what, why) with a priority and a statement of how each is tested on its own; acceptance criteria are written in EARS-style syntax so each one is testable
 - [ ] **CTRT-03**: Each published Contract Version is an immutable snapshot; Review, Sign-off and Handoff always reference a specific version
 - [ ] **CTRT-04**: Every Contract item records provenance (BA stated vs AI inferred and BA-confirmed)
 - [ ] **CTRT-05**: Decision format records what was decided, who raised it, who decided, why, and what was rejected
-- [ ] **CTRT-06**: Readiness Gate checks mechanically: every AC testable, no open questions or unresolved reviewer conflicts, every requirement identified, every AI-inferred item confirmed
+- [ ] **CTRT-06**: Readiness Gate checks mechanically: every AC in a recognised EARS pattern, no Open Questions or unresolved reviewer conflicts, every requirement identified and covered by at least one AC, every AI-inferred item confirmed. It checks form, not meaning; ambiguity is left to Required Reviewers
 - [ ] **CTRT-07**: Contract Ready = Readiness Gate passed + Sign-off from every Required Reviewer on that version; any content change produces a new, not-Ready version
-- [ ] **CTRT-08**: Post-Ready edits are classified as Clarification (no AC pass/fail outcome changes; no new version) or Change (new version, fresh Sign-off, in-flight build pauses at next Gate); any Required Reviewer can escalate a Clarification to a Change
+- [ ] **CTRT-08**: Post-Ready edits are classified as Clarification (no AC pass/fail outcome changes; no new version) or Change (new version, fresh Sign-off, in-flight build pauses at next Gate); the CLI classifies any edit to AC wording, constraints or scope as a Change by default, the BA may downgrade it to a Clarification only with a stated reason, and any Required Reviewer can escalate a Clarification to a Change
 - [ ] **CTRT-09**: Workflow state (current Step, Gate results, Escalations, Defects, Sign-off records) is stored as files in the repo
 - [ ] **CTRT-10**: All formats (Contract, Test Spec, Decision, Workflow state) export as JSON Schema
 
@@ -29,7 +29,7 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 ### BA Workflow
 
-- [ ] **BA-01**: BA Workflow guides requirements analysis (stakeholders, edge cases, constraints, epic → requirement → AC decomposition) through Base Skills and produces a Contract
+- [ ] **BA-01**: BA Workflow guides requirements analysis through three Slots — Elicit (coverage scan over a fixed taxonomy, one question at a time with a recommendation, inferred items marked AI-inferred, unsettled points recorded as Open Questions), Decompose (epic → requirement → AC with a self-review for ambiguity, duplication, conflict and coverage gaps) and Resolve Review (each comment → Decision) — and produces a Contract
 - [ ] **BA-02**: BA never runs git: Start / Publish / Update Steps let the Host Agent pull, branch, commit, push and open PRs; Contract merge conflicts are asked in business terms
 - [ ] **BA-03**: BA can ask questions about current system behaviour and get answers read from the codebase
 - [ ] **BA-04**: Workflow converses in the BA's chosen language (Vietnamese or English)
@@ -51,10 +51,10 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 ### DEV Workflow
 
-- [ ] **DEV-01**: DEV starts the DEV Workflow from their own Host Agent: plan → phase breakdown → implement per phase → Gate after each phase
+- [ ] **DEV-01**: DEV starts the DEV Workflow from their own Host Agent: plan → phase breakdown → implement per phase → Gate after each phase; each phase declares the ACs it completes and the CLI checks that the phases together cover every AC
 - [ ] **DEV-02**: Gates run autonomously: a fresh-context reviewer checks each phase against the Contract and its Decisions; passing Gates continue without a human
 - [ ] **DEV-03**: Serious drift or a question the Contract cannot answer raises an Escalation: Workflow stops, question is recorded and routed to the owning Role, the answer becomes a Decision (or a Change), and the Workflow resumes
-- [ ] **DEV-04**: DEV Gates run the Tester's automated tests; DEV-side agents cannot edit them, and a disputed test becomes an Escalation to the Tester
+- [ ] **DEV-04**: DEV Gates run the Tester's automated tests; DEV-side agents cannot edit them, and a disputed test becomes an Escalation to the Tester. DEV's own unit tests are allowed but never count as AC evidence
 - [ ] **DEV-05**: Traceability links requirement → AC → test case → code changes
 
 ### Tester Workflow
@@ -62,15 +62,15 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 - [ ] **TST-01**: Test Design Workflow produces a Test Spec from a Contract Version after Handoff, in parallel with DEV, without reading the implementation
 - [ ] **TST-02**: Each test case has a stable ID, linked AC(s), type (happy path / boundary / error), preconditions, steps, expected result and provenance; the Test Spec is versioned to a Contract Version
 - [ ] **TST-03**: Test Spec readiness: every AC has at least one case and every case references an existing AC; a Contract Change flags affected cases for review
-- [ ] **TST-04**: Automatable cases are written as runnable tests in the repo's framework under a Continuum-owned directory
+- [ ] **TST-04**: Automatable cases are written as runnable, deterministic tests (no model-judged assertions) in the repo's existing framework (Playwright Test if none) under a Continuum-owned directory; the Tester may exercise the running app black-box but never reads source, and a missing locator or accessible name becomes an Escalation to DEV
 - [ ] **TST-05**: Verify Workflow runs automated and manual cases and records results in the repo
 - [ ] **TST-06**: Each failed case becomes a Defect linked to its AC and classified as code fault (→ DEV), requirement gap (→ BA, via Clarification/Change) or wrong test (→ Tester)
 
 ### Extensibility
 
-- [ ] **EXT-01**: Every Step is a Slot (inputs, required output, closing Gate) with a Continuum Base Skill
-- [ ] **EXT-02**: Team skills in `.continuum/skills/` are installed into every supported Host Agent; personal skills live in the person's host and the Step falls back to the Base Skill after a Host Switch
-- [ ] **EXT-03**: Organisations can add Steps/Gates or tighten existing Gates, but cannot remove or loosen Continuum's
+- [ ] **EXT-01**: Every Step with a method to choose is a Slot (inputs, required output, closing Gate) with a Continuum Base Skill — V1: BA Elicit, Decompose, Resolve Review; DEV Plan, Implement phase; Tester Test Design, Automate. A non-replaceable Workflow Skill per Role drives Steps, Gates and Escalations; Gate reviewer and Defect triage prompts belong to it. Base Skills are distilled into self-contained `SKILL.md` files credited in `NOTICE` (ADR-0004), are written in the phase that builds their Role's Workflow, and each ships with an eval on real BA material
+- [ ] **EXT-02**: Team skills in `.continuum/skills/` are installed into every supported Host Agent; personal skills live in the person's host and the Step falls back to the Base Skill after a Host Switch. Team bindings are declared in `.continuum/config`, personal bindings in a git-ignored local file; a bound skill fills exactly one Slot, receives a Slot Brief, and its output is schema-checked by the CLI — anything the Workflow Skill reformats is marked AI-inferred
+- [ ] **EXT-03**: Organisations can add Steps/Gates or tighten existing Gates, but cannot remove or loosen Continuum's; a human Plan-approval Gate ships as an optional Gate, off by default
 
 ### Host Adapters
 
@@ -134,4 +134,4 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 ---
 *Requirements defined: 2026-05-29*
-*Last updated: 2026-11-25 — rewritten after host-agnostic pivot*
+*Last updated: 2026-11-25 — rewritten after host-agnostic pivot; Slots and Base Skills settled (ADR-0004)*
