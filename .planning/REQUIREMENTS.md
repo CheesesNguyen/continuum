@@ -1,134 +1,137 @@
 # Requirements: Continuum
 
 **Defined:** 2026-05-29
-**Core Value:** When a DEV's coding agent implements a feature, it verifies against BA's structured intent at every gate — catching drift before it compounds into rework.
+**Rewritten:** 2026-11-25 after host-agnostic pivot (previous version in git history)
+**Core Value:** When a DEV's coding agent implements a feature, it verifies against BA's structured intent at every Gate — catching drift before it compounds into rework.
+
+Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 ## v1 Requirements
 
-Requirements for initial release. Each maps to roadmap phases.
+### Contract & Protocol
 
-### Schema
+- [ ] **CTRT-01**: Contract format lives in `.continuum/` in the code repo, with stable IDs for feature, requirements and acceptance criteria
+- [ ] **CTRT-02**: Acceptance criteria are written in EARS-style syntax so each one is testable
+- [ ] **CTRT-03**: Each published Contract Version is an immutable snapshot; Review, Sign-off and Handoff always reference a specific version
+- [ ] **CTRT-04**: Every Contract item records provenance (BA stated vs AI inferred and BA-confirmed)
+- [ ] **CTRT-05**: Decision format records what was decided, who raised it, who decided, why, and what was rejected
+- [ ] **CTRT-06**: Readiness Gate checks mechanically: every AC testable, no open questions or unresolved reviewer conflicts, every requirement identified, every AI-inferred item confirmed
+- [ ] **CTRT-07**: Contract Ready = Readiness Gate passed + Sign-off from every Required Reviewer on that version; any content change produces a new, not-Ready version
+- [ ] **CTRT-08**: Post-Ready edits are classified as Clarification (no AC pass/fail outcome changes; no new version) or Change (new version, fresh Sign-off, in-flight build pauses at next Gate); any Required Reviewer can escalate a Clarification to a Change
+- [ ] **CTRT-09**: Workflow state (current Step, Gate results, Escalations, Defects, Sign-off records) is stored as files in the repo
+- [ ] **CTRT-10**: All formats (Contract, Test Spec, Decision, Workflow state) export as JSON Schema
 
-- [ ] **SCHM-01**: Contract schema defines requirement structure (use case, acceptance criteria, constraints, priority)
-- [ ] **SCHM-02**: Contract schema defines unique feature identifier that BA creates and DEV workflow inherits
-- [ ] **SCHM-03**: Contract schema defines decision log format (what decided, why, what rejected)
-- [ ] **SCHM-04**: Contract schema defines artifact linking (requirement → code changes, test cases)
-- [ ] **SCHM-05**: Schema supports progressive structuring (freeform → semi-structured → fully structured)
-- [ ] **SCHM-06**: Schema includes provenance metadata (distinguish "BA stated" vs "AI inferred")
-- [ ] **SCHM-07**: Schema exports as JSON Schema for cross-boundary validation
+### CLI
 
-### BA Workspace
+- [ ] **CLI-01**: `continuum` CLI performs every state transition and Gate check deterministically, with no LLM calls
+- [ ] **CLI-02**: `continuum verify` runs in CI and fails a PR that merges feature code without a Contract Ready version, with open Escalations, with failing Tester tests, with non-Tester edits to Tester tests, or with removed/loosened Continuum Gates
+- [ ] **CLI-03**: CLI talks to Confluence and Jira over REST with the user's own token (no Continuum server)
 
-- [ ] **BAWS-01**: BA can start guided AI conversation that asks methodology-aware questions (stakeholder analysis, edge cases, constraints)
-- [ ] **BAWS-02**: BA can produce structured requirements output (use cases, user stories, acceptance criteria) conforming to contract schema
-- [ ] **BAWS-03**: AI decomposes epics into use cases into acceptance criteria through guided conversation
-- [ ] **BAWS-04**: BA can export artifacts to docx format matching quality of manual Word docs
-- [ ] **BAWS-05**: BA can use templates for common artifact types (BRD, PRD, use case)
-- [ ] **BAWS-06**: BA can switch UI language between Vietnamese and English
-- [ ] **BAWS-07**: AI conversation responds in BA's chosen language
+### BA Workflow
+
+- [ ] **BA-01**: BA Workflow guides requirements analysis (stakeholders, edge cases, constraints, epic → requirement → AC decomposition) through Base Skills and produces a Contract
+- [ ] **BA-02**: BA never runs git: Start / Publish / Update Steps let the Host Agent pull, branch, commit, push and open PRs; Contract merge conflicts are asked in business terms
+- [ ] **BA-03**: BA can ask questions about current system behaviour and get answers read from the codebase
+- [ ] **BA-04**: Workflow converses in the BA's chosen language (Vietnamese or English)
+
+### Review & Sign-off
+
+- [ ] **REV-01**: Publishing a Contract Version creates/updates a Confluence page, restricted to comment-only where permissions allow
+- [ ] **REV-02**: BA's agent pulls comments in; BA resolves each into a Decision; unresolved comments carry forward to the next version labelled with their origin version
+- [ ] **REV-03**: Direct edits to the Confluence page are diffed into suggested changes for the BA and the page is re-published from the repo
+- [ ] **REV-04**: Project configures Required Reviewers; Tester is mandatory by default; organisations may add reviewers but not remove the Tester
+- [ ] **REV-05**: Sign-off counts only when verified on Confluence from the reviewer's own account for that exact version; the repo record is a mirror and a new version invalidates prior Sign-offs
+- [ ] **REV-06**: Conflicting reviewer feedback blocks readiness until a Decision names who decided; projects may designate a tie-breaker
+- [ ] **REV-07**: A Contract Version can be exported to docx for organisations that need a paper sign-off
+
+### Handoff
+
+- [ ] **HND-01**: Handoff happens when a Contract Ready version is merged to the main branch; PRs touching only `.continuum/` auto-merge once the version is Ready
+- [ ] **HND-02**: Jira is mirrored one-way: the feature story moves to Ready for Dev on Handoff, and Escalations and Defects are mirrored as issues assigned to the owning Role
 
 ### DEV Workflow
 
-- [ ] **DEVW-01**: DEV's coding agent stops at verification gates after each implementation phase
-- [ ] **DEVW-02**: Gate shows what AI did and compares against BA artifacts
-- [ ] **DEVW-03**: Gate waits for DEV approval before proceeding
-- [ ] **DEVW-04**: Outside-voice AI reviewer at each gate catches surface-level drift
-- [ ] **DEVW-05**: Outside-voice reviewer is informational by default, blocking only for critical drift
-- [ ] **DEVW-06**: Traceability links connect requirement → acceptance criteria → implementation
-- [ ] **DEVW-07**: Impact analysis shows affected downstream artifacts when requirement changes
-- [ ] **DEVW-08**: DEV workflow installs as Claude Code hooks/skills/rules (one-click from Continuum)
+- [ ] **DEV-01**: DEV starts the DEV Workflow from their own Host Agent: plan → phase breakdown → implement per phase → Gate after each phase
+- [ ] **DEV-02**: Gates run autonomously: a fresh-context reviewer checks each phase against the Contract and its Decisions; passing Gates continue without a human
+- [ ] **DEV-03**: Serious drift or a question the Contract cannot answer raises an Escalation: Workflow stops, question is recorded and routed to the owning Role, the answer becomes a Decision (or a Change), and the Workflow resumes
+- [ ] **DEV-04**: DEV Gates run the Tester's automated tests; DEV-side agents cannot edit them, and a disputed test becomes an Escalation to the Tester
+- [ ] **DEV-05**: Traceability links requirement → AC → test case → code changes
 
-### Platform
+### Tester Workflow
 
-- [ ] **PLAT-01**: Electron desktop app runs on Mac, Windows, Linux
-- [ ] **PLAT-02**: Platform manages Claude API tokens (BA never sees API key)
-- [ ] **PLAT-03**: Token usage is cost-efficient (model routing: Haiku for formatting, Sonnet for reasoning)
+- [ ] **TST-01**: Test Design Workflow produces a Test Spec from a Contract Version after Handoff, in parallel with DEV, without reading the implementation
+- [ ] **TST-02**: Each test case has a stable ID, linked AC(s), type (happy path / boundary / error), preconditions, steps, expected result and provenance; the Test Spec is versioned to a Contract Version
+- [ ] **TST-03**: Test Spec readiness: every AC has at least one case and every case references an existing AC; a Contract Change flags affected cases for review
+- [ ] **TST-04**: Automatable cases are written as runnable tests in the repo's framework under a Continuum-owned directory
+- [ ] **TST-05**: Verify Workflow runs automated and manual cases and records results in the repo
+- [ ] **TST-06**: Each failed case becomes a Defect linked to its AC and classified as code fault (→ DEV), requirement gap (→ BA, via Clarification/Change) or wrong test (→ Tester)
+
+### Extensibility
+
+- [ ] **EXT-01**: Every Step is a Slot (inputs, required output, closing Gate) with a Continuum Base Skill
+- [ ] **EXT-02**: Team skills in `.continuum/skills/` are installed into every supported Host Agent; personal skills live in the person's host and the Step falls back to the Base Skill after a Host Switch
+- [ ] **EXT-03**: Organisations can add Steps/Gates or tighten existing Gates, but cannot remove or loosen Continuum's
+
+### Host Adapters
+
+- [ ] **HOST-01**: Tier 1 Adapter (skills, AGENTS.md wiring, CLI, repo state) for Claude Code, Kiro, Codex and Antigravity
+- [ ] **HOST-02**: Tier 2 Adapter (blocking `PreToolUse` hooks, fresh-context reviewer subagent) for Claude Code, Kiro and Codex
+- [ ] **HOST-03**: Host Switch: an in-progress Workflow resumes on a different Host Agent with no loss of state
+- [ ] **HOST-04**: Kiro Adapter generates Kiro specs (`.kiro/specs/`) from the Contract as derived files
+- [ ] **HOST-05**: Each Adapter installs with one command per host
 
 ## v2 Requirements
 
-Deferred to future release. Tracked but not in current roadmap.
-
-### BA Workspace (v2)
-
-- **BAWS-10**: Decision log with rationale capture (WHY decisions were made)
-- **BAWS-11**: Constraint and assumption tracking as first-class objects
-- **BAWS-12**: Rich text block-based editing (Tiptap/ProseMirror level)
-- **BAWS-13**: Offline capability (work without internet, sync when reconnected)
-- **BAWS-14**: Search across all artifacts (full-text)
-- **BAWS-15**: Version history and change tracking
-- **BAWS-16**: Artifact completeness scoring (AI evaluates if requirements are complete/testable)
-- **BAWS-17**: Copy/paste import from existing Word/Confluence docs
-
-### DEV Workflow (v2)
-
-- **DEVW-10**: Real-time drift detection (flags divergence as it happens)
-- **DEVW-11**: Multi-format stakeholder views (same artifact, different audiences)
-
-### Platform (v2)
-
-- **PLAT-10**: QA View
-- **PLAT-11**: PM View
-- **PLAT-12**: Kiro CLI integration
-- **PLAT-13**: Multi-provider LLM support
+- **V2-01**: Tier 2 Adapter for Antigravity (pending hooks behaviour in auto-approve mode)
+- **V2-02**: Unattended DEV Workflow runs triggered on Handoff (CI / headless host, org API key)
+- **V2-03**: MCP server as a thin wrapper over the CLI
+- **V2-04**: Features spanning multiple repos (product repo holding Contracts)
+- **V2-05**: Product acceptance (UAT) reusing Contract ACs and the Test Spec
+- **V2-06**: Test-management tool integration (Xray, Zephyr)
+- **V2-07**: Additional Review Surfaces (SharePoint / Word online)
+- **V2-08**: PM View
+- **V2-09**: Adapter for non-technical BAs who don't use an agent
 
 ## Out of Scope
 
-Explicitly excluded. Documented to prevent scope creep.
-
 | Feature | Reason |
 |---------|--------|
-| General-purpose project management (Gantt, sprints) | Jira/Linear own this |
-| Wiki/knowledge base | Confluence/Notion own this |
-| Real-time multi-user collaboration | Massive CRDT complexity; validate single-user first |
-| Code generation from requirements | Coding agents already do this; provide input TO them |
-| Diagramming tool | Miro/Lucidchart own this |
-| Chat/messaging between BA and DEV | Slack/Teams own this |
-| Test execution / CI integration | QA View is Phase 2 |
-| Enterprise admin console | Premature; validate PMF first |
-| Plugin marketplace | Premature abstraction |
-| Approval workflow engine | Heavy process; simple status transitions suffice |
-| Free tier | Validate paid value first |
-| SSO/SAML | Enterprise feature, post-validation |
-| Self-hosted option | Post-validation |
-| Mobile app | Desktop-first |
+| Own desktop/web app | Continuum runs inside Host Agents (ADR-0001) |
+| Continuum-operated servers, hosted sync, dashboards | V1 is workflows + Adapters + CLI only |
+| Two-way content sync with Confluence/Jira | Review Surface and notification only (ADR-0002) |
+| User-defined Workflows / general workflow engine | Protocol is fixed; only add/tighten (ADR-0003) |
+| General-purpose project management (Gantt, sprints) | Jira owns this; Continuum only mirrors status into it |
+| Wiki/knowledge base | Confluence owns this |
+| Code generation as a Continuum feature | Host Agents do this; Continuum provides structure and checks |
+| Performance and security testing | Narrow Tester scope for V1 |
+| Chat/messaging between Roles | Escalations go through repo + Jira mirror |
+| Real-time multi-user editing | Single editor of Contract content (BA's agent) |
+| SSO/SAML, self-hosted, free tier | Post-validation |
 
 ## Traceability
 
-Which phases cover which requirements. Updated during roadmap creation.
-
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SCHM-01 | 1 | Pending |
-| SCHM-02 | 1 | Pending |
-| SCHM-03 | 1 | Pending |
-| SCHM-04 | 1 | Pending |
-| SCHM-05 | 1 | Pending |
-| SCHM-06 | 1 | Pending |
-| SCHM-07 | 1 | Pending |
-| BAWS-01 | 2 | Pending |
-| BAWS-02 | 2 | Pending |
-| BAWS-03 | 2 | Pending |
-| BAWS-04 | 3 | Pending |
-| BAWS-05 | 3 | Pending |
-| BAWS-06 | 3 | Pending |
-| BAWS-07 | 3 | Pending |
-| DEVW-01 | 4 | Pending |
-| DEVW-02 | 4 | Pending |
-| DEVW-03 | 4 | Pending |
-| DEVW-04 | 4 | Pending |
-| DEVW-05 | 4 | Pending |
-| DEVW-06 | 5 | Pending |
-| DEVW-07 | 5 | Pending |
-| DEVW-08 | 4 | Pending |
-| PLAT-01 | 1 | Pending |
-| PLAT-02 | 1 | Pending |
-| PLAT-03 | 1 | Pending |
+| CTRT-01 … CTRT-10 | 1 | Pending |
+| CLI-01 | 1 | Pending |
+| BA-01 … BA-04 | 2 | Pending |
+| EXT-01 | 2 | Pending |
+| HOST-03, HOST-04 | 3 | Pending |
+| REV-01 … REV-07 | 4 | Pending |
+| CLI-03 | 4 | Pending |
+| HND-01, HND-02 | 4 | Pending |
+| DEV-01 … DEV-05 | 5 | Pending |
+| CLI-02 | 5 | Pending |
+| EXT-03 | 5 | Pending |
+| TST-01 … TST-06 | 6 | Pending |
+| HOST-01, HOST-02, HOST-05 | 7 | Pending |
+| EXT-02 | 7 | Pending |
 
 **Coverage:**
-- v1 requirements: 25 total
-- Mapped to phases: 25
+- v1 requirements: 45 total
+- Mapped to phases: 45
 - Unmapped: 0
 
 ---
 *Requirements defined: 2026-05-29*
-*Last updated: 2026-05-29 after roadmap creation*
+*Last updated: 2026-11-25 — rewritten after host-agnostic pivot*
