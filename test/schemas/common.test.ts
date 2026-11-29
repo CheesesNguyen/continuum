@@ -2,6 +2,8 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import {
   AcceptanceCriterionId,
+  ContractItemId,
+  ContractVersionRef,
   DecisionId,
   DefectId,
   EscalationId,
@@ -16,6 +18,7 @@ import {
   RequirementId,
   SchemaVersion,
   SupportingMaterialId,
+  UtcDateTime,
 } from "../../src/schemas/common.ts";
 
 describe("Provenance", () => {
@@ -210,5 +213,83 @@ describe.each(ITEM_CASES)("$name", ({ schema, prefix }) => {
     `${prefix === "DEC" ? "ESC" : "DEC"}-20261129-7f3a`,
   ])("rejects %j", (value) => {
     expect(schema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("ContractItemId", () => {
+  test.each([
+    "REQ-001",
+    "REQ-001.AC-02",
+    "REQ-012.FLD-10",
+    "MSG-004",
+    "OQ-015",
+    "SUP-001",
+    "REQ-1000",
+  ])("accepts %j", (value) => {
+    expect(ContractItemId.safeParse(value).success).toBe(true);
+  });
+
+  test.each([
+    "REQ-01",
+    "REQ-001.AC-1",
+    "REQ-001.FLD-001x",
+    "MSG-1",
+    "OQ-000",
+    "SUP-01",
+    "DEC-20261129-7f3a",
+    "req-001",
+    "",
+  ])("rejects %j with one readable message", (value) => {
+    // Act
+    const result = ContractItemId.safeParse(value);
+
+    // Assert
+    expect(result.success).toBe(false);
+    expect(result.error?.issues).toHaveLength(1);
+    expect(result.error?.issues[0]?.message).toBe(
+      "Must be a Contract item ID such as REQ-001, REQ-001.AC-01, REQ-001.FLD-01, MSG-001, OQ-001 or SUP-001",
+    );
+  });
+
+  test("exports to JSON Schema as one anchored pattern", () => {
+    // Act
+    const jsonSchema = z.toJSONSchema(ContractItemId);
+
+    // Assert
+    expect(jsonSchema.type).toBe("string");
+    expect(new RegExp(String(jsonSchema.pattern)).test("REQ-001.AC-01")).toBe(true);
+    expect(new RegExp(String(jsonSchema.pattern)).test("REQ-01")).toBe(false);
+  });
+});
+
+describe("ContractVersionRef", () => {
+  test.each(["v1", "v2", "v10", "v123"])("accepts %j", (value) => {
+    expect(ContractVersionRef.safeParse(value).success).toBe(true);
+  });
+
+  test.each(["v0", "v01", "V2", "2", "v", "v1.yaml", 1])("rejects %j", (value) => {
+    expect(ContractVersionRef.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("UtcDateTime", () => {
+  test.each(["2026-11-29T10:15:00Z", "2026-11-29T23:59:59.123Z", "2026-02-28T00:00:00.5Z"])(
+    "accepts %j unchanged",
+    (value) => {
+      expect(UtcDateTime.safeParse(value).data).toBe(value);
+    },
+  );
+
+  test.each([
+    "2026-11-29",
+    "2026-11-29T10:15Z",
+    "2026-11-29T10:15:00",
+    "2026-11-29T10:15:00+07:00",
+    "2026-11-29 10:15:00Z",
+    "2026-13-01T00:00:00Z",
+    "2026-11-29T24:00:00Z",
+    "2026-11-29T10:15:00.1234Z",
+  ])("rejects %j", (value) => {
+    expect(UtcDateTime.safeParse(value).success).toBe(false);
   });
 });

@@ -52,23 +52,43 @@ export const TWO_DIGIT_NUMBER = String.raw`(?:0[1-9]|[1-9]\d{1,8})`;
 
 const REQUIREMENT_ID_SOURCE = `REQ-${THREE_DIGIT_NUMBER}`;
 
-const anchored = (source: string): RegExp => new RegExp(`^${source}$`);
+const anchored = (source: string): RegExp => new RegExp(`^(?:${source})$`);
 
-const sequentialId = (source: string, example: string) =>
-  z.string().regex(anchored(source), { error: `Must be an ID such as ${example}` });
+const sequentialId = (source: string, example: string, what = "an ID") =>
+  z.string().regex(anchored(source), { error: `Must be ${what} such as ${example}` });
+
+const AC_ID_SOURCE = `${REQUIREMENT_ID_SOURCE}\\.AC-${TWO_DIGIT_NUMBER}`;
+const FIELD_ID_SOURCE = `${REQUIREMENT_ID_SOURCE}\\.FLD-${TWO_DIGIT_NUMBER}`;
+const MESSAGE_ID_SOURCE = `MSG-${THREE_DIGIT_NUMBER}`;
+const OPEN_QUESTION_ID_SOURCE = `OQ-${THREE_DIGIT_NUMBER}`;
+const SUPPORTING_MATERIAL_ID_SOURCE = `SUP-${THREE_DIGIT_NUMBER}`;
 
 export const RequirementId = sequentialId(REQUIREMENT_ID_SOURCE, "REQ-001");
-export const AcceptanceCriterionId = sequentialId(
-  `${REQUIREMENT_ID_SOURCE}\\.AC-${TWO_DIGIT_NUMBER}`,
-  "REQ-001.AC-01",
+export const AcceptanceCriterionId = sequentialId(AC_ID_SOURCE, "REQ-001.AC-01");
+export const FieldId = sequentialId(FIELD_ID_SOURCE, "REQ-001.FLD-01");
+export const MessageId = sequentialId(MESSAGE_ID_SOURCE, "MSG-001");
+export const OpenQuestionId = sequentialId(OPEN_QUESTION_ID_SOURCE, "OQ-001");
+export const SupportingMaterialId = sequentialId(SUPPORTING_MATERIAL_ID_SOURCE, "SUP-001");
+
+/**
+ * Any item inside one Contract: one of the six sequential ID kinds above. One anchored regex
+ * (an alternation of the six sources), so a typo gets a single message and the JSON Schema
+ * export is a single `pattern`. Whether the item exists is a `check` / Readiness Gate rule.
+ */
+export const ContractItemId = sequentialId(
+  [
+    REQUIREMENT_ID_SOURCE,
+    AC_ID_SOURCE,
+    FIELD_ID_SOURCE,
+    MESSAGE_ID_SOURCE,
+    OPEN_QUESTION_ID_SOURCE,
+    SUPPORTING_MATERIAL_ID_SOURCE,
+  ]
+    .map((source) => `(?:${source})`)
+    .join("|"),
+  "REQ-001, REQ-001.AC-01, REQ-001.FLD-01, MSG-001, OQ-001 or SUP-001",
+  "a Contract item ID",
 );
-export const FieldId = sequentialId(
-  `${REQUIREMENT_ID_SOURCE}\\.FLD-${TWO_DIGIT_NUMBER}`,
-  "REQ-001.FLD-01",
-);
-export const MessageId = sequentialId(`MSG-${THREE_DIGIT_NUMBER}`, "MSG-001");
-export const OpenQuestionId = sequentialId(`OQ-${THREE_DIGIT_NUMBER}`, "OQ-001");
-export const SupportingMaterialId = sequentialId(`SUP-${THREE_DIGIT_NUMBER}`, "SUP-001");
 
 export type RequirementId = z.infer<typeof RequirementId>;
 export type AcceptanceCriterionId = z.infer<typeof AcceptanceCriterionId>;
@@ -76,6 +96,27 @@ export type FieldId = z.infer<typeof FieldId>;
 export type MessageId = z.infer<typeof MessageId>;
 export type OpenQuestionId = z.infer<typeof OpenQuestionId>;
 export type SupportingMaterialId = z.infer<typeof SupportingMaterialId>;
+export type ContractItemId = z.infer<typeof ContractItemId>;
+
+// --- Shared formats for published versions and timestamps ------------------------------------
+
+/** A Contract Version file name without extension: `v1`, `v2`, … */
+export const ContractVersionRef = z
+  .string()
+  .regex(/^v[1-9][0-9]*$/, { error: "Must be a Contract Version such as v1" });
+export type ContractVersionRef = z.infer<typeof ContractVersionRef>;
+
+/**
+ * `YYYY-MM-DDTHH:MM:SS[.fff]Z`, always UTC. Kept as a string (YAML timestamps are not resolved);
+ * whether the day exists in that month is not checked here.
+ */
+export const UtcDateTime = z
+  .string()
+  .regex(
+    /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d{1,3})?Z$/,
+    { error: "Must be a UTC date-time such as 2026-11-29T10:15:00Z" },
+  );
+export type UtcDateTime = z.infer<typeof UtcDateTime>;
 
 // --- Item IDs for Decisions, Escalations, Defects (date + 4 random hex digits) ---------------
 

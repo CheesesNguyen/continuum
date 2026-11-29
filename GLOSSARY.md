@@ -95,7 +95,7 @@ One data item a Requirement shows or accepts, described by its type, whether it 
 _Avoid_: control, component, field table row, trường thông tin (unqualified)
 
 **Message**:
-One user-facing text a Contract defines — an error, a notice or an email template — kept once and referred to by acceptance criteria rather than repeated in them.
+One user-facing text a Contract defines — an error, a notice, an email template, or a piece of interface text a test checks (a placeholder, tooltip or button label) — kept once and referred to by acceptance criteria rather than repeated in them. Parameters are written as `{name}` inside the text.
 _Avoid_: error code (unless it is literally a code), toast, mẫu email (unqualified)
 
 **Supporting material**:
