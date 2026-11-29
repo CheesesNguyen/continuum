@@ -47,15 +47,33 @@ function published(
   return built;
 }
 
+const CLASSIFIED_AC = "REQ-002.AC-01";
+const RESPONSE_BEFORE_DECISION = "reject a reset link older than 60 minutes";
+
+/** The synthetic Contract as it read before its Decision: REQ-002.AC-01 had another response. */
+function beforeDecision(contract: Contract): Contract {
+  return {
+    ...contract,
+    requirements: contract.requirements.map((requirement) => ({
+      ...requirement,
+      acceptanceCriteria: requirement.acceptanceCriteria.map((ac) =>
+        ac.id === CLASSIFIED_AC ? { ...ac, response: RESPONSE_BEFORE_DECISION } : ac,
+      ),
+    })),
+  };
+}
+
 /**
  * The published history the synthetic Sign-off record refers to, computed rather than copied
  * so the hashes are real: v1 is the draft before its Decision, v2 the draft with it (so the
- * draft equals v2). Returns both versions as file name → YAML text.
+ * draft equals v2). v1's REQ-002.AC-01 has another response, so v1 → v2 really modifies the
+ * item the Decision classifies (`classification/item-not-in-diff` stays quiet). Returns both
+ * versions as file name → YAML text.
  */
 async function syntheticVersions(): Promise<Readonly<Record<string, string>>> {
   const contract = await readSynthetic("minimal-valid.yaml", Contract);
   const decision = await readSynthetic("decisions/DEC-20261129-7f3a.yaml", Decision);
-  const v1 = published({ contract, decisions: [], history: [] });
+  const v1 = published({ contract: beforeDecision(contract), decisions: [], history: [] });
   const v2 = published({ contract, decisions: [decision], history: [v1] });
   return { "versions/v1.yaml": stringifyYaml(v1), "versions/v2.yaml": stringifyYaml(v2) };
 }

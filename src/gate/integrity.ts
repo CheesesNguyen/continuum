@@ -1,3 +1,4 @@
+import { checkClassifications } from "../diff/overrides.ts";
 import { isValidItemIdDate } from "../ids/item-id.ts";
 import { FeatureId } from "../schemas/common.ts";
 import type { Contract } from "../schemas/contract.ts";
@@ -11,6 +12,7 @@ import type { WorkflowState } from "../schemas/workflow-state.ts";
 import { checkSignoffs, checkVersions } from "../version/integrity.ts";
 import type { Finding } from "./report.ts";
 import { sortFindings } from "./report.ts";
+import { checkDecisionDates } from "./decision-dates.ts";
 
 // Structural integrity of one feature folder: IDs are unique and well placed, files are where
 // their content says they belong, and references point at something. Pure: the loader hands in
@@ -368,8 +370,10 @@ function checkFeature(feature: FeatureInput): Finding[] {
     ...contractChecks(feature),
     ...placement(feature),
     ...danglingReferences(feature),
+    ...checkDecisionDates(feature.decisions),
     ...checkVersions({ ...feature, versions: feature.versions ?? [] }),
     ...checkSignoffs({ ...feature, versions: feature.versions ?? [] }),
+    ...checkClassifications({ ...feature, versions: feature.versions ?? [] }),
   ];
 }
 

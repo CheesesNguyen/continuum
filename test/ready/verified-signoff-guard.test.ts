@@ -1,0 +1,118 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, test } from "vitest";
+
+// Guards the one property that keeps Contract Ready unforgeable in Phase 1: src/ never constructs
+// a `VerifiedSignoff`. The type may be named only where it is defined; nothing in src/ may cast a
+// value to it. A future factory, import elsewhere or cast fails this test.
+
+const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
+const TYPE_NAME = "VerifiedSignoff";
+const DEFINITION = "src/ready/contract-ready.ts";
+
+/** Files under src/ (with `/` separators) that may name the type. */
+const ALLOWED: ReadonlySet<string> = new Set([DEFINITION]);
+
+const NAMED = new RegExp(String.raw`\b${TYPE_NAME}\b`);
+/** `as VerifiedSignoff`, `as readonly VerifiedSignoff[]`, `<VerifiedSignoff>value`. */
+const CAST = new RegExp(
+  String.raw`\bas\s+(?:readonly\s+)?${TYPE_NAME}\b|<\s*${TYPE_NAME}\s*>\s*[\w({[]`,
+);
+
+interface SourceFile {
+  readonly file: string;
+  readonly text: string;
+}
+
+/** Every problem in `files`: the type named outside the allowlist, or a cast to it anywhere. */
+function violations(files: readonly SourceFile[]): string[] {
+  return files.flatMap(({ file, text }) => [
+    ...(NAMED.test(text) && !ALLOWED.has(file) ? [`${file}: names ${TYPE_NAME}`] : []),
+    ...(CAST.test(text) ? [`${file}: casts to ${TYPE_NAME}`] : []),
+  ]);
+}
+
+function sourceFiles(): SourceFile[] {
+  return readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith(".ts"))
+    .map((name) => ({
+      file: `src/${name.split(/[\\/]/).join("/")}`,
+      text: readFileSync(join(SRC, name), "utf8"),
+    }))
+    .sort((a, b) => (a.file < b.file ? -1 : 1));
+}
+
+describe("VerifiedSignoff guard — src/ never constructs a verified Sign-off", () => {
+  test("no file in src/ names VerifiedSignoff outside the allowlist or casts to it", () => {
+    // Arrange
+    const files = sourceFiles();
+
+    // Act
+    const found = violations(files);
+
+    // Assert
+    expect(found).toEqual([]);
+  });
+
+  test("the scan sees nested files and the definition, so it is not vacuous", () => {
+    // Arrange
+    const files = sourceFiles();
+
+    // Act
+    const definition = files.find((f) => f.file === DEFINITION);
+
+    // Assert
+    expect(files.some((f) => f.file === "src/cli/commands/status.ts")).toBe(true);
+    expect(NAMED.test(definition?.text ?? "")).toBe(true);
+  });
+
+  test.each([
+    ["src/io/x.ts", "import type { VerifiedSignoff } from '../ready/contract-ready.ts';"],
+    ["src/cli/commands/status.ts", "const s: VerifiedSignoff[] = [];"],
+  ])("flags %s naming the type outside the allowlist", (file, text) => {
+    // Act
+    const found = violations([{ file, text }]);
+
+    // Assert
+    expect(found).toEqual([`${file}: names ${TYPE_NAME}`]);
+  });
+
+  test.each([
+    "return record as VerifiedSignoff;",
+    "const all = records as readonly VerifiedSignoff[];",
+    "const all = records as VerifiedSignoff[];",
+    "const one = <VerifiedSignoff>record;",
+    "const one = record as  VerifiedSignoff;",
+  ])("flags a cast even in the defining file: %s", (text) => {
+    // Act
+    const found = violations([{ file: DEFINITION, text }]);
+
+    // Assert
+    expect(found).toEqual([`${DEFINITION}: casts to ${TYPE_NAME}`]);
+  });
+
+  test("does not flag the type used as a parameter, field or array type where it is defined", () => {
+    // Arrange
+    const text = [
+      "export interface VerifiedSignoff { readonly reviewerId: string }",
+      "readonly signoffs: readonly VerifiedSignoff[];",
+      "(signoff: VerifiedSignoff): boolean => true",
+      "const xs: Array<VerifiedSignoff> = input.signoffs;",
+    ].join("\n");
+
+    // Act
+    const found = violations([{ file: DEFINITION, text }]);
+
+    // Assert
+    expect(found).toEqual([]);
+  });
+
+  test("does not flag a longer identifier that only contains the name", () => {
+    // Act
+    const found = violations([{ file: "src/io/x.ts", text: "const isVerifiedSignoffs = 1;" }]);
+
+    // Assert
+    expect(found).toEqual([]);
+  });
+});

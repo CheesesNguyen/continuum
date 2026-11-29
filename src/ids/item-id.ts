@@ -79,11 +79,17 @@ export function defaultRandomHex4(): string {
   return randomBytes(HEX4_BYTES).toString("hex");
 }
 
+/** True when year-month-day exists in the calendar (year 0001–9999, Feb 29 only in leap years). */
+export function isRealCalendarDate(year: number, month: number, day: number): boolean {
+  const isInRange = year >= MIN_YEAR && year <= MAX_YEAR && month >= 1 && day >= 1;
+  return isInRange && day <= daysInMonth(year, month);
+}
+
 /** True when `id` is a well-formed item ID whose date exists (year ≥ 0001, Feb 29 etc.). */
 export function isValidItemIdDate(id: string): boolean {
   const match = ITEM_ID_PATTERN.exec(id);
   if (match === null) return false;
   const [, year, month, day] = match.map(Number);
   if (year === undefined || month === undefined || day === undefined) return false;
-  return year >= MIN_YEAR && day <= daysInMonth(year, month);
+  return isRealCalendarDate(year, month, day);
 }

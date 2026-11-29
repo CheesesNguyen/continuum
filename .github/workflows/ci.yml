@@ -57,3 +57,16 @@ jobs:
         run: |
           bin=$(ls dist/continuum-*)
           test "$("$bin" --version)" = "$(node -p "require('./package.json').version")"
+      - name: Compare schema export (native binary vs Node)
+        if: matrix.smoke
+        shell: bash
+        run: |
+          bin=$(ls dist/continuum-*)
+          "$bin" schema export > "$RUNNER_TEMP/schemas-binary.json"
+          node_modules/.bin/tsx src/cli/bin.ts schema export > "$RUNNER_TEMP/schemas-node.json"
+          cmp "$RUNNER_TEMP/schemas-binary.json" "$RUNNER_TEMP/schemas-node.json"
+      - name: SC4 state round-trip (native binary)
+        if: matrix.smoke
+        shell: bash
+        run: |
+          CONTINUUM_BIN="$(ls "$PWD"/dist/continuum-*)" pnpm exec vitest run test/criteria/c4-state-roundtrip.test.ts

@@ -5,6 +5,7 @@ import { sortFindings } from "../../gate/report.ts";
 import type { LoadedRepo } from "../../io/repo.ts";
 import { loadRepo } from "../../io/repo.ts";
 import { findRepoRoot } from "../../io/repo-root.ts";
+import { plural } from "../../render/plural.ts";
 import type { CliContext } from "../context.ts";
 import { EXIT_GATE_FAILED, EXIT_INVALID_FILES, EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
 import {
@@ -51,9 +52,6 @@ export function exitCodeFor(findings: readonly Finding[]): number {
   if (findings.some((finding) => finding.kind === "invalid")) return EXIT_INVALID_FILES;
   return findings.length > 0 ? EXIT_GATE_FAILED : EXIT_OK;
 }
-
-const plural = (count: number, word: string): string =>
-  `${String(count)} ${word}${count === 1 ? "" : "s"}`;
 
 function textReport(featureCount: number, findings: readonly Finding[]): string {
   const lines = findings.map(formatFindingLine);

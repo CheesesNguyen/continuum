@@ -1,40 +1,33 @@
 import { join } from "node:path";
 import { checkReadiness } from "../../gate/readiness.ts";
-import type { Finding } from "../../gate/report.ts";
 import { createFileExclusive, UnsafePathError } from "../../io/atomic-write.ts";
 import { repoRelative, versionsDir } from "../../io/layout.ts";
-import type { LoadedFeature, LoadedRepo } from "../../io/repo.ts";
-import { loadRepo } from "../../io/repo.ts";
-import { findRepoRoot } from "../../io/repo-root.ts";
+import type { LoadedFeature } from "../../io/repo.ts";
+import { baStateFile, ensureStateDir, recordGateResult } from "../../io/state.ts";
 import { stringifyYaml } from "../../io/yaml.ts";
+import { plural } from "../../render/plural.ts";
 import type { ContractVersion, ReadinessSummary } from "../../schemas/contract-version.ts";
+import type { GateResult, WorkflowState } from "../../schemas/workflow-state.ts";
+import type { Unchanged } from "../../version/publish.ts";
 import { buildVersion } from "../../version/publish.ts";
 import type { CliContext } from "../context.ts";
-import { EXIT_INVALID_FILES, EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
-import {
-  escapeControls,
-  formatFindingLine,
-  jsonEnvelope,
-  repoProblem,
-  writeUsageError,
-} from "../output.ts";
-import { collectFindings } from "./check.ts";
+import { EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
+import { loadFeature, refuseInvalid } from "../load-feature.ts";
+import { escapeControls, jsonEnvelope, writeUsageError } from "../output.ts";
 
 // `continuum publish <feature> [--json]`: turns the working draft (contract.yaml plus every
 // Decision) into the next immutable Contract Version, `versions/v<N>.yaml` (CTRT-03, SC3).
 // Refuses (exit 2) while any file of the repo is invalid, so a broken draft or a tampered
-// history is never snapshotted; refuses (exit 3) when the draft equals the latest version, and
-// when another publish created the same v<N> first (the file is created exclusively). The
-// Readiness Gate result is recorded, never required (GATE 1 decision 2).
+// history is never snapshotted; refuses (exit 3) when another publish created the same v<N>
+// first (the file is created exclusively). A draft equal to the latest version is not an
+// error: it exits 0 and writes nothing. The Readiness Gate result is recorded, never required
+// (GATE 1 decision 2), in `state/ba.yaml` (CTRT-09).
 
 export interface PublishOptions {
   readonly json?: boolean;
 }
 
 const NOT_PUBLISHED = "nothing published: fix the problems above first";
-
-const plural = (count: number, word: string): string =>
-  `${String(count)} ${word}${count === 1 ? "" : "s"}`;
 
 function readinessOf(feature: LoadedFeature): ReadinessSummary {
   const findings = checkReadiness(feature).length;
@@ -43,35 +36,6 @@ function readinessOf(feature: LoadedFeature): ReadinessSummary {
 
 function readinessText(readiness: ReadinessSummary): string {
   return readiness.passed ? "passed" : plural(readiness.findings, "finding");
-}
-
-/** Loads the repo for `feature`, or writes a usage error and returns its exit code. */
-async function loadFor(feature: string, isJson: boolean, context: CliContext) {
-  const search = await findRepoRoot(context.cwd);
-  if (search.kind !== "found") {
-    const problem = repoProblem(search);
-    writeUsageError(context, isJson, problem.rule, problem.message);
-    return EXIT_USAGE;
-  }
-  const readText = context.readText === undefined ? {} : { readText: context.readText };
-  const repo = await loadRepo(search.root, { ...readText, feature });
-  const [loaded] = repo.features;
-  if (loaded !== undefined) return { repo, feature: loaded };
-  const message = `unknown feature ${JSON.stringify(feature)}: no folder .continuum/features/${feature}/`;
-  writeUsageError(context, isJson, "usage/unknown-feature", message);
-  return EXIT_USAGE;
-}
-
-/** Writes every `invalid` finding and returns exit 2, or returns undefined when there is none. */
-function refuseInvalid(repo: LoadedRepo, isJson: boolean, context: CliContext) {
-  const invalid = collectFindings(repo).filter((finding: Finding) => finding.kind === "invalid");
-  if (invalid.length === 0) return undefined;
-  context.writeOut(
-    isJson
-      ? jsonEnvelope(false, null, invalid)
-      : [...invalid.map(formatFindingLine), NOT_PUBLISHED, ""].join("\n"),
-  );
-  return EXIT_INVALID_FILES;
 }
 
 type WriteOutcome =
@@ -115,6 +79,73 @@ function refuseWrite(
   return EXIT_USAGE;
 }
 
+const MILLIS_SUFFIX = /\.\d{3}Z$/;
+
+/** The Gate run of a published version, with the clock cut to the second. */
+function gateResultOf(version: ContractVersion, now: Date): GateResult {
+  const { readiness } = version;
+  return {
+    gate: "readiness",
+    step: "publish",
+    contractVersion: version.version,
+    outcome: readiness.passed ? "passed" : "failed",
+    at: now.toISOString().replace(MILLIS_SUFFIX, "Z"),
+    findings: readiness.findings,
+  };
+}
+
+function reportUnchanged(
+  context: CliContext,
+  isJson: boolean,
+  details: Unchanged & { readonly feature: string },
+): void {
+  if (!isJson) {
+    context.writeOut(`nothing to publish: draft equals ${details.latest}\n`);
+    return;
+  }
+  const data = { feature: details.feature, version: details.latest, unchanged: true };
+  context.writeOut(jsonEnvelope(true, data, []));
+}
+
+type Output = { readonly context: CliContext; readonly isJson: boolean };
+
+function refuseUnsafe(error: unknown, output: Output): number {
+  if (!(error instanceof UnsafePathError)) throw error;
+  const message = `${escapeControls(error.message)}; publish never writes there`;
+  writeUsageError(output.context, output.isJson, "usage/unsafe-path", message);
+  return EXIT_USAGE;
+}
+
+/** Before a version is written: the state folder must be writable, else exit 3 and no version. */
+async function checkStateDir(
+  root: string,
+  feature: string,
+  output: Output,
+): Promise<number | undefined> {
+  try {
+    await ensureStateDir(root, feature);
+    return undefined;
+  } catch (error) {
+    return refuseUnsafe(error, output);
+  }
+}
+
+/** Appends the Gate result to `state/ba.yaml`; returns an exit code when the write is unsafe. */
+async function recordState(
+  root: string,
+  feature: string,
+  existing: WorkflowState | undefined,
+  result: GateResult,
+  output: Output,
+): Promise<number | undefined> {
+  try {
+    await recordGateResult(root, feature, existing, result);
+    return undefined;
+  } catch (error) {
+    return refuseUnsafe(error, output);
+  }
+}
+
 function reportPublished(
   context: CliContext,
   isJson: boolean,
@@ -137,26 +168,37 @@ export async function runPublish(
   context: CliContext,
 ): Promise<number> {
   const isJson = options.json === true;
-  const loaded = await loadFor(featureId, isJson, context);
+  const loaded = await loadFeature(featureId, isJson, context);
   if (typeof loaded === "number") return loaded;
   const { repo, feature } = loaded;
-  const refused = refuseInvalid(repo, isJson, context);
+  const refused = refuseInvalid(repo, isJson, context, NOT_PUBLISHED);
   if (refused !== undefined) return refused;
+  const now = context.now?.() ?? new Date();
   const result = buildVersion({
     // The contract loaded: a missing or broken one is an `invalid` finding, refused above.
     contract: (feature.contract as NonNullable<typeof feature.contract>).value,
     decisions: feature.decisions.map((source) => source.value),
     history: feature.versions.map((source) => source.value),
     readiness: readinessOf(feature),
-    now: context.now?.() ?? new Date(),
+    now,
   });
   if ("refused" in result) {
-    const message = `nothing to publish: draft equals ${result.latest}`;
-    writeUsageError(context, isJson, "publish/unchanged", message);
-    return EXIT_USAGE;
+    reportUnchanged(context, isJson, { ...result, feature: feature.id });
+    return EXIT_OK;
   }
+  const unsafe = await checkStateDir(repo.root, feature.id, { context, isJson });
+  if (unsafe !== undefined) return unsafe;
   const outcome = await writeVersion(repo.root, feature.id, result);
   if (outcome.kind !== "written") return refuseWrite(context, isJson, result.version, outcome);
+  const state = feature.states.find((source) => source.file === baStateFile(feature.id));
+  const failure = await recordState(
+    repo.root,
+    feature.id,
+    state?.value,
+    gateResultOf(result, now),
+    { context, isJson },
+  );
+  if (failure !== undefined) return failure;
   reportPublished(context, isJson, { feature: feature.id, file: outcome.file, version: result });
   return EXIT_OK;
 }

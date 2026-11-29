@@ -1,0 +1,271 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import { parse } from "yaml";
+import { describe, expect, test } from "vitest";
+import { exportSchemas } from "../../src/cli/commands/schema-export.ts";
+import { SCHEMA_REGISTRY } from "../../src/schemas/registry.ts";
+
+// SC5 / CTRT-10: every exported JSON Schema compiles under Ajv (strict) and agrees with Zod on
+// every fixture that maps to a format. JSON Schema checks structure, not Readiness.
+
+const FIXTURES = fileURLToPath(new URL("../fixtures/", import.meta.url));
+
+/** Fixture folder or file prefix -> registry name. Checked in order; first match wins. */
+const FORMAT_BY_PATH: readonly (readonly [RegExp, string])[] = [
+  [/^synthetic\/decisions\//, "Decision"],
+  [/^synthetic\/escalations\//, "Escalation"],
+  [/^synthetic\/defects\//, "Defect"],
+  [/^synthetic\/test-specs\//, "TestSpec"],
+  [/^synthetic\/signoffs\//, "SignoffRecord"],
+  [/^synthetic\/state\//, "WorkflowState"],
+  [/^synthetic\/versions\//, "ContractVersion"],
+  [/^synthetic\/gate\/open-questions\/decisions\//, "Decision"],
+  [/^synthetic\/gate\/.*\.yaml$/, "Contract"],
+  [/^synthetic\/gate\/open-questions\/contract\.yaml$/, "Contract"],
+  [/^synthetic\/(minimal-valid|incomplete-draft)\.yaml$/, "Contract"],
+  [/^features\/directory-search\/(as-found|resolved)\/contract\.yaml$/, "Contract"],
+  [/^features\/directory-search\/resolved\/decisions\//, "Decision"],
+  [/^features\/room-booking-series\/v\d+\.contract\.yaml$/, "Contract"],
+];
+
+/** YAML fixtures that are not a protocol format (expected results, not files a user writes). */
+const NOT_A_FORMAT: readonly string[] = [
+  "features/directory-search/expected-gate.yaml",
+  "features/room-booking-series/expected-classification.yaml",
+];
+
+function yamlFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return yamlFiles(path);
+    return entry.name.endsWith(".yaml") ? [path] : [];
+  });
+}
+
+const fixtures = yamlFiles(FIXTURES).map((path) => relative(FIXTURES, path).split(sep).join("/"));
+const formatOf = (path: string): string | undefined =>
+  FORMAT_BY_PATH.find(([pattern]) => pattern.test(path))?.[1];
+
+const ajv = new Ajv2020({ strict: true, allErrors: true });
+const schemas = exportSchemas();
+const validators = new Map(
+  SCHEMA_REGISTRY.map((entry) => [entry.name, ajv.compile(schemas[entry.name] ?? {})] as const),
+);
+const zodByName = new Map(SCHEMA_REGISTRY.map((entry) => [entry.name, entry.schema] as const));
+
+describe("SC5: exported JSON Schema agrees with Zod", () => {
+  test.each(SCHEMA_REGISTRY.map((entry) => entry.name))("%s compiles under Ajv strict", (name) => {
+    expect(validators.get(name)).toBeTypeOf("function");
+  });
+
+  test("every YAML fixture is either mapped to a format or listed as not a format", () => {
+    const unmapped = fixtures.filter((path) => !NOT_A_FORMAT.includes(path) && !formatOf(path));
+    expect(unmapped).toEqual([]);
+  });
+
+  test("the mapping covers every format that has fixtures", () => {
+    const covered = new Set(fixtures.map(formatOf));
+    for (const name of SCHEMA_REGISTRY.map((entry) => entry.name).filter((n) => n !== "Config")) {
+      expect(covered.has(name), name).toBe(true);
+    }
+  });
+
+  const mapped = fixtures.filter((path) => formatOf(path) !== undefined);
+  test.each(mapped)("Zod and Ajv agree on %s", (path) => {
+    const format = formatOf(path) ?? "";
+    const data: unknown = parse(readFileSync(join(FIXTURES, path), "utf8"), { merge: false });
+
+    const zodOk = zodByName.get(format)?.safeParse(data).success;
+    const validate = validators.get(format);
+    const ajvOk = validate?.(data);
+
+    expect(ajvOk, JSON.stringify(validate?.errors)).toBe(zodOk);
+  });
+
+  test("a fixture that fails only the Readiness Gate still passes Ajv", () => {
+    const path = "features/directory-search/as-found/contract.yaml";
+    const data: unknown = parse(readFileSync(join(FIXTURES, path), "utf8"));
+
+    const ok = validators.get("Contract")?.(data);
+
+    expect(ok).toBe(true);
+  });
+
+  test("invalid fixtures are rejected by both", () => {
+    const invalid = mapped.filter((path) => /\/invalid-/.test(path));
+    expect(invalid.length).toBeGreaterThan(0);
+    for (const path of invalid) {
+      const data: unknown = parse(readFileSync(join(FIXTURES, path), "utf8"));
+      expect(validators.get(formatOf(path) ?? "")?.(data), path).toBe(false);
+    }
+  });
+});
+
+// --- Targeted negatives (L4): one broken value at a time, built in the test from a valid
+// fixture, so a schema that loosens one rule is caught even though every fixture file is whole.
+
+type Path = readonly (string | number)[];
+
+function readFixture(path: string): unknown {
+  return parse(readFileSync(join(FIXTURES, path), "utf8"), { merge: false });
+}
+
+/** A deep copy of `base` with the value at `path` replaced; `base` is left as it was. */
+function withValue(base: unknown, path: Path, value: unknown): unknown {
+  const copy = structuredClone(base) as Record<string | number, unknown>;
+  const parent = path
+    .slice(0, -1)
+    .reduce<Record<string | number, unknown>>(
+      (node, key) => node[key] as Record<string | number, unknown>,
+      copy,
+    );
+  parent[path[path.length - 1] ?? ""] = value;
+  return copy;
+}
+
+interface Negative {
+  readonly what: string;
+  readonly path: Path;
+  readonly value: unknown;
+}
+
+interface FormatCase {
+  readonly format: string;
+  readonly base: unknown;
+  readonly negatives: readonly Negative[];
+}
+
+const extraKey: Negative = { what: "an unknown extra key", path: ["bogusKey"], value: 1 };
+const CONFIG_BASE = { schemaVersion: 1, language: "en" };
+
+const FORMAT_CASES: readonly FormatCase[] = [
+  {
+    format: "Contract",
+    base: readFixture("synthetic/minimal-valid.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad priority", path: ["requirements", 0, "priority"], value: "P9" },
+      { what: "a bad Requirement ID", path: ["requirements", 0, "id"], value: "REQ-1" },
+    ],
+  },
+  {
+    format: "Decision",
+    base: readFixture("synthetic/decisions/DEC-20261129-7f3a.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad provenance", path: ["provenance"], value: "guessed" },
+      { what: "a bad Decision ID", path: ["id"], value: "DEC-1" },
+      { what: "a bad feature ID", path: ["feature"], value: "Bad Feature" },
+    ],
+  },
+  {
+    format: "Escalation",
+    base: readFixture("synthetic/escalations/ESC-20261129-a1b2.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad status", path: ["status"], value: "maybe" },
+      { what: "a bad Escalation ID", path: ["id"], value: "ESC-1" },
+    ],
+  },
+  {
+    format: "Defect",
+    base: readFixture("synthetic/defects/DEF-20261129-c3d4.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad status", path: ["status"], value: "maybe" },
+      { what: "a bad AC ID", path: ["acId"], value: "AC-1" },
+    ],
+  },
+  {
+    format: "TestSpec",
+    base: readFixture("synthetic/test-specs/test-spec.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad test case kind", path: ["cases", 0, "kind"], value: "sunny" },
+      { what: "a bad AC ID", path: ["cases", 0, "acs", 0], value: "AC-1" },
+    ],
+  },
+  {
+    format: "SignoffRecord",
+    base: readFixture("synthetic/signoffs/business-owner--v2.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad verification", path: ["verification"], value: "verified" },
+      { what: "a bad reviewer ID", path: ["reviewerId"], value: "Business Owner" },
+    ],
+  },
+  {
+    format: "WorkflowState",
+    base: readFixture("synthetic/state/dev.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad role", path: ["role"], value: "Boss" },
+      { what: "a bad gate outcome", path: ["gateResults", 0, "outcome"], value: "maybe" },
+      { what: "a bad feature ID", path: ["feature"], value: "Bad Feature" },
+    ],
+  },
+  {
+    format: "ContractVersion",
+    base: readFixture("synthetic/versions/v2.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad algorithm", path: ["algorithm"], value: "md5" },
+      { what: "a bad Decision ID", path: ["decisions", 0, "id"], value: "DEC-1" },
+    ],
+  },
+  {
+    format: "Config",
+    base: CONFIG_BASE,
+    negatives: [
+      extraKey,
+      { what: "a bad language", path: ["language"], value: "fr" },
+      { what: "a bad schemaVersion", path: ["schemaVersion"], value: 2 },
+    ],
+  },
+];
+
+const NEGATIVES = FORMAT_CASES.flatMap(({ format, base, negatives }) =>
+  negatives.map((negative) => ({
+    format,
+    base,
+    label: `${format}: ${negative.what}`,
+    negative,
+  })),
+);
+
+describe("SC5: targeted negatives and the Config format", () => {
+  test("the cases cover every registry format", () => {
+    expect(FORMAT_CASES.map((c) => c.format)).toEqual(SCHEMA_REGISTRY.map((e) => e.name));
+  });
+
+  test.each(FORMAT_CASES.map((c) => [c.format, c.base] as const))(
+    "%s: the unbroken base is accepted by Zod and Ajv",
+    (format, base) => {
+      expect(zodByName.get(format)?.safeParse(base).success).toBe(true);
+      expect(validators.get(format)?.(base)).toBe(true);
+    },
+  );
+
+  test.each(NEGATIVES.map((n) => [n.label, n] as const))(
+    "%s is rejected by Zod and Ajv",
+    (_, n) => {
+      const broken = withValue(n.base, n.negative.path, n.negative.value);
+
+      const zodOk = zodByName.get(n.format)?.safeParse(broken).success;
+      const ajvOk = validators.get(n.format)?.(broken);
+
+      expect(zodOk).toBe(false);
+      expect(ajvOk).toBe(false);
+    },
+  );
+
+  test("a Config with each supported language is accepted by both", () => {
+    for (const language of ["vi", "en"]) {
+      const config = withValue(CONFIG_BASE, ["language"], language);
+      expect(zodByName.get("Config")?.safeParse(config).success).toBe(true);
+      expect(validators.get("Config")?.(config)).toBe(true);
+    }
+  });
+});

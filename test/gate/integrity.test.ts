@@ -71,7 +71,6 @@ const baseDecision: Decision = {
   relatesTo: ["REQ-001", "MSG-001"],
   createdAt: CREATED_AT,
   provenance: "stated",
-  classification: { from: "v1", to: "v2", items: ["REQ-001.FLD-01"], outcome: "clarification" },
 };
 
 const baseEscalation: Escalation = {
@@ -116,6 +115,28 @@ const baseVersion = (() => {
   return built;
 })();
 const VERSION_FILE = `${DIR}/versions/v1.yaml`;
+
+/** v2: the base Contract with REQ-001.FLD-01 changed to `text`, so the field is a v1 → v2 difference. */
+const baseV2 = (() => {
+  const [requirement] = baseContract.requirements;
+  if (requirement === undefined) throw new Error("fixture");
+  const field = {
+    id: "REQ-001.FLD-01",
+    name: "Email",
+    type: "text" as const,
+    provenance: "stated" as const,
+  };
+  const built = buildVersion({
+    contract: { ...baseContract, requirements: [{ ...requirement, fields: [field] }] },
+    decisions: [],
+    history: [baseVersion],
+    readiness: { passed: true, findings: 0 },
+    now: new Date(CREATED_AT),
+  });
+  if ("refused" in built) throw new Error("expected v2");
+  return built;
+})();
+const V2_FILE = `${DIR}/versions/v2.yaml`;
 
 const baseSignoff: SignoffRecord = {
   schemaVersion: 1,
@@ -549,13 +570,14 @@ describe("checkIntegrity — references", () => {
     ]);
   });
 
-  test("does not check classification.items (P1-19 checks them against the diff)", () => {
+  test("checks classification.items against the diff, never as a dangling reference", () => {
     const classification = { from: "v1", to: "v2", items: ["SUP-404"], outcome: "change" as const };
     const decision = { ...baseDecision, classification };
+    const versions = [file(VERSION_FILE, baseVersion), file(V2_FILE, baseV2)];
 
-    const findings = checkIntegrity([feature({ decisions: [file(DEC_FILE, decision)] })]);
+    const findings = checkIntegrity([feature({ decisions: [file(DEC_FILE, decision)], versions })]);
 
-    expect(findings).toEqual([]);
+    expect(findings.map((f) => f.rule)).toEqual(["classification/item-not-in-diff"]);
   });
 
   test("a Decision file that failed to load skips only the checks that need the Decision list", () => {
@@ -633,5 +655,222 @@ describe("checkIntegrity — references", () => {
       ".continuum/features/aaa/contract.yaml",
       DEC_FILE,
     ]);
+  });
+});
+
+describe("checkIntegrity — classification Decisions", () => {
+  const DEC_2 = "DEC-20261129-dddd";
+  const DEC_2_FILE = `${DIR}/decisions/${DEC_2}.yaml`;
+  const VERSIONS = [file(VERSION_FILE, baseVersion), file(V2_FILE, baseV2)];
+  const classified = (
+    id: string,
+    classification: NonNullable<Decision["classification"]>,
+    createdAt = CREATED_AT,
+  ): Decision => ({ ...baseDecision, id, resolves: [], createdAt, classification });
+  const downgrade = {
+    from: "v1",
+    to: "v2",
+    items: ["REQ-001.FLD-01"],
+    outcome: "clarification" as const,
+  };
+
+  test("a classification of a real v1 → v2 difference is valid", () => {
+    const decision = classified(DEC_ID, downgrade);
+
+    const findings = checkIntegrity([
+      feature({ decisions: [file(DEC_FILE, decision)], versions: VERSIONS }),
+    ]);
+
+    expect(findings).toEqual([]);
+  });
+
+  test("reports from or to with no versions/<v>.yaml at the version it names", () => {
+    const decision = classified(DEC_ID, { ...downgrade, from: "v2", to: "v3" });
+
+    const findings = checkIntegrity([
+      feature({
+        decisions: [file(DEC_FILE, decision, { "classification.to": 7 })],
+        versions: VERSIONS,
+      }),
+    ]);
+
+    expect(findings.map((f) => [f.rule, f.kind, f.itemId, f.line, f.message])).toEqual([
+      [
+        "classification/unknown-version",
+        "invalid",
+        DEC_ID,
+        7,
+        'classification.to names "v3", which has no versions/v3.yaml',
+      ],
+    ]);
+  });
+
+  test("an unknown version is not reported while a version file failed to load", () => {
+    const decision = classified(DEC_ID, { ...downgrade, to: "v3" });
+
+    const findings = checkIntegrity([
+      feature({
+        decisions: [file(DEC_FILE, decision)],
+        versions: VERSIONS,
+        failed: new Set(["versions"]),
+      }),
+    ]);
+
+    expect(findings.map((f) => f.rule)).not.toContain("classification/unknown-version");
+  });
+
+  test("reports each listed item that is not a difference between from and to", () => {
+    const decision = classified(DEC_ID, { ...downgrade, items: ["REQ-001.FLD-01", "MSG-001"] });
+
+    const findings = checkIntegrity([
+      feature({
+        decisions: [file(DEC_FILE, decision, { "classification.items.1": 9 })],
+        versions: VERSIONS,
+      }),
+    ]);
+
+    expect(findings.map((f) => [f.rule, f.line, f.message])).toEqual([
+      [
+        "classification/item-not-in-diff",
+        9,
+        'classification.items names "MSG-001", which is not a difference between v1 and v2',
+      ],
+    ]);
+  });
+
+  test("reports both Decisions of a same-time tie on one item, even when a later Decision lists it", () => {
+    const later = "DEC-20261129-eeee";
+    const decisions = [
+      file(DEC_FILE, classified(DEC_ID, downgrade), { createdAt: 4 }),
+      file(
+        DEC_2_FILE,
+        classified(DEC_2, { ...downgrade, outcome: "change" }, "2026-11-29T10:00:00.000Z"),
+        {
+          createdAt: 5,
+        },
+      ),
+      file(`${DIR}/decisions/${later}.yaml`, classified(later, downgrade, "2026-11-29T11:00:00Z")),
+    ];
+
+    const findings = checkIntegrity([feature({ decisions, versions: VERSIONS })]);
+
+    expect(findings.map((f) => [f.rule, f.itemId, f.line, f.message])).toEqual([
+      [
+        "classification/same-time",
+        DEC_ID,
+        4,
+        `classification of "REQ-001.FLD-01" (v1 to v2) is also set by "${DEC_2}" at the same createdAt, so neither can be ordered; give one of them a different createdAt (until then the item counts as a change)`,
+      ],
+      [
+        "classification/same-time",
+        DEC_2,
+        5,
+        `classification of "REQ-001.FLD-01" (v1 to v2) is also set by "${DEC_ID}" at the same createdAt, so neither can be ordered; give one of them a different createdAt (until then the item counts as a change)`,
+      ],
+    ]);
+  });
+
+  test("reports an ai-inferred classification Decision as a gate finding, never invalid", () => {
+    const decision = { ...classified(DEC_ID, downgrade), provenance: "ai-inferred" as const };
+
+    const findings = checkIntegrity([
+      feature({
+        decisions: [file(DEC_FILE, decision, { classification: 6 })],
+        versions: VERSIONS,
+      }),
+    ]);
+
+    expect(findings.map((f) => [f.rule, f.kind, f.itemId, f.line, f.message])).toEqual([
+      [
+        "classification/ai-inferred",
+        "gate",
+        DEC_ID,
+        6,
+        `${DEC_ID} classifies items but is ai-inferred; it has no effect until the BA confirms it`,
+      ],
+    ]);
+  });
+
+  test("an ai-inferred Decision with no classification is not a classification finding", () => {
+    const decision = { ...baseDecision, provenance: "ai-inferred" as const };
+
+    const findings = checkIntegrity([feature({ decisions: [file(DEC_FILE, decision)] })]);
+
+    expect(findings.map((f) => f.rule)).not.toContain("classification/ai-inferred");
+  });
+
+  test("an ai-inferred Decision does not tie with a confirmed one", () => {
+    const decisions = [
+      file(DEC_FILE, classified(DEC_ID, downgrade)),
+      file(DEC_2_FILE, { ...classified(DEC_2, downgrade), provenance: "ai-inferred" as const }),
+    ];
+
+    const findings = checkIntegrity([feature({ decisions, versions: VERSIONS })]);
+
+    expect(findings.map((f) => f.rule)).toEqual(["classification/ai-inferred"]);
+  });
+});
+
+describe("checkIntegrity — Decision createdAt", () => {
+  test.each([
+    ["the same UTC day as the ID", "2026-11-29T00:00:00Z"],
+    ["the last second of that day", "2026-11-29T23:59:59.999Z"],
+  ])("accepts createdAt on %s", (_name, createdAt) => {
+    const findings = checkIntegrity([
+      feature({ decisions: [file(DEC_FILE, { ...baseDecision, createdAt })] }),
+    ]);
+
+    expect(findings).toEqual([]);
+  });
+
+  test.each([
+    [
+      "another day than the ID",
+      "2099-01-01T00:00:00Z",
+      'createdAt "2099-01-01T00:00:00Z" is on 2099-01-01, but the ID "DEC-20261129-aaaa" is dated 2026-11-29; they must be the same UTC day',
+    ],
+    [
+      "a day that does not exist",
+      "2026-11-31T10:00:00Z",
+      'createdAt "2026-11-31T10:00:00Z": 2026-11-31 is not a real calendar date',
+    ],
+    [
+      "February 29 of a common year",
+      "2025-02-29T10:00:00Z",
+      'createdAt "2025-02-29T10:00:00Z": 2025-02-29 is not a real calendar date',
+    ],
+  ])("reports createdAt on %s as invalid, at createdAt", (_name, createdAt, message) => {
+    const findings = checkIntegrity([
+      feature({ decisions: [file(DEC_FILE, { ...baseDecision, createdAt }, { createdAt: 12 })] }),
+    ]);
+
+    expect(findings.map((f) => [f.rule, f.kind, f.itemId, f.line, f.message])).toEqual([
+      ["decision/created-at-date", "invalid", DEC_ID, 12, message],
+    ]);
+  });
+
+  test("a leap day is a real date when the ID says the same day", () => {
+    const id = "DEC-20280229-aaaa";
+    const decision = { ...baseDecision, id, createdAt: "2028-02-29T08:00:00Z" };
+
+    const findings = checkIntegrity([
+      feature({ decisions: [file(`${DIR}/decisions/${id}.yaml`, decision)] }),
+    ]);
+
+    expect(findings.map((f) => f.rule)).not.toContain("decision/created-at-date");
+  });
+});
+
+describe("checkIntegrity — Decision createdAt with an impossible ID date", () => {
+  test("reports only integrity/item-id-date, not a second createdAt finding", () => {
+    const id = "DEC-20260231-aaaa";
+    const decision = { ...baseDecision, id, createdAt: "2026-03-03T10:00:00Z" };
+
+    const findings = checkIntegrity([
+      feature({ decisions: [file(`${DIR}/decisions/${id}.yaml`, decision)] }),
+    ]);
+
+    const dateRules = findings.map((f) => f.rule).filter((rule) => rule.includes("date"));
+    expect(dateRules).toEqual(["integrity/item-id-date"]);
   });
 });

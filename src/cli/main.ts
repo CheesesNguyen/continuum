@@ -3,10 +3,16 @@ import pkg from "../../package.json" with { type: "json" };
 import type { Language } from "../schemas/common.ts";
 import type { CheckOptions } from "./commands/check.ts";
 import { runCheck } from "./commands/check.ts";
+import type { DiffOptions } from "./commands/diff.ts";
+import { runDiff } from "./commands/diff.ts";
 import type { InitOptions } from "./commands/init.ts";
 import { runInit } from "./commands/init.ts";
 import type { PublishOptions } from "./commands/publish.ts";
 import { runPublish } from "./commands/publish.ts";
+import type { SchemaExportOptions } from "./commands/schema-export.ts";
+import { runSchemaExport } from "./commands/schema-export.ts";
+import type { StatusOptions } from "./commands/status.ts";
+import { runStatus } from "./commands/status.ts";
 import type { CliContext } from "./context.ts";
 import { EXIT_INTERNAL, EXIT_OK, EXIT_USAGE } from "./exit-codes.ts";
 import { escapeControls, jsonEnvelope } from "./output.ts";
@@ -39,6 +45,47 @@ function registerCommands(program: Command, context: CliContext, setExitCode: Se
     .option("--json", "write a { ok, data, errors } envelope on stdout")
     .action(async (feature: string, options: PublishOptions) => {
       setExitCode(await runPublish(feature, options, context));
+    });
+  program
+    .command("status")
+    .description("Show where each feature stands: versions, Readiness Gate, Contract Ready")
+    .argument("[feature]", "show only this feature")
+    .option("--contract", "also print the latest Contract Version (or the draft) as text")
+    .option("--json", "write a { ok, data, errors } envelope on stdout")
+    .action(async (feature: string | undefined, options: StatusOptions) => {
+      setExitCode(await runStatus(feature, options, context));
+    });
+  program
+    .command("diff")
+    .description(
+      "Classify each difference between two Contract Versions as Change or Clarification",
+    )
+    .argument("<feature>", "the feature to compare")
+    .argument("[from]", "a published version such as v1, or draft (default: the latest version)")
+    .argument("[to]", "a published version, or draft (default: draft, the working contract.yaml)")
+    .option("--json", "write a { ok, data, errors } envelope on stdout")
+    .action(
+      async (
+        feature: string,
+        from: string | undefined,
+        to: string | undefined,
+        options: DiffOptions,
+      ) => {
+        setExitCode(await runDiff(feature, { from, to }, options, context));
+      },
+    );
+  program
+    .command("schema")
+    .description("Work with the protocol's JSON Schemas")
+    .command("export")
+    .description("Export every protocol format as JSON Schema (Draft 2020-12)")
+    .option(
+      "--out <dir>",
+      "write <name>.schema.json files here (must be inside the current directory) instead of printing to stdout",
+    )
+    .option("--json", "with --out, write a { ok, data, errors } envelope listing the files written")
+    .action(async (options: SchemaExportOptions) => {
+      setExitCode(await runSchemaExport(options, context));
     });
 }
 

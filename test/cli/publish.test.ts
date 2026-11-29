@@ -8,8 +8,10 @@ import { run } from "../../src/cli/main.ts";
 import { checkReadiness } from "../../src/gate/readiness.ts";
 import * as atomicWrite from "../../src/io/atomic-write.ts";
 import { loadRepo } from "../../src/io/repo.ts";
+import * as state from "../../src/io/state.ts";
 import { loadYaml } from "../../src/io/yaml.ts";
 import { ContractVersion } from "../../src/schemas/contract-version.ts";
+import { WorkflowState } from "../../src/schemas/workflow-state.ts";
 import { captureOutput } from "../helpers/capture.ts";
 import {
   CONFIG_YAML,
@@ -209,16 +211,16 @@ describe("continuum publish", () => {
     );
   });
 
-  test("refuses with exit 3 when nothing changed since the latest version", async () => {
+  test("exits 0 and says so when nothing changed since the latest version", async () => {
     const root = await alphaRepo();
     await publish(root);
 
     const result = await publish(root, [], new Date("2027-01-01T00:00:00Z"));
 
     expect(result).toEqual({
-      exitCode: 3,
-      stdout: "",
-      stderr: "continuum: nothing to publish: draft equals v1\n",
+      exitCode: 0,
+      stdout: "nothing to publish: draft equals v1\n",
+      stderr: "",
     });
     expect(await versionFiles(root)).toEqual(["v1.yaml"]);
   });
@@ -230,8 +232,8 @@ describe("continuum publish", () => {
 
     const result = await publish(root);
 
-    expect(result.exitCode).toBe(3);
-    expect(result.stderr).toBe("continuum: nothing to publish: draft equals v1\n");
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toBe("nothing to publish: draft equals v1\n");
   });
 
   test("refuses a draft with a schema error with exit 2 and writes nothing", async () => {
@@ -316,7 +318,7 @@ describe("continuum publish", () => {
     });
   });
 
-  test("--json reports unchanged and invalid drafts in the envelope", async () => {
+  test("--json reports an unchanged draft as ok and an invalid one as errors in the envelope", async () => {
     const root = await alphaRepo();
     await publish(root);
 
@@ -324,11 +326,11 @@ describe("continuum publish", () => {
     await writeRepoFiles(root, { [CONTRACT]: "feature: [\n" });
     const invalid = await publish(root, ["--json"]);
 
-    expect(unchanged.exitCode).toBe(3);
+    expect(unchanged.exitCode).toBe(0);
     expect(JSON.parse(unchanged.stdout)).toEqual({
-      ok: false,
-      data: null,
-      errors: [{ rule: "publish/unchanged", message: "nothing to publish: draft equals v1" }],
+      ok: true,
+      data: { feature: "alpha", version: "v1", unchanged: true },
+      errors: [],
     });
     expect(invalid.exitCode).toBe(2);
     const envelope = JSON.parse(invalid.stdout) as {
@@ -487,6 +489,51 @@ describe.runIf(process.platform !== "win32")("continuum publish — symlinked ve
   });
 });
 
+describe.runIf(process.platform !== "win32")("continuum publish — symlinked state/", () => {
+  test("refuses and writes no version file, so the Gate result is never lost", async () => {
+    // Arrange: state/ is a symlink to a folder outside the repo
+    const outside = await mkdtemp(join(tmpdir(), "continuum-outside-"));
+    const root = await alphaRepo();
+    await symlink(outside, join(root, ALPHA, "state"));
+
+    // Act
+    const result = await publish(root);
+    const rerun = await publish(root);
+
+    // Assert: refused both times (never "unchanged"), no version, nothing written outside
+    expect(result.exitCode).toBe(2);
+    expect(rerun.exitCode).toBe(2);
+    expect(await versionFiles(root)).toEqual([]);
+    expect(await readdir(outside)).toEqual([]);
+    await rm(outside, { recursive: true, force: true });
+  });
+});
+
+describe("continuum publish — state folder checked before the version is written", () => {
+  test("an unsafe state folder exits 3 and no version file is created", async () => {
+    const root = await alphaRepo();
+    vi.spyOn(state, "ensureStateDir").mockRejectedValueOnce(
+      new atomicWrite.UnsafePathError("symlink", join(root, ALPHA, "state")),
+    );
+
+    const result = await publish(root);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.stderr).toMatch(/state is a symlink; publish never writes there\n$/);
+    expect(await versionFiles(root)).toEqual([]);
+  });
+
+  test("an unexpected failure of the state folder check is an internal error (exit 4)", async () => {
+    const root = await alphaRepo();
+    vi.spyOn(state, "ensureStateDir").mockRejectedValueOnce(new Error("EIO: simulated"));
+
+    const result = await publish(root);
+
+    expect(result.exitCode).toBe(4);
+    expect(await versionFiles(root)).toEqual([]);
+  });
+});
+
 describe("continuum check — published versions", () => {
   test("passes an untouched history", async () => {
     const root = await alphaRepo();
@@ -565,5 +612,77 @@ describe("continuum check — published versions", () => {
 
     expect(result.exitCode).toBe(2);
     expect(result.stdout).toContain('integrity/dangling-reference: relatesTo names "REQ-002"');
+  });
+});
+
+describe("continuum publish — Workflow state", () => {
+  const STATE = `${ALPHA}/state/ba.yaml`;
+  const stateOf = async (root: string) => {
+    const loaded = loadYaml(await text(root, STATE), WorkflowState, STATE);
+    if (!loaded.ok) throw new Error("state/ba.yaml does not load");
+    return loaded.value;
+  };
+
+  test("creates state/ba.yaml with the readiness result of the published version", async () => {
+    const root = await alphaRepo();
+
+    await publish(root);
+
+    const state = await stateOf(root);
+    expect(state).toMatchObject({ role: "BA", feature: "alpha", workflow: "ba" });
+    expect(state.currentStep).toBe("publish");
+    expect(state.gateResults).toHaveLength(1);
+    expect(state.gateResults[0]).toMatchObject({
+      gate: "readiness",
+      step: "publish",
+      contractVersion: "v1",
+      at: "2026-11-29T15:04:05Z",
+    });
+    const readiness = checkReadiness((await loadRepo(root)).features[0] as never).length;
+    expect(state.gateResults[0]?.findings).toBe(readiness);
+    expect(state.gateResults[0]?.outcome).toBe(readiness === 0 ? "passed" : "failed");
+  });
+
+  test("a second publish appends and leaves the first entry byte-identical", async () => {
+    const root = await alphaRepo();
+    await publish(root);
+    const first = (await stateOf(root)).gateResults[0];
+    await writeRepoFiles(root, { [CONTRACT]: CONTRACT_YAML.replace("log every", "log all") });
+
+    await publish(root, [], new Date("2026-11-29T16:00:00Z"));
+
+    const results = (await stateOf(root)).gateResults;
+    expect(results.map((r) => r.contractVersion)).toEqual(["v1", "v2"]);
+    expect(results[0]).toEqual(first);
+    expect(results[1]?.at).toBe("2026-11-29T16:00:00Z");
+  });
+
+  test("an unchanged publish records nothing", async () => {
+    const root = await alphaRepo();
+    await publish(root);
+    const before = await text(root, STATE);
+
+    await publish(root);
+
+    expect(await text(root, STATE)).toBe(before);
+  });
+
+  test("check never writes state", async () => {
+    const root = await alphaRepo();
+
+    await cli(root, ["check"]);
+
+    await expect(text(root, STATE)).rejects.toThrow();
+  });
+
+  test("an invalid existing state file makes publish exit 2 and write nothing", async () => {
+    const bad = "schemaVersion: 1\nrole: BA\n";
+    const root = await alphaRepo({ [STATE]: bad });
+
+    const result = await publish(root);
+
+    expect(result.exitCode).toBe(2);
+    expect(await versionFiles(root)).toEqual([]);
+    expect(await text(root, STATE)).toBe(bad);
   });
 });

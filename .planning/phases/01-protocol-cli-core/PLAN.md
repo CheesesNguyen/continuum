@@ -148,6 +148,7 @@ openQuestions: [ { id: OQ-001, kind: question, question: "...", relatesTo: [REQ-
 
 **P1-19 Classification Decisions** (S) — CTRT-08
 - `diff` applies matching Decisions ordered by `createdAt` (latest wins, so a Required Reviewer's later `outcome: change` overrides a BA downgrade; two classification Decisions with the same `createdAt` for one item are an error — the random ID suffix is not time order); each entry shows its Decision. Rules `classification/unknown-version` (`from`/`to` file missing) and `classification/item-not-in-diff` replace the dangling-reference check on `classification.items`.
+- Phase 4: the order of Required Reviewer escalations and BA downgrades must come from the Review Surface, not from file timestamps.
 
 **P1-20 SC6 oracle test** (S) — CTRT-08, SC6
 - Runs `diff` on Fixture B with its Decisions and compares to `expected-classification.yaml`. Skipped with reason until `status: confirmed`; fails if confirmed without `confirmedBy`. Mismatches are a bug or a reason to revise the default table — founder decides.
