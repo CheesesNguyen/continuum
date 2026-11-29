@@ -1,0 +1,7 @@
+.planning/
+.remember/
+docs/
+dist/
+coverage/
+*.md
+pnpm-lock.yaml

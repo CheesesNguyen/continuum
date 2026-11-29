@@ -1,0 +1,59 @@
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm coverage
+
+  binary:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        # Bun cross-compiles every target; `smoke` runs the binary where a free native runner
+        # exists. linux-arm64 and windows-arm64 runners are not free for private repos.
+        include:
+          - { os: ubuntu-latest, target: bun-linux-x64, smoke: true }
+          - { os: ubuntu-latest, target: bun-linux-arm64, smoke: false }
+          - { os: macos-15-intel, target: bun-darwin-x64, smoke: true }
+          - { os: macos-latest, target: bun-darwin-arm64, smoke: true }
+          - { os: windows-latest, target: bun-windows-x64, smoke: true }
+          - { os: ubuntu-latest, target: bun-windows-arm64, smoke: false }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:binary ${{ matrix.target }}
+      - name: Smoke test the native binary
+        if: matrix.smoke
+        shell: bash
+        run: |
+          bin=$(ls dist/continuum-*)
+          test "$("$bin" --version)" = "$(node -p "require('./package.json').version")"
