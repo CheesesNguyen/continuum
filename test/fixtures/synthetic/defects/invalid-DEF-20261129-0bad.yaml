@@ -1,0 +1,14 @@
+# Synthetic invalid Defect: linked to a Requirement instead of an acceptance criterion, a short
+# test case ID, an unknown classification, no expected result and an unknown key.
+schemaVersion: 1
+id: DEF-20261129-0bad
+feature: password-reset
+contractVersion: v2
+acId: REQ-002
+testCaseId: TC-3
+classification: bug
+summary: An expired reset link is still accepted.
+observed: A link created 31 minutes earlier opened the new-password screen.
+status: open
+severity: high
+createdAt: 2026-11-29T14:05:00Z

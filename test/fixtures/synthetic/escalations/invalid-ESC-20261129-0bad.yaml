@@ -1,0 +1,13 @@
+# Synthetic invalid Escalation: an owner that is not a Role, no question, an origin without its
+# Step, an unknown status and a misspelt key. Each must be rejected.
+schemaVersion: 1
+id: ESC-20261129-0bad
+feature: password-reset
+raisedBy: Tester
+ownerRole: PO
+origin:
+  gate: test-design-check
+contractVersion: v1
+status: pending
+createdAt: 2026-11-29T09:40:00Z
+resolvedby: DEC-20261129-7f3a

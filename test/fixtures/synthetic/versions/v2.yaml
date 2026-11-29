@@ -1,0 +1,91 @@
+# Synthetic Contract Version (generic content, not from any BA document): v2 of the
+# password-reset fixture, published after a Clarification. The hashes are synthetic, not
+# computed; whether they match is a `check` rule, not a schema rule.
+schemaVersion: 1
+version: v2
+contentHash: sha256:5e0f3a1c9b7d2e4f6a8c0b1d3e5f7a9c2b4d6e8f0a1c3e5b7d9f2a4c6e8b0d1f
+algorithm: c14n-v1
+previous:
+  version: v1
+  contentHash: sha256:0a2b4c6d8e0f1a3b5c7d9e1f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b
+publishedAt: 2026-11-29T15:00:00Z
+readiness:
+  passed: true
+  findings: 0
+decisions:
+  - id: DEC-20261129-7f3a
+    contentHash: sha256:3c5e7a9b1d2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c
+contract:
+  schemaVersion: 1
+  feature:
+    id: password-reset
+    title: Password reset
+    summary: |
+      A registered user who forgot their password can set a new one through a link sent by email.
+  requirements:
+    - id: REQ-001
+      kind: story
+      story:
+        who: a registered user
+        what: reset my password by email
+        why: regain access to my account
+      title: Request a reset link
+      priority: P1
+      independentTest: Request a reset for a known account and log in with the new password
+      provenance: confirmed
+      fields:
+        - id: REQ-001.FLD-01
+          name: Email
+          type: email
+          mandatory: true
+          limits:
+            maxLength: 255
+          format: none
+          default: none
+          provenance: stated
+      acceptanceCriteria:
+        - id: REQ-001.AC-01
+          pattern: event
+          trigger: the user submits a known email address
+          response: send MSG-002 to that address
+          messages: [MSG-002]
+          provenance: stated
+        - id: REQ-001.AC-02
+          pattern: unwanted
+          condition: the email address matches no account
+          response: show MSG-001 and send no email
+          messages: [MSG-001]
+          provenance: stated
+    - id: REQ-002
+      kind: constraint
+      title: Reset links expire
+      provenance: ai-inferred
+      acceptanceCriteria:
+        - id: REQ-002.AC-01
+          pattern: ubiquitous
+          response: reject a reset link older than 30 minutes
+          provenance: ai-inferred
+  messages:
+    - id: MSG-001
+      kind: error
+      text: We could not find an account with that email address.
+      provenance: stated
+    - id: MSG-002
+      kind: email
+      to: the account's email address
+      subject: Reset your password
+      body: |
+        Use the link below within 30 minutes to choose a new password.
+      provenance: stated
+  supportingMaterial:
+    - id: SUP-001
+      kind: link
+      title: Reset screen mockups
+      ref: https://example.com/mockups/password-reset
+  openQuestions:
+    - id: OQ-001
+      kind: question
+      question: Should a used reset link stay valid until it expires?
+      relatesTo: [REQ-002]
+      raisedBy: Tester
+      resolvedBy: DEC-20261129-7f3a

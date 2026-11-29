@@ -108,7 +108,7 @@ openQuestions: [ { id: OQ-001, kind: question, question: "...", relatesTo: [REQ-
 
 **P1-08 `init` and structural `check`** (M) — CTRT-01, CLI-01
 - `init [--language vi|en] [--feature <id>]` (never overwrites); `check [feature]` reports YAML/schema errors with locations and integrity errors (duplicate IDs, prefixes, `feature.id` ≠ directory, file name ≠ ID).
-- Exit codes 0 OK · 1 Gate failures · 2 invalid/corrupted files · 3 usage/internal. `--json` envelope `{ok, data, errors}`. Byte-identical output across runs.
+- Exit codes 0 OK · 1 Gate failures · 2 invalid/corrupted files · 3 usage · 4 internal error. `--json` always yields the envelope `{ok, data, errors}`, also on usage and internal errors. Byte-identical output across runs.
 
 **P1-09 EARS rendering vi/en** (S) — CTRT-02
 - en: The system shall / When / While / If … then / Where; vi: Hệ thống phải / Khi / Trong khi / Nếu … thì / Đối với trường hợp có … (BA to review wording). Complex = where, while, when/if, then response. Missing parts render `‹missing: trigger›`, never throw.
@@ -128,7 +128,7 @@ openQuestions: [ { id: OQ-001, kind: question, question: "...", relatesTo: [REQ-
 - `message-refs` (exists + used), `open-questions` (unresolved fails; dangling `resolvedBy` fails; `reviewer-conflict` needs `decidedBy`), `provenance` (any `ai-inferred` fails). Supporting material asserted unchecked; `missing-document` blocks the Gate.
 
 **P1-14 `publish` and version immutability** (M) — CTRT-03, CLI-01, SC3
-- `versions/v<N+1>.yaml` via atomic write with hash, algorithm, previous, `publishedAt`, Gate summary; refuses when unchanged. Publishing does **not** require the Gate to pass (the result is recorded); every content edit — Change or Clarification — is a new version. `check` verifies recomputed hash, previous chain, no gaps, N = file name, referenced Decisions exist.
+- `versions/v<N+1>.yaml` via atomic write with hash, algorithm, previous, `publishedAt`, Gate summary and `decisions: [{id, contentHash}]`; the version hash is computed over `{ contract, decisions }`; versions are written `"v<N>"` everywhere; refuses when unchanged. `check` also widens Decision `resolves`/`relatesTo` to the union of IDs in `contract.yaml` and every published version. Publishing does **not** require the Gate to pass (the result is recorded); every content edit — Change or Clarification — is a new version. `check` verifies recomputed hash, previous chain, no gaps, N = file name, referenced Decisions exist.
 
 ### Wave 5 — Status, state, export, diff (parallel)
 
@@ -147,7 +147,7 @@ openQuestions: [ { id: OQ-001, kind: question, question: "...", relatesTo: [REQ-
 ### Wave 6 — Overrides and success-criteria proofs
 
 **P1-19 Classification Decisions** (S) — CTRT-08
-- `diff` applies matching Decisions; latest ID wins (a reviewer's later `outcome: change` overrides a BA downgrade); each entry shows its Decision. Downgrade of an item not in the diff is an error.
+- `diff` applies matching Decisions ordered by `createdAt` (latest wins, so a Required Reviewer's later `outcome: change` overrides a BA downgrade; two classification Decisions with the same `createdAt` for one item are an error — the random ID suffix is not time order); each entry shows its Decision. Rules `classification/unknown-version` (`from`/`to` file missing) and `classification/item-not-in-diff` replace the dangling-reference check on `classification.items`.
 
 **P1-20 SC6 oracle test** (S) — CTRT-08, SC6
 - Runs `diff` on Fixture B with its Decisions and compares to `expected-classification.yaml`. Skipped with reason until `status: confirmed`; fails if confirmed without `confirmedBy`. Mismatches are a bug or a reason to revise the default table — founder decides.

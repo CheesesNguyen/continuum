@@ -1,0 +1,13 @@
+# Synthetic invalid Test Spec: a short case ID, no linked acceptance criterion, an unknown kind,
+# no steps, no expected result and an unknown key.
+schemaVersion: 1
+feature: password-reset
+contractVersion: v2
+cases:
+  - id: TC-01
+    acs: []
+    kind: negative
+    title: An unknown email address shows the not-found message
+    steps: []
+    provenance: stated
+    tags: [smoke]

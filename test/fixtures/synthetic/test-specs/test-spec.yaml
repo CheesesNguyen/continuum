@@ -1,0 +1,41 @@
+# Synthetic Test Spec (generic content, not from any BA document): one case of each kind for the
+# password-reset fixture, each linked to the acceptance criteria it checks.
+schemaVersion: 1
+feature: password-reset
+contractVersion: v2
+cases:
+  - id: TC-001
+    acs: [REQ-001.AC-01]
+    kind: happy
+    title: A known email address receives the reset email
+    preconditions:
+      - An account exists for user@example.com
+    steps:
+      - Open the reset screen
+      - Submit user@example.com
+    expected:
+      - The reset email arrives at user@example.com
+    automated: true
+    provenance: confirmed
+  - id: TC-002
+    acs: [REQ-001.AC-02]
+    kind: error
+    title: An unknown email address shows the not-found message
+    steps:
+      - Submit nobody@example.com
+    expected:
+      - MSG-001 is shown
+      - No email is sent
+    provenance: stated
+  - id: TC-003
+    acs: [REQ-002.AC-01]
+    kind: boundary
+    title: A link older than 30 minutes is rejected
+    preconditions:
+      - A reset link was created 31 minutes ago
+    steps:
+      - Open the reset link
+    expected:
+      - The link is rejected
+    automated: false
+    provenance: ai-inferred

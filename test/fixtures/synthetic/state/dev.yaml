@@ -1,0 +1,21 @@
+# Synthetic Workflow state (generic content, not from any BA document): DEV's progress on the
+# password-reset fixture. References only, so a Host Switch loses nothing.
+schemaVersion: 1
+role: DEV
+feature: password-reset
+workflow: dev-implement
+currentStep: implement
+contractVersion: v2
+gateResults:
+  - gate: plan-check
+    step: plan
+    contractVersion: v2
+    outcome: passed
+    at: 2026-11-29T11:00:00Z
+    findings: 0
+  - gate: implementation-check
+    step: implement
+    contractVersion: v2
+    outcome: failed
+    at: 2026-11-29T13:30:00Z
+    findings: 2

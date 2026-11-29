@@ -1,0 +1,11 @@
+# Synthetic invalid Sign-off record: no feature, a display name where the reviewer slug belongs,
+# a bare version number, a hash without its algorithm, a claim of verification and an approval
+# flag. Each must be rejected.
+schemaVersion: 1
+reviewerId: Business owner
+reviewer: Business owner
+contractVersion: 2
+contentHash: 5e0f3a1c9b7d2e4f6a8c0b1d3e5f7a9c2b4d6e8f0a1c3e5b7d9f2a4c6e8b0d1f
+recordedAt: 2026-11-29T16:00:00Z
+verification: verified
+approved: true

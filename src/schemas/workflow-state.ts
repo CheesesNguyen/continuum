@@ -1,0 +1,40 @@
+import { z } from "zod";
+import {
+  ContractVersionRef,
+  FeatureId,
+  NonEmptyText,
+  Role,
+  SchemaVersion,
+  UtcDateTime,
+} from "./common.ts";
+
+// `state/<role>.yaml`: where one Role's Workflow stands on a feature — its current Step and the
+// result of every Gate run so far. References only (Step and Gate names, a Contract Version):
+// no host-specific keys, so a Host Switch loses nothing. Strict, so a host key is rejected.
+
+export const GATE_OUTCOMES = ["passed", "failed"] as const;
+
+/** One run of a Gate at the end of a Step. */
+export const GateResult = z.strictObject({
+  gate: NonEmptyText,
+  step: NonEmptyText,
+  /** The Contract Version the Step's result was checked against. */
+  contractVersion: ContractVersionRef.optional(),
+  outcome: z.enum(GATE_OUTCOMES),
+  at: UtcDateTime,
+  /** How many findings the Gate reported. */
+  findings: z.int().nonnegative(),
+});
+export type GateResult = z.infer<typeof GateResult>;
+
+export const WorkflowState = z.strictObject({
+  schemaVersion: SchemaVersion,
+  role: Role,
+  feature: FeatureId,
+  workflow: NonEmptyText,
+  currentStep: NonEmptyText,
+  contractVersion: ContractVersionRef.optional(),
+  /** In the order the Gates ran. */
+  gateResults: z.array(GateResult),
+});
+export type WorkflowState = z.infer<typeof WorkflowState>;

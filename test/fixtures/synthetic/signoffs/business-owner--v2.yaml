@@ -1,0 +1,10 @@
+# Synthetic Sign-off record (generic content, not from any BA document): a repo mirror of one
+# Required Reviewer's Sign-off of Contract Version v2. Not verified on the Review Surface.
+schemaVersion: 1
+feature: password-reset
+reviewerId: business-owner
+reviewer: Business owner
+contractVersion: v2
+contentHash: sha256:5e0f3a1c9b7d2e4f6a8c0b1d3e5f7a9c2b4d6e8f0a1c3e5b7d9f2a4c6e8b0d1f
+recordedAt: 2026-11-29T16:00:00Z
+verification: unverified

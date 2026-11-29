@@ -1,0 +1,27 @@
+# Synthetic invalid Contract Version: an integer version, a malformed hash, an unknown algorithm,
+# a previous version without its hash and not written as v<N>, a non-boolean readiness result, a
+# stored change kind, malformed Decision entries and an embedded Contract with a bad feature ID.
+schemaVersion: 1
+version: 2
+contentHash: sha256:ABC
+algorithm: c14n-v2
+previous:
+  version: v0
+publishedAt: 2026-11-29T15:00:00Z
+readiness:
+  passed: yes
+  findings: 0
+changeKind: clarification
+decisions:
+  - id: DEC-1
+    contentHash: sha256:3c5e7a9b1d2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c
+  - id: DEC-20261129-7f3a
+contract:
+  schemaVersion: 1
+  feature:
+    id: Password Reset
+    title: Password reset
+  requirements: []
+  messages: []
+  supportingMaterial: []
+  openQuestions: []

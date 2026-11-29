@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import {
   AcceptanceCriterionId,
+  ContentHash,
   ContractItemId,
   ContractVersionRef,
   DecisionId,
@@ -15,9 +16,13 @@ import {
   OpenQuestionId,
   Priority,
   Provenance,
+  ROLES,
   RequirementId,
+  ReviewerId,
+  Role,
   SchemaVersion,
   SupportingMaterialId,
+  TestCaseId,
   UtcDateTime,
 } from "../../src/schemas/common.ts";
 
@@ -103,6 +108,54 @@ describe("FeatureId", () => {
     "rejects %j",
     (value) => {
       expect(FeatureId.safeParse(value).success).toBe(false);
+    },
+  );
+});
+
+describe("ReviewerId", () => {
+  test.each(["business-owner", "sa", "techlead-2"])("accepts %j", (value) => {
+    expect(ReviewerId.safeParse(value).success).toBe(true);
+  });
+
+  test.each(["Business owner", "business_owner", "-sa", "sa-", "a--b", "", "a".repeat(65)])(
+    "rejects %j",
+    (value) => {
+      expect(ReviewerId.safeParse(value).success).toBe(false);
+    },
+  );
+});
+
+describe("Role", () => {
+  test("V1 has exactly the three Roles BA, DEV and Tester", () => {
+    expect(ROLES).toEqual(["BA", "DEV", "Tester"]);
+  });
+
+  test.each(["ba", "QA", "Developer", "Required Reviewer", ""])("rejects %j", (value) => {
+    expect(Role.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("TestCaseId", () => {
+  test.each(["TC-001", "TC-099", "TC-1000"])("accepts %s", (id) => {
+    expect(TestCaseId.safeParse(id).success).toBe(true);
+  });
+
+  test.each(["TC-000", "TC-01", "TC-0100", "tc-001", "TC-001 ", "T-001"])("rejects %s", (id) => {
+    expect(TestCaseId.safeParse(id).success).toBe(false);
+  });
+});
+
+describe("ContentHash", () => {
+  const hash = `sha256:${"0123456789abcdef".repeat(4)}`;
+
+  test("accepts sha256 with 64 lowercase hex digits", () => {
+    expect(ContentHash.safeParse(hash).success).toBe(true);
+  });
+
+  test.each([hash.toUpperCase(), hash.slice(0, -1), `${hash}a`, ` ${hash}`, "sha256:"])(
+    "rejects %j",
+    (value) => {
+      expect(ContentHash.safeParse(value).success).toBe(false);
     },
   );
 });

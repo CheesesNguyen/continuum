@@ -1,0 +1,14 @@
+# Synthetic Defect (generic content, not from any BA document): a failed test case of the
+# password-reset fixture, classified as a code fault and so routed to DEV.
+schemaVersion: 1
+id: DEF-20261129-c3d4
+feature: password-reset
+contractVersion: v2
+acId: REQ-002.AC-01
+testCaseId: TC-003
+classification: code-fault
+summary: An expired reset link is still accepted.
+observed: A link created 31 minutes earlier opened the new-password screen.
+expected: The link is rejected because it is older than 30 minutes.
+status: open
+createdAt: 2026-11-29T14:05:00Z

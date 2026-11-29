@@ -27,13 +27,28 @@ export const NonEmptyText = z
 export type NonEmptyText = z.infer<typeof NonEmptyText>;
 
 export const FEATURE_ID_MAX_LENGTH = 64;
+export const REVIEWER_ID_MAX_LENGTH = 64;
+
+const KEBAB_CASE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const slug = (maxLength: number, example: string) =>
+  z
+    .string()
+    .max(maxLength)
+    .regex(KEBAB_CASE_SLUG, { error: `Must be a kebab-case slug such as ${example}` });
 
 /** Feature ID = its directory name under `.continuum/features/`: a kebab-case slug. */
-export const FeatureId = z
-  .string()
-  .max(FEATURE_ID_MAX_LENGTH)
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, { error: "Must be a kebab-case slug such as my-feature" });
+export const FeatureId = slug(FEATURE_ID_MAX_LENGTH, "my-feature");
 export type FeatureId = z.infer<typeof FeatureId>;
+
+/** A Required Reviewer's slug, used in the Sign-off record file name `<reviewerId>--v<N>.yaml`. */
+export const ReviewerId = slug(REVIEWER_ID_MAX_LENGTH, "business-owner");
+export type ReviewerId = z.infer<typeof ReviewerId>;
+
+/** V1 has three Roles; Required Reviewers are not Roles. */
+export const ROLES = ["BA", "DEV", "Tester"] as const;
+export const Role = z.enum(ROLES);
+export type Role = z.infer<typeof Role>;
 
 export const Priority = z.enum(["P1", "P2", "P3"]);
 export type Priority = z.infer<typeof Priority>;
@@ -98,7 +113,17 @@ export type OpenQuestionId = z.infer<typeof OpenQuestionId>;
 export type SupportingMaterialId = z.infer<typeof SupportingMaterialId>;
 export type ContractItemId = z.infer<typeof ContractItemId>;
 
+/** A Test Spec case: `TC-001`, `TC-012`, `TC-1000`; zero-padded to three digits, never zero. */
+export const TestCaseId = sequentialId(`TC-${THREE_DIGIT_NUMBER}`, "TC-001", "a test case ID");
+export type TestCaseId = z.infer<typeof TestCaseId>;
+
 // --- Shared formats for published versions and timestamps ------------------------------------
+
+/** `sha256:<64 lowercase hex>`, as written by `contentHash` in src/version/hash.ts. */
+export const ContentHash = z
+  .string()
+  .regex(/^sha256:[0-9a-f]{64}$/, { error: "Must be sha256: followed by 64 lowercase hex digits" });
+export type ContentHash = z.infer<typeof ContentHash>;
 
 /** A Contract Version file name without extension: `v1`, `v2`, … */
 export const ContractVersionRef = z

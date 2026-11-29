@@ -1,0 +1,17 @@
+# Synthetic Escalation (generic content, not from any BA document): DEV's Gate met a question the
+# Contract cannot answer and routed it to BA, whose answer became a Decision.
+schemaVersion: 1
+id: ESC-20261129-a1b2
+feature: password-reset
+raisedBy: DEV
+ownerRole: BA
+question: Should a used reset link stay valid until it expires?
+origin:
+  step: implement
+  gate: implementation-check
+relatesTo: [REQ-002, REQ-002.AC-01]
+contractVersion: v1
+status: answered
+answer: No. A used link stops working at once.
+resolvedBy: DEC-20261129-7f3a
+createdAt: 2026-11-29T09:40:00Z

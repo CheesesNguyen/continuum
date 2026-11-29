@@ -1,0 +1,14 @@
+# Synthetic invalid Workflow state: a Role that does not exist, a host-specific key, an unknown
+# Gate outcome and a negative finding count. Each must be rejected.
+schemaVersion: 1
+role: Developer
+feature: password-reset
+workflow: dev-implement
+currentStep: implement
+hostSessionId: 0f1e2d3c
+gateResults:
+  - gate: plan-check
+    step: plan
+    outcome: skipped
+    at: 2026-11-29T11:00:00Z
+    findings: -1
