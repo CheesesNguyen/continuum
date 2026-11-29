@@ -1,0 +1,214 @@
+import { describe, expect, test } from "vitest";
+import { z } from "zod";
+import {
+  AcceptanceCriterionId,
+  DecisionId,
+  DefectId,
+  EscalationId,
+  FeatureId,
+  FieldId,
+  Language,
+  MessageId,
+  NonEmptyText,
+  OpenQuestionId,
+  Priority,
+  Provenance,
+  RequirementId,
+  SchemaVersion,
+  SupportingMaterialId,
+} from "../../src/schemas/common.ts";
+
+describe("Provenance", () => {
+  test.each(["stated", "ai-inferred", "confirmed"])("accepts %s", (value) => {
+    expect(Provenance.safeParse(value).success).toBe(true);
+  });
+
+  test.each(["inferred", "Stated", ""])("rejects %j", (value) => {
+    expect(Provenance.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("SchemaVersion", () => {
+  test("accepts 1", () => {
+    expect(SchemaVersion.safeParse(1).success).toBe(true);
+  });
+
+  test("rejects 2 with a message naming the supported version", () => {
+    // Act
+    const result = SchemaVersion.safeParse(2);
+
+    // Assert
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toBe(
+      "Unsupported schemaVersion 2: this version of continuum reads schemaVersion 1 only",
+    );
+  });
+
+  test.each([0, "1", null])("rejects %j", (value) => {
+    expect(SchemaVersion.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("NonEmptyText", () => {
+  test.each(["a", " a ", "Hệ thống", "line\nline"])("accepts %j", (value) => {
+    expect(NonEmptyText.safeParse(value).success).toBe(true);
+  });
+
+  test.each(["", " ", "\t\n", " "])("rejects blank text %j", (value) => {
+    expect(NonEmptyText.safeParse(value).success).toBe(false);
+  });
+
+  test("returns the text unchanged (validates, does not trim)", () => {
+    expect(NonEmptyText.parse("  padded  ")).toBe("  padded  ");
+  });
+
+  test.each(["\u200b", "\u200c", "\u200d", "\ufeff", "\u2060", " \u200b\u2060\t\ufeff "])(
+    "rejects text with nothing visible %j",
+    (value) => {
+      expect(NonEmptyText.safeParse(value).success).toBe(false);
+    },
+  );
+
+  test.each(["\u200ba", "a\ufeff", "\u2060x\u200d"])(
+    "accepts visible text among zero-width %j",
+    (value) => {
+      expect(NonEmptyText.safeParse(value).success).toBe(true);
+    },
+  );
+
+  test("still exports to JSON Schema as a plain pattern", () => {
+    // Act
+    const jsonSchema = z.toJSONSchema(NonEmptyText);
+
+    // Assert
+    expect(jsonSchema).toMatchObject({ type: "string", pattern: expect.any(String) as string });
+    const pattern = new RegExp((jsonSchema as { pattern: string }).pattern);
+    expect(pattern.test("\u200b \u2060")).toBe(false);
+    expect(pattern.test("ok")).toBe(true);
+  });
+});
+
+describe("FeatureId", () => {
+  test.each(["password-reset", "a", "x1", "room-booking-series", "a".repeat(64)])(
+    "accepts %j",
+    (value) => {
+      expect(FeatureId.safeParse(value).success).toBe(true);
+    },
+  );
+
+  test.each(["Danh-Ba", "-x", "x-", "x--y", "a_b", "a b", "", "a".repeat(65)])(
+    "rejects %j",
+    (value) => {
+      expect(FeatureId.safeParse(value).success).toBe(false);
+    },
+  );
+});
+
+describe("Priority and Language", () => {
+  test.each(["P1", "P2", "P3"])("Priority accepts %s", (value) => {
+    expect(Priority.safeParse(value).success).toBe(true);
+  });
+
+  test.each(["P0", "P4", "p1"])("Priority rejects %s", (value) => {
+    expect(Priority.safeParse(value).success).toBe(false);
+  });
+
+  test.each(["vi", "en"])("Language accepts %s", (value) => {
+    expect(Language.safeParse(value).success).toBe(true);
+  });
+
+  test.each(["fr", "VI", "en-US"])("Language rejects %s", (value) => {
+    expect(Language.safeParse(value).success).toBe(false);
+  });
+});
+
+const TOP_LEVEL_CASES = [
+  { name: "RequirementId", schema: RequirementId, prefix: "REQ" },
+  { name: "MessageId", schema: MessageId, prefix: "MSG" },
+  { name: "OpenQuestionId", schema: OpenQuestionId, prefix: "OQ" },
+  { name: "SupportingMaterialId", schema: SupportingMaterialId, prefix: "SUP" },
+] as const;
+
+describe.each(TOP_LEVEL_CASES)("$name", ({ schema, prefix }) => {
+  test.each(["001", "012", "100", "999", "1000", "123456789"])(`accepts ${prefix}-%s`, (n) => {
+    expect(schema.safeParse(`${prefix}-${n}`).success).toBe(true);
+  });
+
+  test.each([
+    `${prefix}-1`,
+    `${prefix}-01`,
+    `${prefix}-000`,
+    `${prefix}-0001`,
+    `${prefix}-+01`,
+    `${prefix}-1234567890`,
+    `${prefix.toLowerCase()}-001`,
+    `${prefix}001`,
+    ` ${prefix}-001`,
+    `${prefix}-001 `,
+    `${prefix}-001.AC-01`,
+    "XYZ-001",
+  ])("rejects %j", (value) => {
+    expect(schema.safeParse(value).success).toBe(false);
+  });
+});
+
+const CHILD_CASES = [
+  { name: "AcceptanceCriterionId", schema: AcceptanceCriterionId, prefix: "AC" },
+  { name: "FieldId", schema: FieldId, prefix: "FLD" },
+] as const;
+
+describe.each(CHILD_CASES)("$name", ({ schema, prefix }) => {
+  test.each([`REQ-001.${prefix}-01`, `REQ-012.${prefix}-99`, `REQ-1000.${prefix}-100`])(
+    "accepts %j",
+    (value) => {
+      expect(schema.safeParse(value).success).toBe(true);
+    },
+  );
+
+  test.each([
+    `${prefix}-01`,
+    `MSG-001.${prefix}-01`,
+    `REQ-1.${prefix}-01`,
+    `REQ-001.${prefix}-1`,
+    `REQ-001.${prefix}-001`,
+    `REQ-001.${prefix}-00`,
+    `REQ-001.${prefix}-+1`,
+    `req-001.${prefix.toLowerCase()}-01`,
+    `REQ-001-${prefix}-01`,
+    "REQ-001",
+  ])("rejects %j (parent Requirement prefix rule)", (value) => {
+    expect(schema.safeParse(value).success).toBe(false);
+  });
+});
+
+const ITEM_CASES = [
+  { name: "DecisionId", schema: DecisionId, prefix: "DEC" },
+  { name: "EscalationId", schema: EscalationId, prefix: "ESC" },
+  { name: "DefectId", schema: DefectId, prefix: "DEF" },
+] as const;
+
+describe.each(ITEM_CASES)("$name", ({ schema, prefix }) => {
+  test.each([`${prefix}-20261129-7f3a`, `${prefix}-20240229-0000`, `${prefix}-19991231-ffff`])(
+    "accepts %j",
+    (value) => {
+      expect(schema.safeParse(value).success).toBe(true);
+    },
+  );
+
+  test.each([
+    `${prefix}-20261129-7F3A`,
+    `${prefix}-20261129-7f3`,
+    `${prefix}-20261129-7f3a0`,
+    `${prefix}-20261129-zzzz`,
+    `${prefix}-2026112-7f3a`,
+    `${prefix}-20261332-0000`,
+    `${prefix}-20260001-0000`,
+    `${prefix}-20260100-0000`,
+    `${prefix}-20260132-0000`,
+    `${prefix.toLowerCase()}-20261129-7f3a`,
+    `${prefix}_20261129_7f3a`,
+    `${prefix === "DEC" ? "ESC" : "DEC"}-20261129-7f3a`,
+  ])("rejects %j", (value) => {
+    expect(schema.safeParse(value).success).toBe(false);
+  });
+});

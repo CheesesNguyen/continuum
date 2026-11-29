@@ -49,7 +49,16 @@ export default tseslint.config(
       [...NETWORK_AND_BUN, ...IO_MODULES],
       [
         {
-          group: ["**/{io,cli,gate,diff,ids,version,ready,render}/**"],
+          group: [
+            "**/io/**",
+            "**/cli/**",
+            "**/gate/**",
+            "**/diff/**",
+            "**/ids/**",
+            "**/version/**",
+            "**/ready/**",
+            "**/render/**",
+          ],
           message: "schemas/ imports only zod and other schemas.",
         },
       ],
