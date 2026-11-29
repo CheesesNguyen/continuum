@@ -1,0 +1,349 @@
+import { isValidItemIdDate } from "../ids/item-id.ts";
+import { FeatureId } from "../schemas/common.ts";
+import type { Contract } from "../schemas/contract.ts";
+import type { Decision } from "../schemas/decision.ts";
+import type { Defect } from "../schemas/defect.ts";
+import type { Escalation } from "../schemas/escalation.ts";
+import type { SignoffRecord } from "../schemas/signoff.ts";
+import type { TestSpec } from "../schemas/test-spec.ts";
+import type { WorkflowState } from "../schemas/workflow-state.ts";
+import type { Finding } from "./report.ts";
+import { sortFindings } from "./report.ts";
+
+// Structural integrity of one feature folder: IDs are unique and well placed, files are where
+// their content says they belong, and references point at something. Pure: the loader hands in
+// parsed values plus a position lookup per file. Completeness is the Readiness Gate's job.
+
+export interface SourcePosition {
+  readonly line: number;
+  readonly column: number;
+}
+
+/** Finds where a value path lives in the file (the nearest existing parent when it is absent). */
+export type Locate = (path: readonly PropertyKey[], target?: "value" | "key") => SourcePosition;
+
+export interface LoadedFile<T> {
+  /** Repo-relative path with `/` separators. */
+  readonly file: string;
+  readonly value: T;
+  readonly locate: Locate;
+}
+
+export interface FeatureInput {
+  /** The folder name under `.continuum/features/`. */
+  readonly id: string;
+  /** The folder, repo-relative. */
+  readonly dir: string;
+  readonly contract?: LoadedFile<Contract> | undefined;
+  readonly decisions: readonly LoadedFile<Decision>[];
+  readonly escalations: readonly LoadedFile<Escalation>[];
+  readonly defects: readonly LoadedFile<Defect>[];
+  readonly signoffs: readonly LoadedFile<SignoffRecord>[];
+  readonly states: readonly LoadedFile<WorkflowState>[];
+  readonly testSpec?: LoadedFile<TestSpec> | undefined;
+  /**
+   * Sources (`contract`, `decisions`, `escalations`, …) with a file that failed to load. A
+   * reference into such a source is not checked, since its target may be in the broken file.
+   */
+  readonly failed: ReadonlySet<string>;
+}
+
+type Path = readonly PropertyKey[];
+
+interface IdAt {
+  readonly id: string;
+  readonly path: Path;
+}
+
+function at<T>(source: LoadedFile<T>, path: Path, rule: string, message: string, itemId?: string) {
+  const finding: Finding = {
+    rule,
+    kind: "invalid",
+    file: source.file,
+    ...source.locate(path),
+    message,
+  };
+  return itemId === undefined ? finding : { ...finding, itemId };
+}
+
+// --- Contract ---------------------------------------------------------------------------------
+
+/** Every item ID in the Contract with its path, in document order. */
+function contractIds(contract: Contract): IdAt[] {
+  const requirementIds = contract.requirements.flatMap((requirement, i) => [
+    { id: requirement.id, path: ["requirements", i, "id"] },
+    ...(requirement.fields ?? []).map((field, j) => ({
+      id: field.id,
+      path: ["requirements", i, "fields", j, "id"],
+    })),
+    ...requirement.acceptanceCriteria.map((ac, j) => ({
+      id: ac.id,
+      path: ["requirements", i, "acceptanceCriteria", j, "id"],
+    })),
+  ]);
+  const listed = (key: "messages" | "supportingMaterial" | "openQuestions") =>
+    contract[key].map((item, i) => ({ id: item.id, path: [key, i, "id"] }));
+  return [
+    ...requirementIds,
+    ...listed("messages"),
+    ...listed("supportingMaterial"),
+    ...listed("openQuestions"),
+  ];
+}
+
+function duplicateIds(source: LoadedFile<Contract>): Finding[] {
+  const ids = contractIds(source.value);
+  return ids.flatMap((entry, index) => {
+    const first = ids.find((other) => other.id === entry.id);
+    if (first === undefined || ids.indexOf(first) === index) return [];
+    const firstLine = source.locate(first.path).line;
+    const message = `duplicate ID ${entry.id}; first used at line ${String(firstLine)}`;
+    return [at(source, entry.path, "integrity/duplicate-id", message, entry.id)];
+  });
+}
+
+function idPrefixes(source: LoadedFile<Contract>): Finding[] {
+  return source.value.requirements.flatMap((requirement, i) => {
+    const children = [
+      ...(requirement.fields ?? []).map((f, j) => ({ id: f.id, path: ["fields", j, "id"] })),
+      ...requirement.acceptanceCriteria.map((ac, j) => ({
+        id: ac.id,
+        path: ["acceptanceCriteria", j, "id"],
+      })),
+    ];
+    return children
+      .filter((child) => !child.id.startsWith(`${requirement.id}.`))
+      .map((child) => {
+        const message = `${child.id} is listed under ${requirement.id}, so its ID must start with ${requirement.id}.`;
+        const path = ["requirements", i, ...child.path];
+        return at(source, path, "integrity/id-prefix", message, child.id);
+      });
+  });
+}
+
+function featureIdMatches(source: LoadedFile<Contract>, folder: string): Finding[] {
+  const id = source.value.feature.id;
+  if (id === folder) return [];
+  const message = `feature.id is "${id}" but the folder is "${folder}"; they must match`;
+  return [at(source, ["feature", "id"], "integrity/feature-id", message)];
+}
+
+function contractChecks(feature: FeatureInput): Finding[] {
+  const { contract } = feature;
+  if (contract === undefined) return [];
+  return [
+    ...duplicateIds(contract),
+    ...idPrefixes(contract),
+    ...featureIdMatches(contract, feature.id),
+  ];
+}
+
+function folderName(feature: FeatureInput): Finding[] {
+  const parsed = FeatureId.safeParse(feature.id);
+  if (parsed.success) return [];
+  const reason = parsed.error.issues.map((issue) => issue.message).join("; ");
+  const message = `feature folder "${feature.id}" is not a valid feature ID: ${reason}`;
+  return [{ rule: "integrity/feature-folder-name", kind: "invalid", file: feature.dir, message }];
+}
+
+// --- Where each file is stored ------------------------------------------------------------------
+
+function baseName(file: string): string {
+  return file.slice(file.lastIndexOf("/") + 1);
+}
+
+function wrongFileName(
+  source: LoadedFile<unknown>,
+  expected: string,
+  subject: string,
+  path: Path,
+  itemId?: string,
+): Finding[] {
+  const name = baseName(source.file);
+  if (name === expected) return [];
+  const message = `${subject} must be stored as ${expected}, not ${name}`;
+  return [at(source, path, "integrity/file-name", message, itemId)];
+}
+
+function wrongFeature(
+  source: LoadedFile<{ readonly feature: string }>,
+  folder: string,
+  subject: string,
+  itemId?: string,
+): Finding[] {
+  const { feature } = source.value;
+  if (feature === folder) return [];
+  const message = `${subject} has feature "${feature}" but is stored under feature "${folder}"`;
+  return [at(source, ["feature"], "integrity/wrong-feature", message, itemId)];
+}
+
+const ITEM_ID_DATE = /^[A-Z]{3}-(\d{4})(\d{2})(\d{2})-[0-9a-f]{4}$/;
+
+function itemIdDate(source: LoadedFile<{ readonly id: string }>): Finding[] {
+  const { id } = source.value;
+  if (isValidItemIdDate(id)) return [];
+  const message = `${id}: ${id.replace(ITEM_ID_DATE, "$1-$2-$3")} is not a real calendar date`;
+  return [at(source, ["id"], "integrity/item-id-date", message, id)];
+}
+
+type ItemFile = LoadedFile<{ readonly id: string; readonly feature: string }>;
+
+/** Decision, Escalation, Defect: file name is `<id>.yaml`, feature is the folder, date exists. */
+function itemPlacement(source: ItemFile, label: string, folder: string): Finding[] {
+  const { id } = source.value;
+  const subject = `${label} ${id}`;
+  return [
+    ...wrongFileName(source, `${id}.yaml`, subject, ["id"], id),
+    ...wrongFeature(source, folder, subject, id),
+    ...itemIdDate(source),
+  ];
+}
+
+function statePlacement(source: LoadedFile<WorkflowState>, folder: string): Finding[] {
+  const { role } = source.value;
+  const subject = `Workflow state for role ${role}`;
+  return [
+    ...wrongFileName(source, `${role.toLowerCase()}.yaml`, subject, ["role"]),
+    ...wrongFeature(source, folder, subject),
+  ];
+}
+
+function placement(feature: FeatureInput): Finding[] {
+  const folder = feature.id;
+  const { testSpec } = feature;
+  return [
+    ...feature.decisions.flatMap((source) => itemPlacement(source, "Decision", folder)),
+    ...feature.escalations.flatMap((source) => itemPlacement(source, "Escalation", folder)),
+    ...feature.defects.flatMap((source) => itemPlacement(source, "Defect", folder)),
+    ...feature.signoffs.flatMap((source) => wrongFeature(source, folder, "Sign-off record")),
+    ...feature.states.flatMap((source) => statePlacement(source, folder)),
+    ...(testSpec === undefined ? [] : wrongFeature(testSpec, folder, "Test Spec")),
+  ];
+}
+
+// --- References ---------------------------------------------------------------------------------
+
+interface Reference {
+  readonly owner: string;
+  readonly field: string;
+  readonly target: string;
+  readonly path: Path;
+}
+
+/** References from one file to one kind of target; `known` is undefined when it failed to load. */
+interface ReferenceSet {
+  readonly source: LoadedFile<unknown>;
+  readonly refs: readonly Reference[];
+  readonly known: ReadonlySet<string> | undefined;
+}
+
+interface Targets {
+  readonly items: ReadonlySet<string> | undefined;
+  readonly questions: ReadonlySet<string> | undefined;
+  readonly decisions: ReadonlySet<string> | undefined;
+}
+
+function listRefs(owner: string, field: string, base: Path, targets: readonly string[] = []) {
+  return targets.map((target, j) => ({ owner, field, target, path: [...base, j] }));
+}
+
+function oneRef(owner: string, field: string, target: string | null | undefined): Reference[] {
+  return target === undefined || target === null ? [] : [{ owner, field, target, path: [field] }];
+}
+
+function contractRefSets(source: LoadedFile<Contract>, targets: Targets): ReferenceSet[] {
+  return source.value.openQuestions.flatMap((question, i) => {
+    const base = ["openQuestions", i];
+    const relates = listRefs(question.id, "relatesTo", [...base, "relatesTo"], question.relatesTo);
+    const resolved = oneRef(question.id, "resolvedBy", question.resolvedBy).map((ref) => ({
+      ...ref,
+      path: [...base, "resolvedBy"],
+    }));
+    return [
+      { source, refs: relates, known: targets.items },
+      { source, refs: resolved, known: targets.decisions },
+    ];
+  });
+}
+
+// Decisions are permanent history; for now their references are checked against the current
+// contract.yaml only. P1-14 widens `resolves` and `relatesTo` to the union of contract.yaml and
+// every published version. `classification.items` is not checked here: P1-19 checks it against
+// the diff of the two versions (classification/item-not-in-diff).
+function decisionRefSets(source: LoadedFile<Decision>, targets: Targets): ReferenceSet[] {
+  const { id, resolves, relatesTo } = source.value;
+  return [
+    { source, refs: listRefs(id, "resolves", ["resolves"], resolves), known: targets.questions },
+    { source, refs: listRefs(id, "relatesTo", ["relatesTo"], relatesTo), known: targets.items },
+  ];
+}
+
+function escalationRefSets(source: LoadedFile<Escalation>, targets: Targets): ReferenceSet[] {
+  const { id, relatesTo, resolvedBy } = source.value;
+  return [
+    { source, refs: listRefs(id, "relatesTo", ["relatesTo"], relatesTo), known: targets.items },
+    { source, refs: oneRef(id, "resolvedBy", resolvedBy), known: targets.decisions },
+  ];
+}
+
+function testSpecRefSets(source: LoadedFile<TestSpec>, targets: Targets): ReferenceSet[] {
+  return source.value.cases.map((testCase, i) => ({
+    source,
+    refs: listRefs(testCase.id, "acs", ["cases", i, "acs"], testCase.acs),
+    known: targets.items,
+  }));
+}
+
+function targetsOf(feature: FeatureInput): Targets {
+  const contract = feature.contract?.value;
+  const isDecisionListComplete = !feature.failed.has("decisions");
+  return {
+    items: contract && new Set(contractIds(contract).map((entry) => entry.id)),
+    questions: contract && new Set(contract.openQuestions.map((question) => question.id)),
+    decisions: isDecisionListComplete
+      ? new Set(feature.decisions.map((decision) => decision.value.id))
+      : undefined,
+  };
+}
+
+function dangling(set: ReferenceSet, folder: string): Finding[] {
+  const { source, known } = set;
+  if (known === undefined) return [];
+  return set.refs
+    .filter((ref) => !known.has(ref.target))
+    .map((ref) => {
+      const message = `${ref.field} names ${ref.target}, which does not exist in feature ${folder}`;
+      return at(source, ref.path, "integrity/dangling-reference", message, ref.owner);
+    });
+}
+
+function danglingReferences(feature: FeatureInput): Finding[] {
+  const targets = targetsOf(feature);
+  const { contract, testSpec } = feature;
+  const sets = [
+    ...(contract === undefined ? [] : contractRefSets(contract, targets)),
+    ...feature.decisions.flatMap((source) => decisionRefSets(source, targets)),
+    ...feature.escalations.flatMap((source) => escalationRefSets(source, targets)),
+    ...feature.defects.map((source) => ({
+      source,
+      refs: oneRef(source.value.id, "acId", source.value.acId),
+      known: targets.items,
+    })),
+    ...(testSpec === undefined ? [] : testSpecRefSets(testSpec, targets)),
+  ];
+  return sets.flatMap((set) => dangling(set, feature.id));
+}
+
+function checkFeature(feature: FeatureInput): Finding[] {
+  return [
+    ...folderName(feature),
+    ...contractChecks(feature),
+    ...placement(feature),
+    ...danglingReferences(feature),
+  ];
+}
+
+/** Runs every integrity rule over the loaded features; findings sorted by file and position. */
+export function checkIntegrity(features: readonly FeatureInput[]): Finding[] {
+  return sortFindings(features.flatMap(checkFeature));
+}

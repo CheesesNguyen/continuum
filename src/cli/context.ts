@@ -3,6 +3,8 @@ export interface CliContext {
   readonly cwd: string;
   readonly writeOut: (text: string) => void;
   readonly writeErr: (text: string) => void;
+  /** Reads a user file as UTF-8; tests inject failures (EMFILE). Defaults to `fs.readFile`. */
+  readonly readText?: (path: string) => Promise<string>;
 }
 
 export function processContext(): CliContext {
