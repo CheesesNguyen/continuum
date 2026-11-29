@@ -5,8 +5,8 @@
 ## Current Position
 
 **Phase:** 1 of 7 — Protocol & CLI Core
-**Plan:** Not started
-**Status:** Planning
+**Plan:** `phases/01-protocol-cli-core/PLAN.md` (22 tasks, approved 2026-11-29)
+**Status:** Executing — Wave 0
 **Progress:** ░░░░░░░░░░ 0%
 
 ## Performance Metrics
@@ -40,7 +40,8 @@ See PROJECT.md Key Decisions and docs/adr/. Roadmap-level:
 - [ ] Confirm how a Confluence Sign-off is expressed and verifiable via REST (page approval app? label by reviewer? restricted comment?) — needed by Phase 4
 - [ ] Confirm Confluence page restrictions can be set to comment-only via REST — needed by Phase 4
 - [ ] Estimate token cost of the fresh-context Gate reviewer per phase on users' plans — needed by Phase 5
-- [ ] Obtain a real BA docx to restructure into the Contract format — needed by Phase 1
+- [x] Obtain real BA documents — received 2026-11-29, kept outside the repo in `~/Projects/SolidForge/continuum-private/` (raw, text, per-document analyses, denylist). Pilot: `directory-search` (end-to-end) + `room-booking-series` (two revisions, series slice, Change vs Clarification); three further documents reserved for Phase 2 Base Skill evals
+- [ ] BA confirms the Change / Clarification classification of the `room-booking-series` v1→v2 differences before it is used as a test oracle — needed by Phase 1
 
 ### Open Questions (product)
 
@@ -54,9 +55,10 @@ None currently.
 
 ## Session Continuity
 
-**Last session:** 2026-11-25 — Host-agnostic pivot grilled and recorded (GLOSSARY.md, ADR-0001..0003); PROJECT/REQUIREMENTS/ROADMAP rewritten (7 phases, 45 requirements)
-**Next action:** Plan Phase 1
+**Last session:** 2026-11-29 — real BA documents analysed; Phase 1 decisions settled (ADR-0005 CLI, ADR-0006 YAML + EARS parts; Field, Message, Supporting material; CTRT-11)
+**Previous session:** 2026-11-25 — Host-agnostic pivot grilled and recorded (GLOSSARY.md, ADR-0001..0003); PROJECT/REQUIREMENTS/ROADMAP rewritten (7 phases, 45 requirements)
+**Next action:** Phase 1 Wave 0 (P1-01 scaffold) — plan approved at GATE 1, see `.planning/phases/01-protocol-cli-core/PLAN.md`
 
 ---
 *State initialized: 2026-05-29*
-*Last updated: 2026-11-25*
+*Last updated: 2026-11-29*

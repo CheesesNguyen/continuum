@@ -5,7 +5,7 @@
 **Granularity:** standard
 **Mode:** mvp
 **Phases:** 7
-**Coverage:** 45/45 v1 requirements mapped
+**Coverage:** 46/46 v1 requirements mapped
 
 ## Phases
 
@@ -23,13 +23,14 @@
 **Goal:** The shared language between Roles exists as validated formats, and a CLI performs every state transition and Gate check without an LLM
 **Mode:** mvp
 **Depends on:** Nothing (first phase)
-**Requirements:** CTRT-01, CTRT-02, CTRT-03, CTRT-04, CTRT-05, CTRT-06, CTRT-07, CTRT-08, CTRT-09, CTRT-10, CLI-01
+**Requirements:** CTRT-01, CTRT-02, CTRT-03, CTRT-04, CTRT-05, CTRT-06, CTRT-07, CTRT-08, CTRT-09, CTRT-10, CTRT-11, CLI-01
 **Success Criteria** (what must be TRUE):
-1. A real BA document from the founder's organisation, restructured by hand into the Contract format, can be meaningfully verified against by a coding agent (design-doc assignment #4)
+1. A real BA document from the founder's organisation (the `directory-search` source, anonymised), restructured end-to-end by hand into the Contract format, can be meaningfully verified against by a coding agent (design-doc assignment #4)
 2. `continuum` validates a sample Contract and rejects one that fails the Readiness Gate with a clear reason per failing item
 3. Publishing creates an immutable Contract Version; editing content afterwards produces a new not-Ready version
 4. Workflow state round-trips through repo files only — deleting all host-side session data loses nothing
 5. All formats export as JSON Schema consumable by an external validator
+6. Two consecutive Contract Versions built from a real document pair (the `room-booking-series` source, two consecutive revisions, series rules slice) are classified Change vs Clarification by the CLI matching the BA-confirmed answer
 
 ### Phase 2: BA Workflow on Claude Code
 **Goal:** A BA working in Claude Code goes from a vague request to a Contract that passes the Readiness Gate, never running git
@@ -121,7 +122,7 @@
 
 | Category | Requirements | Phase |
 |----------|-------------|-------|
-| Contract & Protocol | CTRT-01 … CTRT-10 | 1 |
+| Contract & Protocol | CTRT-01 … CTRT-11 | 1 |
 | CLI | CLI-01 / CLI-03 / CLI-02 | 1 / 4 / 5 |
 | BA Workflow | BA-01 … BA-04 | 2 |
 | Review & Sign-off | REV-01 … REV-07 | 4 |
@@ -131,7 +132,7 @@
 | Extensibility | EXT-01 / EXT-03 / EXT-02 | 2 / 5 / 7 |
 | Host Adapters | HOST-03, HOST-04 / HOST-01, HOST-02, HOST-05 | 3 / 7 |
 
-**Mapped:** 45/45
+**Mapped:** 46/46
 **Orphaned:** 0
 
 ---

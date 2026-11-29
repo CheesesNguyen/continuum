@@ -72,6 +72,9 @@ When a DEV's coding agent implements a feature, it verifies against BA's structu
 | Repo is the only place Contract content is edited; Confluence is a Review Surface | Agents need the Contract versioned next to code; orgs need familiar review; two-way sync is too costly | Accepted 2026-11-22 — ADR-0002 |
 | Fix the protocol, not the method (Slots + Base Skills) | Adoption depends on letting people keep their own skills; the protocol is the moat | Accepted 2026-11-25 — ADR-0003 |
 | Outside skills fill one Slot; Base Skills distilled from spec-kit / ecc / e2e, self-contained; Gate evidence deterministic | Whole pipelines would bypass the Gates; run-time dependencies break Host Switch | Accepted 2026-11-25 — ADR-0004 |
+| CLI is TypeScript + Zod compiled to one binary | BAs lack Node; one schema source for validation and JSON Schema | Accepted 2026-11-29 — ADR-0005 |
+| A Clarification is published as a new Contract Version that keeps Contract Ready; only a Change needs fresh Sign-off | Versions are immutable yet BAs reword after every review round; DEV must always read the current wording | Accepted 2026-11-29 |
+| Contract files are YAML; ACs stored as EARS parts; Fields, Messages, Supporting material | Gate must check form deterministically, in Vietnamese too; 6 real BA documents are 35–75% field tables | Accepted 2026-11-29 — ADR-0006 |
 | Autonomous after Contract Ready; humans only on Escalation | "Clear requirements, then build without intervention" without giving up verification against BA intent | Accepted 2026-11-22 |
 | Contract Ready = Readiness Gate + Sign-off of all Required Reviewers, verified on the Review Surface | Formal acceptance in large orgs; agents could otherwise forge Sign-off in repo files | Accepted 2026-11-25 |
 | Tester is a V1 Role and a mandatory Required Reviewer | Tests designed from the Contract without seeing the code are the only truly independent check | Accepted 2026-11-25 |

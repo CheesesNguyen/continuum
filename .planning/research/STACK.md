@@ -22,10 +22,10 @@ There is no app. V1 ships four things, all installed into the user's repo and Ho
 |------------|---------|---------|-----|------------|
 | Zod | 4.x (pin major) | Schema source of truth | Runtime validation + inferred types; native JSON Schema export | HIGH |
 | JSON Schema (generated) | Draft 2020-12 | Interchange format | Lets non-TS tools (CI, other hosts) validate `.continuum/` files | HIGH |
-| YAML or Markdown + frontmatter | — | On-disk file format | Contract must be readable/diffable by BAs' agents and in PR review; exact choice decided in Phase 1 | MEDIUM |
+| YAML or Markdown + frontmatter | — | On-disk file format | Contract must be readable/diffable by BAs' agents and in PR review; decided: YAML, ACs as EARS parts (ADR-0006) | MEDIUM |
 | EARS syntax | — | Acceptance-criteria wording | Makes each AC testable (Readiness Gate); already familiar to Kiro users | HIGH |
 
-### CLI — **open decision, settle in Phase 1 planning**
+### CLI — **decided: TypeScript + Zod single binary (ADR-0005)**
 
 The CLI must run on every BA's, DEV's and Tester's machine and in CI. BAs may not have Node installed, so a single self-contained binary is strongly preferred.
 

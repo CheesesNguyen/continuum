@@ -9,7 +9,7 @@ A set of standard, opinionated workflows for BA, DEV and Tester that run inside 
 ### Read first
 
 - [GLOSSARY.md](GLOSSARY.md) — canonical vocabulary. Use these terms exactly; avoid the listed synonyms.
-- [docs/adr/](docs/adr/) — ADR-0001 run inside Host Agents · ADR-0002 repo is the only place Contract content is edited · ADR-0003 fix the protocol, not the method · ADR-0004 outside skills fill one Slot; Base Skills are distilled
+- [docs/adr/](docs/adr/) — ADR-0001 run inside Host Agents · ADR-0002 repo is the only place Contract content is edited · ADR-0003 fix the protocol, not the method · ADR-0004 outside skills fill one Slot; Base Skills are distilled · ADR-0005 CLI is TypeScript + Zod as one binary · ADR-0006 Contract is YAML, ACs stored as EARS parts
 - [.planning/PROJECT.md](.planning/PROJECT.md), [REQUIREMENTS.md](.planning/REQUIREMENTS.md), [ROADMAP.md](.planning/ROADMAP.md), [STATE.md](.planning/STATE.md)
 - `design-doc-20260518.md` is the original (pre-pivot) design doc — historical; its Electron and Claude-only parts are superseded.
 
@@ -30,8 +30,8 @@ Full rationale and alternatives: [.planning/research/STACK.md](.planning/researc
 | Area | Choice | Status |
 |------|--------|--------|
 | Formats | Zod 4 schemas (pin major) → JSON Schema (Draft 2020-12); EARS-style acceptance criteria | Decided |
-| On-disk format | YAML or Markdown + frontmatter under `.continuum/` | Phase 1 |
-| CLI | TypeScript + Zod compiled to a single binary (recommended); npm or Go are alternatives | Phase 1 |
+| On-disk format | YAML under `.continuum/`; ACs stored as EARS parts (ADR-0006) | Decided |
+| CLI | TypeScript + Zod, compiled to one binary with `bun build --compile` (ADR-0005) | Decided |
 | Workflow skills | Agent Skills `SKILL.md` Base Skills, one per Slot | Decided |
 | Adapters | Per-host wiring for Claude Code, Kiro, Codex, Antigravity | Decided |
 | Integrations | Confluence + Jira REST with the user's token (Cloud vs Data Center open); `docx` for export | Phase 4 |

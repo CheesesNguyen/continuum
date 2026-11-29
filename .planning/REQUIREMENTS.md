@@ -11,15 +11,16 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 ### Contract & Protocol
 
 - [ ] **CTRT-01**: Contract format lives in `.continuum/` in the code repo, with stable IDs for feature, requirements and acceptance criteria
-- [ ] **CTRT-02**: Requirements are user stories (who, what, why) with a priority and a statement of how each is tested on its own; acceptance criteria are written in EARS-style syntax so each one is testable
+- [ ] **CTRT-02**: Requirements are user stories (who, what, why) with a priority and a statement of how each is tested on its own; priority is P1/P2/P3; a constraint (performance, permission) is a Requirement stated through ACs; acceptance criteria are written in EARS-style syntax so each one is testable; priority and independent test may be AI-inferred and BA-confirmed
 - [ ] **CTRT-03**: Each published Contract Version is an immutable snapshot; Review, Sign-off and Handoff always reference a specific version
 - [ ] **CTRT-04**: Every Contract item records provenance (BA stated vs AI inferred and BA-confirmed)
 - [ ] **CTRT-05**: Decision format records what was decided, who raised it, who decided, why, and what was rejected
-- [ ] **CTRT-06**: Readiness Gate checks mechanically: every AC in a recognised EARS pattern, no Open Questions or unresolved reviewer conflicts, every requirement identified and covered by at least one AC, every AI-inferred item confirmed. It checks form, not meaning; ambiguity is left to Required Reviewers
-- [ ] **CTRT-07**: Contract Ready = Readiness Gate passed + Sign-off from every Required Reviewer on that version; any content change produces a new, not-Ready version
-- [ ] **CTRT-08**: Post-Ready edits are classified as Clarification (no AC pass/fail outcome changes; no new version) or Change (new version, fresh Sign-off, in-flight build pauses at next Gate); the CLI classifies any edit to AC wording, constraints or scope as a Change by default, the BA may downgrade it to a Clarification only with a stated reason, and any Required Reviewer can escalate a Clarification to a Change
+- [ ] **CTRT-06**: Readiness Gate checks mechanically: every AC in a recognised EARS pattern, no Open Questions or unresolved reviewer conflicts, every requirement identified and covered by at least one AC, every Field fully described (type, mandatory, limits, format, default), every Message an AC refers to exists and every Message is used, every AI-inferred item confirmed. It checks form, not meaning; ambiguity is left to Required Reviewers
+- [ ] **CTRT-07**: Contract Ready = Readiness Gate passed + Sign-off from every Required Reviewer on that version; any Change produces a new, not-Ready version; a version whose differences are all Clarifications inherits Contract Ready and Required Reviewers are notified
+- [ ] **CTRT-08**: Post-Ready edits are classified as Clarification (no AC pass/fail outcome changes; published as a new version that keeps Contract Ready without fresh Sign-off) or Change (new version, fresh Sign-off, in-flight build pauses at next Gate); the CLI classifies any edit to AC wording, constraints or scope as a Change by default, the BA may downgrade it to a Clarification only with a stated reason, and any Required Reviewer can escalate a Clarification to a Change
 - [ ] **CTRT-09**: Workflow state (current Step, Gate results, Escalations, Defects, Sign-off records) is stored as files in the repo
 - [ ] **CTRT-10**: All formats (Contract, Test Spec, Decision, Workflow state) export as JSON Schema
+- [ ] **CTRT-11**: A Requirement may list Fields (structured: type, mandatory, limits, format, default) and a Contract holds a Message catalogue (errors, notices, email templates) that ACs refer to by ID; mockups, design links, background and outside documents are Supporting material, never checked by a Gate; an outside document a Requirement depends on that does not exist yet is an Open Question
 
 ### CLI
 
@@ -112,7 +113,7 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| CTRT-01 … CTRT-10 | 1 | Pending |
+| CTRT-01 … CTRT-11 | 1 | Pending |
 | CLI-01 | 1 | Pending |
 | BA-01 … BA-04 | 2 | Pending |
 | EXT-01 | 2 | Pending |
@@ -128,8 +129,8 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 | EXT-02 | 7 | Pending |
 
 **Coverage:**
-- v1 requirements: 45 total
-- Mapped to phases: 45
+- v1 requirements: 46 total
+- Mapped to phases: 46
 - Unmapped: 0
 
 ---

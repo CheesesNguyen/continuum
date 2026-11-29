@@ -65,7 +65,7 @@ A failed test case found when verifying finished work, always linked to the acce
 _Avoid_: bug (except as its Jira mirror), issue, Escalation
 
 **Clarification**:
-A Decision that resolves an ambiguity without changing any acceptance criterion's pass/fail outcome; it does not create a new Contract Version.
+A Decision that resolves an ambiguity without changing any acceptance criterion's pass/fail outcome. Any rewording it brings is published as a new Contract Version that keeps Contract Ready without fresh Sign-off, unless a Required Reviewer escalates it to a Change.
 _Avoid_: minor change, tweak
 
 **Change**:
@@ -83,19 +83,31 @@ An immutable published snapshot of a Contract. Review, Sign-off and Handoff alwa
 _Avoid_: draft, revision, release
 
 **Contract Ready**:
-The state of a Contract Version that has passed the Readiness Gate and holds a Sign-off from every Required Reviewer. Any later content change produces a new Contract Version that is not Ready.
+The state of a Contract Version that has passed the Readiness Gate and holds a Sign-off from every Required Reviewer. A later Change produces a new Contract Version that is not Ready; a version whose differences are all Clarifications stays Ready.
 _Avoid_: approved, final, done
 
 **Requirement**:
-One user-facing capability in a Contract, written as a user story (who, what, why) with a priority and a statement of how it can be tested on its own. Every Requirement has at least one acceptance criterion.
-_Avoid_: feature (which is the whole Contract), story, FR
+One user-facing capability in a Contract, written as a user story (who, what, why) with a priority and a statement of how it can be tested on its own. Every Requirement has at least one acceptance criterion. A constraint (e.g. a response-time limit) is a Requirement too, stated through its acceptance criteria rather than a user story.
+_Avoid_: feature (which is the whole Contract), story, FR, NFR (as a separate kind of thing)
+
+**Field**:
+One data item a Requirement shows or accepts, described by its type, whether it is mandatory, its limits, its format and its default. Behaviour around a Field (what happens when it is left empty or wrong) is an acceptance criterion, not part of the Field.
+_Avoid_: control, component, field table row, trường thông tin (unqualified)
+
+**Message**:
+One user-facing text a Contract defines — an error, a notice or an email template — kept once and referred to by acceptance criteria rather than repeated in them.
+_Avoid_: error code (unless it is literally a code), toast, mẫu email (unqualified)
+
+**Supporting material**:
+Anything attached to a Contract that helps people understand it but does not decide pass or fail: mockups, design links, background, outside documents. Gates never check it and work is never judged against it; anything that must hold true belongs in an acceptance criterion or a Field.
+_Avoid_: appendix, attachment, reference (unqualified)
 
 **Acceptance criterion** (AC):
 One testable condition of a Requirement, written in an EARS pattern; the unit that test cases, Defects and Clarifications refer to.
 _Avoid_: acceptance scenario, Given/When/Then (a Test Spec form), rule
 
 **Open Question**:
-A point in a Contract that the BA could not settle and the AI could not reasonably infer; it blocks the Readiness Gate until a Decision resolves it.
+A point in a Contract that the BA could not settle and the AI could not reasonably infer — including an outside document a Requirement depends on that does not exist yet; it blocks the Readiness Gate until a Decision resolves it.
 _Avoid_: TBD, NEEDS CLARIFICATION, assumption (an inferred item is not a question)
 
 ### How people outside the repo take part
@@ -117,7 +129,7 @@ A recorded resolution of a question or review comment: what was decided, who rai
 _Avoid_: note, comment resolution
 
 **Readiness Gate**:
-The machine-checked Gate a Contract must pass to become Contract Ready: every acceptance criterion in a recognised EARS pattern, no Open Questions, every Requirement identified and covered by at least one acceptance criterion, every AI-inferred item confirmed by the BA. It checks form, not meaning; ambiguity is caught by Required Reviewers.
+The machine-checked Gate a Contract must pass to become Contract Ready: every acceptance criterion in a recognised EARS pattern, no Open Questions, every Requirement identified and covered by at least one acceptance criterion, every Field fully described, every Message referred to exists and is used, every AI-inferred item confirmed by the BA. It checks form, not meaning; ambiguity is caught by Required Reviewers.
 _Avoid_: validation, review
 
 **Test Spec**:
