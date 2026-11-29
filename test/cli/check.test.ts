@@ -2,10 +2,11 @@ import { mkdir, symlink } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
-import { exitCodeFor } from "../../src/cli/commands/check.ts";
+import { collectFindings, exitCodeFor } from "../../src/cli/commands/check.ts";
 import type { CliContext } from "../../src/cli/context.ts";
 import { run } from "../../src/cli/main.ts";
 import type { Finding } from "../../src/gate/report.ts";
+import { loadRepo } from "../../src/io/repo.ts";
 import { captureOutput } from "../helpers/capture.ts";
 import {
   CONFIG_YAML,
@@ -34,6 +35,26 @@ async function check(
   return { exitCode, stdout: io.stdout(), stderr: io.stderr() };
 }
 
+/** A Contract for feature `id` that passes the Readiness Gate: one complete Requirement. */
+function readyContractYaml(id: string): string {
+  return minimalContractYaml(id).replace(
+    "requirements: []",
+    [
+      "requirements:",
+      "  - id: REQ-001",
+      "    kind: constraint",
+      "    priority: P1",
+      "    independentTest: Send one request and read the log",
+      "    provenance: stated",
+      "    acceptanceCriteria:",
+      "      - id: REQ-001.AC-01",
+      "        pattern: ubiquitous",
+      "        response: log every request",
+      "        provenance: stated",
+    ].join("\n"),
+  );
+}
+
 async function repoWithFixture(fixture: string, featureId: string, contractFile?: string) {
   const root = await repos.create({ [CONFIG]: CONFIG_YAML });
   await copyFixtureFeature(root, join(FIXTURES, fixture), featureId, contractFile);
@@ -41,14 +62,9 @@ async function repoWithFixture(fixture: string, featureId: string, contractFile?
 }
 
 describe("continuum check — real fixtures", () => {
-  test.each([
-    ["directory-search/resolved", "directory-search", undefined],
-    ["directory-search/as-found", "directory-search", undefined],
-    ["room-booking-series", "room-booking-series", "v1.contract.yaml"],
-    ["room-booking-series", "room-booking-series", "v2.contract.yaml"],
-  ])("%s (%s %s) has no integrity findings and exits 0", async (fixture, id, contractFile) => {
+  test("directory-search resolved passes the Readiness Gate and exits 0", async () => {
     // Arrange
-    const root = await repoWithFixture(fixture, id, contractFile);
+    const root = await repoWithFixture("directory-search/resolved", "directory-search");
 
     // Act
     const result = await check(root);
@@ -60,23 +76,182 @@ describe("continuum check — real fixtures", () => {
       stderr: "",
     });
   });
+
+  test.each([
+    ["directory-search/as-found", "directory-search", undefined, 53],
+    ["room-booking-series", "room-booking-series", "v1.contract.yaml", 10],
+    ["room-booking-series", "room-booking-series", "v2.contract.yaml", 13],
+  ])(
+    "%s (%s %s) is valid but fails the Readiness Gate with %i findings; exit 1",
+    async (fixture, id, contractFile, count) => {
+      // Arrange
+      const root = await repoWithFixture(fixture, id, contractFile);
+
+      // Act
+      const result = await check(root, ["--json"]);
+
+      // Assert
+      const errors = (JSON.parse(result.stdout) as { errors: Finding[] }).errors;
+      expect(result.exitCode).toBe(1);
+      expect(errors).toHaveLength(count);
+      expect(errors.every((e) => e.kind === "gate" && e.rule.startsWith("gate/"))).toBe(true);
+    },
+  );
 });
 
-describe("continuum check — every format", () => {
-  test("a feature with one valid file of every format exits 0", async () => {
+describe("continuum check — Readiness Gate", () => {
+  const contractWithGap = readyContractYaml("alpha").replace(
+    "openQuestions: []",
+    ["openQuestions:", "  - id: OQ-001", "    kind: question", "    question: Open?", ""].join(
+      "\n",
+    ),
+  );
+
+  test("prints Gate failures as lines with item and position; exit 1", async () => {
     // Arrange
-    const root = await repos.create({ [CONFIG]: CONFIG_YAML });
-    await copySyntheticFeature(root);
+    const root = await repos.create({
+      [CONFIG]: CONFIG_YAML,
+      [`${ALPHA}/contract.yaml`]: contractWithGap,
+    });
 
     // Act
     const result = await check(root);
 
     // Assert
     expect(result).toEqual({
-      exitCode: 0,
-      stdout: "1 feature checked: no problems\n",
+      exitCode: 1,
+      stdout: [
+        `${ALPHA}/contract.yaml:19:5 gate/open-questions: OQ-001: unresolved question, needs resolvedBy`,
+        "1 feature checked: 1 problem",
+        "",
+      ].join("\n"),
       stderr: "",
     });
+  });
+
+  test("reports Gate failures in the --json envelope with kind gate and the item ID", async () => {
+    const root = await repos.create({
+      [CONFIG]: CONFIG_YAML,
+      [`${ALPHA}/contract.yaml`]: contractWithGap,
+    });
+
+    const result = await check(root, ["--json"]);
+
+    expect(result.exitCode).toBe(1);
+    expect(JSON.parse(result.stdout)).toEqual({
+      ok: false,
+      data: { features: ["alpha"] },
+      errors: [
+        {
+          rule: "gate/open-questions",
+          kind: "gate",
+          file: `${ALPHA}/contract.yaml`,
+          line: 19,
+          column: 5,
+          itemId: "OQ-001",
+          message: "OQ-001: unresolved question, needs resolvedBy",
+        },
+      ],
+    });
+  });
+
+  test("the init --feature skeleton is valid but not Ready: exit 1, Contract has no Requirement", async () => {
+    // Arrange: the real skeleton, written by `continuum init`
+    const root = await repos.create();
+    const io = captureOutput(root);
+    expect(await run(["init", "--feature", "demo"], io.context)).toBe(0);
+
+    // Act
+    const result = await check(root);
+
+    // Assert
+    expect(result).toEqual({
+      exitCode: 1,
+      stdout: [
+        ".continuum/features/demo/contract.yaml:5:1 gate/requirement-coverage: demo: Contract has no Requirement",
+        "1 feature checked: 1 problem",
+        "",
+      ].join("\n"),
+      stderr: "",
+    });
+  });
+
+  test("does not run the Gate on a feature whose folder itself has an invalid finding", async () => {
+    // Arrange: over the CLI an invalid folder name always comes with an invalid contract.yaml, so
+    // the folder is renamed after loading to isolate integrity/feature-folder-name (file = dir).
+    const root = await repos.create({
+      [CONFIG]: CONFIG_YAML,
+      [`${ALPHA}/contract.yaml`]: contractWithGap,
+    });
+    const loaded = await loadRepo(root);
+    const repo = {
+      ...loaded,
+      features: loaded.features.map((f) => ({
+        ...f,
+        id: "Bad_Name",
+        dir: ".continuum/features/Bad_Name",
+      })),
+    };
+
+    // Act
+    const findings = collectFindings(repo);
+
+    // Assert
+    expect(findings.map((f) => f.rule)).toContain("integrity/feature-folder-name");
+    expect(findings.some((f) => f.kind === "gate")).toBe(false);
+  });
+
+  test("does not run the Gate on a feature with invalid files; exit 2", async () => {
+    // Arrange: a valid-but-not-ready Contract next to a broken Decision
+    const root = await repos.create({
+      [CONFIG]: CONFIG_YAML,
+      [`${ALPHA}/contract.yaml`]: contractWithGap,
+      [`${ALPHA}/decisions/DEC-20261129-aaaa.yaml`]: "garbage: true\n",
+    });
+
+    // Act
+    const result = await check(root, ["--json"]);
+
+    // Assert
+    const errors = (JSON.parse(result.stdout) as { errors: Finding[] }).errors;
+    expect(result.exitCode).toBe(2);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.some((e) => e.kind === "gate")).toBe(false);
+  });
+
+  test("still runs the Gate on a valid feature when another feature is invalid", async () => {
+    const root = await repos.create({
+      [CONFIG]: CONFIG_YAML,
+      [`${ALPHA}/contract.yaml`]: contractWithGap,
+      ".continuum/features/beta/contract.yaml": "broken: [\n",
+    });
+
+    const result = await check(root, ["--json"]);
+
+    const errors = (JSON.parse(result.stdout) as { errors: Finding[] }).errors;
+    expect(result.exitCode).toBe(2);
+    expect(errors.filter((e) => e.kind === "gate").map((e) => e.itemId)).toEqual(["OQ-001"]);
+  });
+});
+
+describe("continuum check — every format", () => {
+  test("a feature with one valid file of every format has no invalid findings", async () => {
+    // Arrange
+    const root = await repos.create({ [CONFIG]: CONFIG_YAML });
+    await copySyntheticFeature(root);
+
+    // Act
+    const result = await check(root, ["--json"]);
+
+    // Assert: the synthetic Contract is a valid draft that is not Ready yet (exit 1, Gate only)
+    const errors = (JSON.parse(result.stdout) as { errors: Finding[] }).errors;
+    expect(result.exitCode).toBe(1);
+    expect(errors.map((e) => `${e.rule} ${e.itemId ?? ""}`)).toEqual([
+      "gate/provenance REQ-002",
+      "gate/requirement-coverage REQ-002",
+      "gate/provenance REQ-002.AC-01",
+      "gate/open-questions OQ-001",
+    ]);
   });
 
   test("reports invalid Escalation, Defect, Sign-off, Workflow state and Test Spec files", async () => {
@@ -130,6 +305,50 @@ describe("continuum check — every format", () => {
       ].join("\n"),
     );
   });
+});
+
+describe("continuum check — hostile names never reach the terminal raw", () => {
+  const RAW_CONTROL = new RegExp(
+    String.raw`[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]`,
+  );
+  const ESC_NAME = "bad\u001b]0;evil\u0007\u001b[2J";
+
+  test.runIf(process.platform !== "win32")(
+    "a feature folder, an item ID and a Decision file name holding ESC give escaped lines",
+    async () => {
+      // Arrange
+      const decision = [
+        "schemaVersion: 1",
+        `id: "DEC-20261129-aaaa"`,
+        `feature: "alpha\\e[2J"`,
+        "what: w",
+        "raisedBy: BA",
+        "decidedBy: PO",
+        "why: y",
+        "createdAt: 2026-11-29T10:00:00Z",
+        "provenance: stated",
+        "",
+      ].join("\n");
+      const root = await repos.create({
+        [CONFIG]: CONFIG_YAML,
+        [`${ALPHA}/contract.yaml`]: minimalContractYaml("alpha"),
+        [`${ALPHA}/decisions/${ESC_NAME}.yaml`]: decision,
+        [`.continuum/features/${ESC_NAME}/contract.yaml`]: minimalContractYaml("x"),
+      });
+
+      // Act
+      const text = await check(root);
+      const json = await check(root, ["--json"]);
+
+      // Assert
+      expect(text.exitCode).toBe(2);
+      expect(text.stdout).toContain(String.raw`bad\u{1B}]0;evil\u{07}\u{1B}[2J`);
+      expect(text.stdout).not.toMatch(RAW_CONTROL);
+      expect(json.stdout).not.toMatch(RAW_CONTROL);
+      const parsed = JSON.parse(json.stdout) as { errors: Finding[] };
+      expect(parsed.errors.map((e) => e.file)).toContain(`${ALPHA}/decisions/${ESC_NAME}.yaml`);
+    },
+  );
 });
 
 describe("exitCodeFor", () => {
@@ -208,7 +427,7 @@ describe("continuum check — findings", () => {
   test("checks only the named feature", async () => {
     const root = await repos.create({
       [CONFIG]: CONFIG_YAML,
-      [`${ALPHA}/contract.yaml`]: minimalContractYaml("alpha"),
+      [`${ALPHA}/contract.yaml`]: readyContractYaml("alpha"),
       ".continuum/features/beta/contract.yaml": "broken: [\n",
     });
 
@@ -224,7 +443,7 @@ describe("continuum check — findings", () => {
   test("runs from any subdirectory of the repo", async () => {
     const root = await repos.create({
       [CONFIG]: CONFIG_YAML,
-      [`${ALPHA}/contract.yaml`]: minimalContractYaml("alpha"),
+      [`${ALPHA}/contract.yaml`]: readyContractYaml("alpha"),
       "src/app/index.ts": "",
     });
 
@@ -295,7 +514,7 @@ describe("continuum check --json", () => {
   test("reports ok true with no errors on a clean repo", async () => {
     const root = await repos.create({
       [CONFIG]: CONFIG_YAML,
-      [`${ALPHA}/contract.yaml`]: minimalContractYaml("alpha"),
+      [`${ALPHA}/contract.yaml`]: readyContractYaml("alpha"),
     });
 
     const result = await check(root, ["--json"]);

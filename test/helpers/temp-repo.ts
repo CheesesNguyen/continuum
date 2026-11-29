@@ -1,8 +1,14 @@
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { z } from "zod";
+import { loadYaml, stringifyYaml } from "../../src/io/yaml.ts";
+import { Contract } from "../../src/schemas/contract.ts";
+import type { ContractVersion } from "../../src/schemas/contract-version.ts";
+import { Decision } from "../../src/schemas/decision.ts";
+import { buildVersion } from "../../src/version/publish.ts";
 
 const SYNTHETIC_DIR = fileURLToPath(new URL("../fixtures/synthetic/", import.meta.url));
 
@@ -20,7 +26,41 @@ const SYNTHETIC_FILES: Readonly<Record<string, string>> = {
   "test-spec.yaml": "test-specs/test-spec.yaml",
 };
 
-/** Lays the valid synthetic fixtures out as `.continuum/features/password-reset/`. */
+const SYNTHETIC_PUBLISHED_AT = new Date("2026-11-29T15:00:00Z");
+const SIGNOFF_FILE = "signoffs/business-owner--v2.yaml";
+
+async function readSynthetic<T>(file: string, schema: z.ZodType<T>): Promise<T> {
+  const loaded = loadYaml(await readFile(join(SYNTHETIC_DIR, file), "utf8"), schema, file);
+  if (!loaded.ok) throw new Error(`synthetic fixture ${file} does not load`);
+  return loaded.value;
+}
+
+function published(
+  input: Omit<Parameters<typeof buildVersion>[0], "readiness" | "now">,
+): ContractVersion {
+  const built = buildVersion({
+    ...input,
+    readiness: { passed: false, findings: 0 },
+    now: SYNTHETIC_PUBLISHED_AT,
+  });
+  if ("refused" in built) throw new Error("synthetic versions must differ");
+  return built;
+}
+
+/**
+ * The published history the synthetic Sign-off record refers to, computed rather than copied
+ * so the hashes are real: v1 is the draft before its Decision, v2 the draft with it (so the
+ * draft equals v2). Returns both versions as file name → YAML text.
+ */
+async function syntheticVersions(): Promise<Readonly<Record<string, string>>> {
+  const contract = await readSynthetic("minimal-valid.yaml", Contract);
+  const decision = await readSynthetic("decisions/DEC-20261129-7f3a.yaml", Decision);
+  const v1 = published({ contract, decisions: [], history: [] });
+  const v2 = published({ contract, decisions: [decision], history: [v1] });
+  return { "versions/v1.yaml": stringifyYaml(v1), "versions/v2.yaml": stringifyYaml(v2) };
+}
+
+/** Lays the valid synthetic fixtures out as `.continuum/features/password-reset/`, with v1, v2. */
 export async function copySyntheticFeature(root: string): Promise<void> {
   const target = join(root, ".continuum", "features", SYNTHETIC_FEATURE);
   for (const [to, from] of Object.entries(SYNTHETIC_FILES)) {
@@ -28,6 +68,16 @@ export async function copySyntheticFeature(root: string): Promise<void> {
     await mkdir(dirname(path), { recursive: true });
     await cp(join(SYNTHETIC_DIR, ...from.split("/")), path);
   }
+  const versions = await syntheticVersions();
+  await writeRepoFiles(target, versions);
+  // Bind the Sign-off record to the computed v2: its fixture hash is only a placeholder.
+  const v2Hash = /^contentHash: (\S+)$/m.exec(versions["versions/v2.yaml"] ?? "")?.[1] ?? "";
+  const signoff = await readFile(join(target, SIGNOFF_FILE), "utf8");
+  await writeFile(
+    join(target, SIGNOFF_FILE),
+    signoff.replace(/^contentHash: \S+$/m, `contentHash: ${v2Hash}`),
+    "utf8",
+  );
 }
 
 /** Repo-relative path (with `/`) → file content. */

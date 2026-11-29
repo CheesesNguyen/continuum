@@ -8,6 +8,7 @@ import type { Escalation } from "../../src/schemas/escalation.ts";
 import type { SignoffRecord } from "../../src/schemas/signoff.ts";
 import type { TestSpec } from "../../src/schemas/test-spec.ts";
 import type { WorkflowState } from "../../src/schemas/workflow-state.ts";
+import { buildVersion } from "../../src/version/publish.ts";
 
 const DIR = ".continuum/features/alpha";
 const CONTRACT_FILE = `${DIR}/contract.yaml`;
@@ -102,13 +103,27 @@ const baseDefect: Defect = {
   createdAt: CREATED_AT,
 };
 
+/** v1 of the base Contract, listing no Decisions, so Decision edits in a test do not touch it. */
+const baseVersion = (() => {
+  const built = buildVersion({
+    contract: baseContract,
+    decisions: [],
+    history: [],
+    readiness: { passed: true, findings: 0 },
+    now: new Date(CREATED_AT),
+  });
+  if ("refused" in built) throw new Error("expected v1");
+  return built;
+})();
+const VERSION_FILE = `${DIR}/versions/v1.yaml`;
+
 const baseSignoff: SignoffRecord = {
   schemaVersion: 1,
   feature: "alpha",
   reviewerId: "business-owner",
   reviewer: "Business owner",
   contractVersion: "v1",
-  contentHash: `sha256:${"0".repeat(64)}`,
+  contentHash: baseVersion.contentHash,
   recordedAt: CREATED_AT,
   verification: "unverified",
 };
@@ -150,6 +165,7 @@ function feature(overrides: Partial<FeatureInput> = {}): FeatureInput {
     signoffs: [file(SIGNOFF_FILE, baseSignoff)],
     states: [file(STATE_FILE, baseState)],
     testSpec: file(TEST_SPEC_FILE, baseTestSpec),
+    versions: [file(VERSION_FILE, baseVersion)],
     failed: new Set(),
     ...overrides,
   };
@@ -187,7 +203,7 @@ describe("checkIntegrity — Contract", () => {
       ["integrity/duplicate-id", "MSG-001", 30],
     ]);
     expect(findings.find((f) => f.itemId === "REQ-001")?.message).toBe(
-      "duplicate ID REQ-001; first used at line 5",
+      'duplicate ID "REQ-001"; first used at line 5',
     );
   });
 
@@ -227,13 +243,13 @@ describe("checkIntegrity — Contract", () => {
         "integrity/id-prefix",
         "REQ-002.FLD-01",
         11,
-        "REQ-002.FLD-01 is listed under REQ-001, so its ID must start with REQ-001.",
+        '"REQ-002.FLD-01" is listed under "REQ-001", so its ID must start with "REQ-001."',
       ],
       [
         "integrity/id-prefix",
         "REQ-009.AC-01",
         12,
-        "REQ-009.AC-01 is listed under REQ-001, so its ID must start with REQ-001.",
+        '"REQ-009.AC-01" is listed under "REQ-001", so its ID must start with "REQ-001."',
       ],
     ]);
   });
@@ -279,6 +295,17 @@ describe("checkIntegrity — Contract", () => {
     ]);
     expect(findings[0]?.message).toMatch(/^feature folder "Bad Name" is not a valid feature ID: /);
   });
+
+  test("quotes an interpolated value as JSON, so control characters arrive escaped", () => {
+    const hostile = "beta\u001b]0;evil\u0007";
+    const contract = { ...baseContract, feature: { id: hostile, title: "B" } };
+
+    const findings = checkIntegrity([feature({ contract: file(CONTRACT_FILE, contract) })]);
+
+    expect(findings.map((f) => f.message)).toEqual([
+      String.raw`feature.id is "beta\u001b]0;evil\u0007" but the folder is "alpha"; they must match`,
+    ]);
+  });
 });
 
 describe("checkIntegrity — placement of item files", () => {
@@ -320,14 +347,14 @@ describe("checkIntegrity — placement of item files", () => {
         id,
         wrongFile,
         2,
-        `${label} ${id} must be stored as ${id}.yaml, not ${id.slice(0, 4)}20261129-ffff.yaml`,
+        `${label} "${id}" must be stored as "${id}.yaml", not "${id.slice(0, 4)}20261129-ffff.yaml"`,
       ],
       [
         "integrity/wrong-feature",
         id,
         wrongFile,
         3,
-        `${label} ${id} has feature "beta" but is stored under feature "alpha"`,
+        `${label} "${id}" has feature "beta" but is stored under feature "alpha"`,
       ],
     ]);
   });
@@ -344,7 +371,7 @@ describe("checkIntegrity — placement of item files", () => {
         "integrity/file-name",
         wrongFile,
         4,
-        "Workflow state for role DEV must be stored as dev.yaml, not DEV.yaml",
+        'Workflow state for role "DEV" must be stored as "dev.yaml", not "DEV.yaml"',
       ],
     ]);
   });
@@ -371,7 +398,7 @@ describe("checkIntegrity — placement of item files", () => {
         "integrity/wrong-feature",
         STATE_FILE,
         3,
-        'Workflow state for role DEV has feature "beta" but is stored under feature "alpha"',
+        'Workflow state for role "DEV" has feature "beta" but is stored under feature "alpha"',
       ],
       [
         "integrity/wrong-feature",
@@ -404,20 +431,54 @@ describe("checkIntegrity — placement of item files", () => {
         "integrity/item-id-date",
         "DEC-20260231-aaaa",
         2,
-        "DEC-20260231-aaaa: 2026-02-31 is not a real calendar date",
+        '"DEC-20260231-aaaa": 2026-02-31 is not a real calendar date',
       ],
       [
         "integrity/item-id-date",
         "DEF-20250229-cccc",
         2,
-        "DEF-20250229-cccc: 2025-02-29 is not a real calendar date",
+        '"DEF-20250229-cccc": 2025-02-29 is not a real calendar date',
       ],
       [
         "integrity/item-id-date",
         "ESC-20261131-bbbb",
         2,
-        "ESC-20261131-bbbb: 2026-11-31 is not a real calendar date",
+        '"ESC-20261131-bbbb": 2026-11-31 is not a real calendar date',
       ],
+    ]);
+  });
+});
+
+describe("checkIntegrity — Sign-off records", () => {
+  test("reports a Sign-off whose hash is not its version's hash", () => {
+    const forged = { ...baseSignoff, contentHash: `sha256:${"0".repeat(64)}` };
+
+    const findings = checkIntegrity([feature({ signoffs: [file(SIGNOFF_FILE, forged)] })]);
+
+    expect(findings.map((f) => [f.rule, f.file])).toEqual([
+      ["signoff/hash-mismatch", SIGNOFF_FILE],
+    ]);
+  });
+
+  test("treats a feature loaded without versions (older callers) as having none", () => {
+    const withoutVersions = Object.fromEntries(
+      Object.entries(feature()).filter(([key]) => key !== "versions"),
+    ) as unknown as FeatureInput;
+
+    const findings = checkIntegrity([withoutVersions]);
+
+    expect("versions" in withoutVersions).toBe(false);
+
+    expect(findings.map((f) => f.rule)).toEqual(["signoff/unknown-version"]);
+  });
+
+  test("reports a Sign-off of a version that was never published", () => {
+    // Act: the base feature has a Sign-off of v1; here v1 is absent
+    const findings = checkIntegrity([feature({ versions: [] })]);
+
+    // Assert
+    expect(findings.map((f) => [f.rule, f.kind, f.file])).toEqual([
+      ["signoff/unknown-version", "invalid", SIGNOFF_FILE],
     ]);
   });
 });
@@ -483,8 +544,8 @@ describe("checkIntegrity — references", () => {
     ]);
 
     expect(findings.map((f) => f.message)).toEqual([
-      "relatesTo names MSG-404, which does not exist in feature alpha",
-      "acId names REQ-001.AC-09, which does not exist in feature alpha",
+      'relatesTo names "MSG-404", which does not exist in feature "alpha"',
+      'acId names "REQ-001.AC-09", which does not exist in feature "alpha"',
     ]);
   });
 

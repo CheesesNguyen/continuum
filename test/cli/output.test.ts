@@ -1,5 +1,33 @@
 import { describe, expect, test } from "vitest";
-import { formatFindingLine, jsonEnvelope, loadErrorToFinding } from "../../src/cli/output.ts";
+import {
+  escapeControls,
+  formatFindingLine,
+  jsonEnvelope,
+  loadErrorToFinding,
+  writeUsageError,
+} from "../../src/cli/output.ts";
+
+/** Raw C0/C1 controls and bidi overrides: none may reach a terminal. Newline is checked apart. */
+const RAW_CONTROL = new RegExp(String.raw`[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]`);
+const HOSTILE = "a\u001b]0;evil\u0007b\u001b[2Jc\nd\u009be\u202ef\u2066g\u007f";
+const ESCAPED = String.raw`a\u{1B}]0;evil\u{07}b\u{1B}[2Jc\u{0A}d\u{9B}e\u{202E}f\u{2066}g\u{7F}`;
+
+describe("escapeControls", () => {
+  test("replaces C0, C1, DEL and bidi controls with \\u{XX} notation", () => {
+    // Act
+    const escaped = escapeControls(HOSTILE);
+
+    // Assert
+    expect(escaped).toBe(ESCAPED);
+    expect(escaped).not.toMatch(RAW_CONTROL);
+  });
+
+  test("leaves ordinary text, including Vietnamese, unchanged", () => {
+    expect(escapeControls('Cải tiến "Danh bạ" — REQ-001.AC-01')).toBe(
+      'Cải tiến "Danh bạ" — REQ-001.AC-01',
+    );
+  });
+});
 
 describe("formatFindingLine", () => {
   test("prints file:line:col rule: message", () => {
@@ -30,6 +58,33 @@ describe("formatFindingLine", () => {
     });
 
     expect(line).toBe("a.yaml file/missing: gone");
+  });
+});
+
+describe("formatFindingLine — hostile values", () => {
+  test("escapes control characters in the file, rule and message", () => {
+    const line = formatFindingLine({
+      rule: `r${HOSTILE}`,
+      kind: "invalid",
+      file: `${HOSTILE}.yaml`,
+      line: 1,
+      column: 2,
+      message: `m ${HOSTILE}`,
+    });
+
+    expect(line).not.toMatch(RAW_CONTROL);
+    expect(line).toBe(`${ESCAPED}.yaml:1:2 r${ESCAPED}: m ${ESCAPED}`);
+  });
+});
+
+describe("writeUsageError", () => {
+  test("escapes control characters in a text usage error on stderr", () => {
+    const written: string[] = [];
+    const writers = { writeOut: () => undefined, writeErr: (text: string) => written.push(text) };
+
+    writeUsageError(writers, false, "usage/x", `unknown feature "${HOSTILE}"`);
+
+    expect(written).toEqual([`continuum: unknown feature "${ESCAPED}"\n`]);
   });
 });
 
@@ -125,6 +180,27 @@ describe("jsonEnvelope", () => {
       ok: false,
       data: null,
       errors: [{ rule: "usage/x", message: "m" }],
+    });
+  });
+
+  test("escapes every control and bidi character, and the text still parses back to the input", () => {
+    // Arrange
+    const finding = {
+      rule: "integrity/feature-id",
+      kind: "invalid" as const,
+      file: `${HOSTILE}.yaml`,
+      message: HOSTILE,
+    };
+
+    // Act
+    const text = jsonEnvelope(false, { features: [HOSTILE] }, [finding]);
+
+    // Assert
+    expect(text.replaceAll("\n", "")).not.toMatch(RAW_CONTROL);
+    expect(JSON.parse(text)).toEqual({
+      ok: false,
+      data: { features: [HOSTILE] },
+      errors: [finding],
     });
   });
 });

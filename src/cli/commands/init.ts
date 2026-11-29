@@ -1,15 +1,15 @@
-import { randomBytes } from "node:crypto";
-import { link, lstat, mkdir, open, rm } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { lstat } from "node:fs/promises";
+import { dirname } from "node:path";
+import { createFileExclusive, findSymlinkBelow, UnsafePathError } from "../../io/atomic-write.ts";
 import { configPath, contractPath, repoRelative } from "../../io/layout.ts";
-import { findRepoRoot } from "../../io/repo.ts";
+import { findRepoRoot } from "../../io/repo-root.ts";
 import { stringifyYaml } from "../../io/yaml.ts";
 import { SUPPORTED_SCHEMA_VERSION } from "../../schemas/common.ts";
 import type { Language } from "../../schemas/common.ts";
 import { FeatureId } from "../../schemas/common.ts";
 import type { CliContext } from "../context.ts";
 import { EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
-import { repoProblem } from "../output.ts";
+import { escapeControls, repoProblem } from "../output.ts";
 
 // `continuum init [--language vi|en] [--feature <id>]`: creates `.continuum/config.yaml` and,
 // with `--feature`, a Contract skeleton. Never overwrites a file and creates no empty folders.
@@ -23,7 +23,6 @@ export interface InitOptions {
 }
 
 const DEFAULT_LANGUAGE: Language = "vi";
-const TEMP_SUFFIX_BYTES = 6;
 
 interface PlannedFile {
   readonly path: string;
@@ -42,38 +41,6 @@ async function exists(path: string): Promise<boolean> {
 
 function errorCode(error: unknown): unknown {
   return error instanceof Error && "code" in error ? error.code : undefined;
-}
-
-async function writeTemp(path: string, text: string): Promise<void> {
-  const handle = await open(path, "wx");
-  try {
-    await handle.writeFile(text, "utf8");
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-}
-
-/**
- * Creates `path` holding `text`, never replacing a file: the text goes to a sibling temp file,
- * which is then hard-linked to `path` (fails if `path` exists) and removed. Returns false when
- * `path` already existed. Parent folders are created.
- */
-export async function createFileExclusive(path: string, text: string): Promise<boolean> {
-  const dir = dirname(path);
-  await mkdir(dir, { recursive: true });
-  const suffix = randomBytes(TEMP_SUFFIX_BYTES).toString("hex");
-  const temp = join(dir, `.${basename(path)}.${suffix}.tmp`);
-  try {
-    await writeTemp(temp, text);
-    await link(temp, path);
-    return true;
-  } catch (error) {
-    if (errorCode(error) === "EEXIST") return false;
-    throw error;
-  } finally {
-    await rm(temp, { force: true });
-  }
 }
 
 function configText(language: Language): string {
@@ -121,10 +88,40 @@ function invalidFeature(feature: string | undefined): string | undefined {
   return `invalid feature ID "${feature}": ${parsed.error.issues[0]?.message ?? "invalid"}`;
 }
 
+/** The first symlink below `root` on the way to any planned file's folder. */
+async function firstSymlink(root: string, files: readonly PlannedFile[]) {
+  for (const file of files) {
+    const link = await findSymlinkBelow(root, dirname(file.path));
+    if (link !== undefined) return link;
+  }
+  return undefined;
+}
+
+function symlinkRefusal(root: string, path: string, context: CliContext): number {
+  const name = repoRelative(root, path);
+  const message = `${name} is a symlink; init never writes through symlinks`;
+  context.writeErr(`continuum: ${escapeControls(message)}\n`);
+  return EXIT_USAGE;
+}
+
+async function writeOne(root: string, file: PlannedFile): Promise<boolean | UnsafePathError> {
+  try {
+    return await createFileExclusive(root, file.path, file.text);
+  } catch (error) {
+    if (error instanceof UnsafePathError) return error;
+    throw error;
+  }
+}
+
 async function writeAll(root: string, files: readonly PlannedFile[], context: CliContext) {
   for (const file of files) {
     const name = repoRelative(root, file.path);
-    if (!(await createFileExclusive(file.path, file.text))) {
+    const written = await writeOne(root, file);
+    if (written instanceof UnsafePathError) {
+      context.writeErr(`continuum: ${escapeControls(written.message)}; init never writes there\n`);
+      return EXIT_USAGE;
+    }
+    if (!written) {
       context.writeErr(`continuum: ${name} already exists; init never overwrites files\n`);
       return EXIT_USAGE;
     }
@@ -136,16 +133,18 @@ async function writeAll(root: string, files: readonly PlannedFile[], context: Cl
 export async function runInit(options: InitOptions, context: CliContext): Promise<number> {
   const invalid = invalidFeature(options.feature);
   if (invalid !== undefined) {
-    context.writeErr(`continuum: ${invalid}\n`);
+    context.writeErr(`continuum: ${escapeControls(invalid)}\n`);
     return EXIT_USAGE;
   }
   const search = await findRepoRoot(context.cwd);
   if (search.kind === "not-a-directory") {
-    context.writeErr(`continuum: ${repoProblem(search).message}\n`);
+    context.writeErr(`continuum: ${escapeControls(repoProblem(search).message)}\n`);
     return EXIT_USAGE;
   }
   const root = search.kind === "found" ? search.root : (search.gitRoot ?? context.cwd);
   const files = await planFiles(root, options);
+  const link = await firstSymlink(root, files);
+  if (link !== undefined) return symlinkRefusal(root, link, context);
   const taken = await firstExisting(files);
   if (taken !== undefined) {
     const name = repoRelative(root, taken.path);

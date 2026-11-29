@@ -1,8 +1,10 @@
 import { checkIntegrity } from "../../gate/integrity.ts";
+import { checkReadiness } from "../../gate/readiness.ts";
 import type { Finding } from "../../gate/report.ts";
 import { sortFindings } from "../../gate/report.ts";
 import type { LoadedRepo } from "../../io/repo.ts";
-import { findRepoRoot, loadRepo } from "../../io/repo.ts";
+import { loadRepo } from "../../io/repo.ts";
+import { findRepoRoot } from "../../io/repo-root.ts";
 import type { CliContext } from "../context.ts";
 import { EXIT_GATE_FAILED, EXIT_INVALID_FILES, EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
 import {
@@ -14,17 +16,34 @@ import {
 } from "../output.ts";
 
 // `continuum check [feature] [--json]`: loads every file of every feature (or one feature) and
-// reports YAML/schema problems and integrity findings. Exit 2 when any file is invalid, else 1
-// when any Readiness Gate rule fails (none are wired yet), else 0.
+// reports YAML/schema problems and integrity findings, then runs the Readiness Gate on each
+// feature whose files are structurally valid. Exit 2 when any file is invalid, else 1 when any
+// Readiness Gate rule fails, else 0.
 
 export interface CheckOptions {
   readonly json?: boolean;
 }
 
-/** Every problem in the loaded repo: load errors and integrity findings, sorted. */
+/** Whether `file` is the feature folder itself or a file inside it. */
+function isInFeature(file: string, dir: string): boolean {
+  return file === dir || file.startsWith(`${dir}/`);
+}
+
+/** Readiness Gate findings for each feature with no `invalid` finding (structure first). */
+function gateFindings(repo: LoadedRepo, structural: readonly Finding[]): Finding[] {
+  const invalidFiles = [
+    ...new Set(structural.filter((f) => f.kind === "invalid").map((f) => f.file)),
+  ];
+  return repo.features
+    .filter((feature) => !invalidFiles.some((file) => isInFeature(file, feature.dir)))
+    .flatMap((feature) => checkReadiness(feature));
+}
+
+/** Every problem in the loaded repo: load errors, integrity and Readiness Gate findings, sorted. */
 export function collectFindings(repo: LoadedRepo): Finding[] {
   const loadErrors = [...repo.errors, ...repo.features.flatMap((feature) => feature.errors)];
-  return sortFindings([...loadErrors.map(loadErrorToFinding), ...checkIntegrity(repo.features)]);
+  const structural = [...loadErrors.map(loadErrorToFinding), ...checkIntegrity(repo.features)];
+  return sortFindings([...structural, ...gateFindings(repo, structural)]);
 }
 
 /** 2 when any finding is `invalid`, else 1 when any is `gate`, else 0. */

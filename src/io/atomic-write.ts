@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, open, rename, rm } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { link, lstat, mkdir, open, realpath, rename, rm } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const TEMP_SUFFIX_BYTES = 6;
 /** Waits between rename attempts: 5 retries, 10 → 160 ms (310 ms worst case). */
@@ -95,4 +95,92 @@ export async function writeFileAtomic(
     throw error;
   }
   await syncDirectory(dir);
+}
+
+// --- Writing only inside the repo ---------------------------------------------------------------
+
+/** `symlink`: a folder on the way is a symlink. `outside-root`: the folder is not under root. */
+export type UnsafePathReason = "symlink" | "outside-root";
+
+/** Thrown instead of writing anywhere a symlink (or a bad path) could redirect the write. */
+export class UnsafePathError extends Error {
+  readonly reason: UnsafePathReason;
+  readonly path: string;
+
+  constructor(reason: UnsafePathReason, path: string) {
+    super(reason === "symlink" ? `${path} is a symlink` : `${path} is outside the repository`);
+    this.name = "UnsafePathError";
+    this.reason = reason;
+    this.path = path;
+  }
+}
+
+/** Absent path components end the walk: nothing below them can be a symlink yet. */
+const ABSENT_CODES: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
+
+function isInside(root: string, path: string): boolean {
+  const rel = relative(root, path);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+/**
+ * The first existing component strictly below `root` on the way to `target` that is a
+ * symlink, or undefined. `root` itself may be reached through symlinks; the walk stops at the
+ * first component that does not exist yet.
+ */
+export async function findSymlinkBelow(root: string, target: string): Promise<string | undefined> {
+  const base = resolve(root);
+  const rel = relative(base, resolve(target));
+  let current = base;
+  for (const part of rel === "" ? [] : rel.split(sep)) {
+    current = join(current, part);
+    try {
+      if ((await lstat(current)).isSymbolicLink()) return current;
+    } catch (error) {
+      if (hasCode(error, ABSENT_CODES)) return undefined;
+      throw error;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Creates folder `dir` (and its parents) only when it is under `root` and no existing folder
+ * on the way is a symlink; afterwards checks that the real path of `dir` is still under the
+ * real path of `root`, in case a symlink was swapped in between. Throws `UnsafePathError`.
+ */
+export async function ensureDirInside(root: string, dir: string): Promise<void> {
+  if (!isInside(resolve(root), resolve(dir))) throw new UnsafePathError("outside-root", dir);
+  const link = await findSymlinkBelow(root, dir);
+  if (link !== undefined) throw new UnsafePathError("symlink", link);
+  await mkdir(dir, { recursive: true });
+  const [realRoot, realDir] = await Promise.all([realpath(root), realpath(dir)]);
+  if (!isInside(realRoot, realDir)) throw new UnsafePathError("outside-root", dir);
+}
+
+/**
+ * Creates `path` holding `text`, never replacing a file: the text goes to a sibling temp file
+ * (written and fsynced), which is then hard-linked to `path` (fails if `path` exists) and
+ * removed. Returns false when `path` already existed, so of two racing writers exactly one
+ * wins. Parent folders are created only inside `root` and never through a symlink
+ * (`UnsafePathError`).
+ */
+export async function createFileExclusive(
+  root: string,
+  path: string,
+  text: string,
+): Promise<boolean> {
+  const dir = dirname(path);
+  await ensureDirInside(root, dir);
+  const temp = tempPathFor(path);
+  try {
+    await writeAndSync(temp, text);
+    await link(temp, path);
+    return true;
+  } catch (error) {
+    if (errorCode(error) === "EEXIST") return false;
+    throw error;
+  } finally {
+    await rm(temp, { force: true });
+  }
 }

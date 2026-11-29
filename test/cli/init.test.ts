@@ -1,7 +1,8 @@
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
-import { createFileExclusive } from "../../src/cli/commands/init.ts";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import * as atomicWrite from "../../src/io/atomic-write.ts";
 import { run } from "../../src/cli/main.ts";
 import { loadYaml } from "../../src/io/yaml.ts";
 import { Contract } from "../../src/schemas/contract.ts";
@@ -182,33 +183,6 @@ describe("continuum init — repo boundaries", () => {
   });
 });
 
-describe("createFileExclusive", () => {
-  test("creates the file with the text and leaves no temp file", async () => {
-    // Arrange
-    const root = await repos.create();
-    const target = join(root, "a", "b.yaml");
-
-    // Act
-    const created = await createFileExclusive(target, "x: 1\n");
-
-    // Assert
-    expect(created).toBe(true);
-    expect(await readFile(target, "utf8")).toBe("x: 1\n");
-    expect(await readdir(join(root, "a"))).toEqual(["b.yaml"]);
-  });
-
-  test("never replaces a file that appeared before the final step, and cleans up", async () => {
-    const root = await repos.create({ "b.yaml": "theirs\n" });
-    const target = join(root, "b.yaml");
-
-    const created = await createFileExclusive(target, "ours\n");
-
-    expect(created).toBe(false);
-    expect(await readFile(target, "utf8")).toBe("theirs\n");
-    expect(await readdir(root)).toEqual(["b.yaml"]);
-  });
-});
-
 describe("continuum init — concurrent runs", () => {
   test("when two inits race for the same file, exactly one creates it and the other exits 3", async () => {
     // Arrange: both runs pass the existence check before either writes.
@@ -232,5 +206,101 @@ describe("continuum init — concurrent runs", () => {
       codes[0] === 0 ? "schemaVersion: 1\nlanguage: en\n" : CONFIG_YAML,
     );
     expect(await readdir(join(root, ".continuum"))).toEqual(["config.yaml"]);
+  });
+});
+
+describe.runIf(process.platform !== "win32")("continuum init — symlinks", () => {
+  let outside: string;
+
+  beforeEach(async () => {
+    outside = await mkdtemp(join(tmpdir(), "continuum-outside-"));
+  });
+
+  afterEach(async () => {
+    await rm(outside, { recursive: true, force: true });
+  });
+
+  test("refuses a symlinked .continuum with exit 3 and creates nothing outside", async () => {
+    // Arrange
+    const root = await repos.create({ ".git/HEAD": "x" });
+    await symlink(outside, join(root, ".continuum"));
+    const io = captureOutput(root);
+
+    // Act
+    const exitCode = await run(["init", "--feature", "password-reset"], io.context);
+
+    // Assert
+    expect(exitCode).toBe(3);
+    expect(await readdir(outside)).toEqual([]);
+    expect(io.stdout()).toBe("");
+  });
+
+  test("refuses a symlinked features/ folder with exit 3, naming it, and writes nothing", async () => {
+    const root = await repos.create({ [CONFIG]: CONFIG_YAML });
+    await symlink(outside, join(root, ".continuum", "features"));
+    const io = captureOutput(root);
+
+    const exitCode = await run(["init", "--feature", "password-reset"], io.context);
+
+    expect(exitCode).toBe(3);
+    expect(await readdir(outside)).toEqual([]);
+    expect(io.stdout()).toBe("");
+    expect(io.stderr()).toBe(
+      "continuum: .continuum/features is a symlink; init never writes through symlinks\n",
+    );
+  });
+
+  test("refuses a symlinked feature folder, before writing config.yaml", async () => {
+    const root = await repos.create({ ".git/HEAD": "x" });
+    await mkdir(join(root, ".continuum", "features"), { recursive: true });
+    await symlink(outside, join(root, ".continuum", "features", "password-reset"));
+    const io = captureOutput(root);
+
+    const exitCode = await run(["init", "--feature", "password-reset"], io.context);
+
+    expect(exitCode).toBe(3);
+    expect(await readdir(outside)).toEqual([]);
+    expect(await readdir(join(root, ".continuum"))).toEqual(["features"]);
+    expect(io.stderr()).toBe(
+      "continuum: .continuum/features/password-reset is a symlink; init never writes through symlinks\n",
+    );
+  });
+
+  test("still works when the repo itself is reached through a symlinked parent", async () => {
+    const root = await repos.create({ ".git/HEAD": "x" });
+    const linked = join(outside, "repo");
+    await symlink(root, linked);
+    const io = captureOutput(linked);
+
+    const exitCode = await run(["init", "--feature", "password-reset"], io.context);
+
+    expect(exitCode).toBe(0);
+    expect(await read(root, CONTRACT)).toContain("id: password-reset");
+  });
+});
+
+describe("continuum init — a symlink swapped in after the check", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  test("exits 3 with the helper's message when the write-time check refuses", async () => {
+    // Arrange: the up-front check passes; the folder check at write time then refuses.
+    const root = await repos.create({ ".git/HEAD": "x" });
+    const outside = join(root, "..", "elsewhere");
+    vi.spyOn(atomicWrite, "createFileExclusive").mockRejectedValueOnce(
+      new atomicWrite.UnsafePathError("outside-root", outside),
+    );
+    const io = captureOutput(root);
+
+    // Act
+    const exitCode = await run(["init"], io.context);
+
+    // Assert
+    expect(exitCode).toBe(3);
+    expect(io.stderr()).toBe(
+      `continuum: ${outside} is outside the repository; init never writes there\n`,
+    );
+    expect(await readdir(root)).toEqual([".git"]);
   });
 });

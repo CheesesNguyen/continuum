@@ -5,6 +5,8 @@ export interface CliContext {
   readonly writeErr: (text: string) => void;
   /** Reads a user file as UTF-8; tests inject failures (EMFILE). Defaults to `fs.readFile`. */
   readonly readText?: (path: string) => Promise<string>;
+  /** The current time (`publish` records it); tests inject a fixed clock. Defaults to real time. */
+  readonly now?: () => Date;
 }
 
 export function processContext(): CliContext {

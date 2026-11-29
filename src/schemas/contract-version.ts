@@ -54,7 +54,12 @@ export const ContractVersion = z.strictObject({
   algorithm: z.literal(HASH_INPUT_ALGORITHM),
   /** `null` for v1. */
   previous: PreviousVersion.nullable(),
+  /** Informational; not part of `contentHash`, so `check` does not detect an edit. */
   publishedAt: UtcDateTime,
+  /**
+   * Informational; never trusted — `status` (P1-15) recomputes the Readiness Gate from the
+   * snapshot's contract and listed Decisions. Not part of `contentHash`.
+   */
   readiness: ReadinessSummary,
   /** Every Decision file of the feature at publish time, sorted by `id`; may be empty. */
   decisions: z.array(PublishedDecision),

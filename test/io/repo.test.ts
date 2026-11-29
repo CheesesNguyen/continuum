@@ -1,7 +1,9 @@
 import { chmod, mkdir, readFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, test } from "vitest";
-import { findRepoRoot, loadRepo } from "../../src/io/repo.ts";
+import { loadRepo } from "../../src/io/repo.ts";
+import { findRepoRoot } from "../../src/io/repo-root.ts";
 import {
   CONFIG_YAML,
   copySyntheticFeature,
@@ -10,6 +12,8 @@ import {
   tempRepos,
   writeRepoFiles,
 } from "../helpers/temp-repo.ts";
+
+const SYNTHETIC_DIR = fileURLToPath(new URL("../fixtures/synthetic/", import.meta.url));
 
 const repos = tempRepos();
 afterEach(repos.cleanup);
@@ -39,6 +43,15 @@ function alphaRepo(extra: Record<string, string> = {}) {
 }
 
 describe("findRepoRoot", () => {
+  test("rethrows an unexpected error instead of treating the folder as absent", async () => {
+    // Arrange: a path through a file is ENOTDIR (absent); one longer than PATH_MAX is not
+    const root = await repos.create({ "README.md": "x" });
+    const tooLong = join(root, "a".repeat(5000));
+
+    // Act / Assert
+    await expect(findRepoRoot(tooLong)).rejects.toThrow(/ENAMETOOLONG/);
+  });
+
   test("walks up from a subdirectory to the directory holding .continuum/", async () => {
     // Arrange
     const root = await repos.create({ ".continuum/config.yaml": CONFIG_YAML });
@@ -143,12 +156,50 @@ describe("loadRepo", () => {
     expect(feature?.testSpec?.file).toBe(`${dir}/test-spec.yaml`);
   });
 
-  test("does not load versions/ yet (P1-14)", async () => {
-    const root = await alphaRepo({ [`${FEATURE_A}/versions/v1.yaml`]: "garbage: [" });
+  test("loads versions/v*.yaml as Contract Versions, sorted by file name", async () => {
+    // Arrange
+    const v2 = await readFile(join(SYNTHETIC_DIR, "versions", "v2.yaml"), "utf8");
+    const root = await alphaRepo({
+      [`${FEATURE_A}/versions/v2.yaml`]: v2,
+      [`${FEATURE_A}/versions/v10.yaml`]: v2.replace("version: v2", "version: v10"),
+    });
+
+    // Act
+    const repo = await loadRepo(root);
+
+    // Assert
+    const [feature] = repo.features;
+    expect(feature?.errors).toEqual([]);
+    expect(feature?.versions.map((f) => [f.file, f.value.version])).toEqual([
+      [`${FEATURE_A}/versions/v10.yaml`, "v10"],
+      [`${FEATURE_A}/versions/v2.yaml`, "v2"],
+    ]);
+    expect(feature?.versions[0]?.locate(["contentHash"]).line).toBe(6);
+  });
+
+  test("the synthetic feature comes with a computed v1 and v2", async () => {
+    const root = await repos.create({ ".continuum/config.yaml": CONFIG_YAML });
+    await copySyntheticFeature(root);
 
     const repo = await loadRepo(root);
 
-    expect(repo.features[0]?.errors).toEqual([]);
+    const [feature] = repo.features;
+    expect(feature?.errors).toEqual([]);
+    expect(feature?.versions.map((f) => f.value.version)).toEqual(["v1", "v2"]);
+    expect(feature?.signoffs[0]?.value.contentHash).toBe(feature?.versions[1]?.value.contentHash);
+  });
+
+  test("reports a version file that is not a Contract Version and marks versions as failed", async () => {
+    const root = await alphaRepo({ [`${FEATURE_A}/versions/v1.yaml`]: "garbage: true\n" });
+
+    const repo = await loadRepo(root);
+
+    const [feature] = repo.features;
+    expect(feature?.versions).toEqual([]);
+    expect(feature?.failed).toEqual(new Set(["versions"]));
+    expect(new Set(feature?.errors.map((e) => [e.file, e.code].join(" ")))).toEqual(
+      new Set([`${FEATURE_A}/versions/v1.yaml schema`]),
+    );
   });
 
   test("reports schema errors in the new formats and marks their source as failed", async () => {

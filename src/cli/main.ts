@@ -5,9 +5,11 @@ import type { CheckOptions } from "./commands/check.ts";
 import { runCheck } from "./commands/check.ts";
 import type { InitOptions } from "./commands/init.ts";
 import { runInit } from "./commands/init.ts";
+import type { PublishOptions } from "./commands/publish.ts";
+import { runPublish } from "./commands/publish.ts";
 import type { CliContext } from "./context.ts";
 import { EXIT_INTERNAL, EXIT_OK, EXIT_USAGE } from "./exit-codes.ts";
-import { jsonEnvelope } from "./output.ts";
+import { escapeControls, jsonEnvelope } from "./output.ts";
 
 const LANGUAGES: readonly Language[] = ["vi", "en"];
 
@@ -30,6 +32,14 @@ function registerCommands(program: Command, context: CliContext, setExitCode: Se
     .action(async (feature: string | undefined, options: CheckOptions) => {
       setExitCode(await runCheck(feature, options, context));
     });
+  program
+    .command("publish")
+    .description("Publish the working draft as the next immutable Contract Version")
+    .argument("<feature>", "the feature to publish")
+    .option("--json", "write a { ok, data, errors } envelope on stdout")
+    .action(async (feature: string, options: PublishOptions) => {
+      setExitCode(await runPublish(feature, options, context));
+    });
 }
 
 const JSON_FLAG = "--json";
@@ -45,8 +55,9 @@ function buildProgram(context: CliContext, setExitCode: SetExitCode, isJson: boo
       writeOut: context.writeOut,
       writeErr: context.writeErr,
       // Under --json a parse error becomes an envelope on stdout (see `run`), never stderr text.
+      // Commander echoes the user's arguments, so every line is escaped; line breaks are kept.
       outputError: (text, write) => {
-        if (!isJson) write(text);
+        if (!isJson) write(text.split("\n").map(escapeControls).join("\n"));
       },
     })
     // With subcommands registered, Commander would print help for a bare `continuum`; keep it a
@@ -75,7 +86,7 @@ function report(context: CliContext, isJson: boolean, error: unknown): number {
   if (isJson) {
     context.writeOut(jsonEnvelope(false, null, [{ rule: "internal/error", message }]));
   } else {
-    context.writeErr(`continuum: internal error: ${message}\n`);
+    context.writeErr(`continuum: internal error: ${escapeControls(message)}\n`);
   }
   return EXIT_INTERNAL;
 }
