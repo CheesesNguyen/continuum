@@ -1,7 +1,7 @@
 # Continuum: những gì đã làm được
 
 > Tài liệu sống để thuyết trình và pitch. Cập nhật sau mỗi đợt làm việc (xem mục 8).
-> Mốc hiện tại: 2026-11-29, commit `08f5b8b` cộng các thay đổi Wave 4 (Readiness Gate, `publish`) chưa commit. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
+> Mốc hiện tại: 2026-11-30, commit `a8c92e3` cộng các thay đổi Wave 5 (`status`, `diff`, Workflow state, `schema export`) chưa commit. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
 
 ## 1. Một câu
 
@@ -88,7 +88,7 @@ Tổng cộng 9 định dạng file, đều có schema. Contract Version đượ
 
 - **Là gì:** tạo `versions/vN.yaml`, bản chụp Contract cùng các Decision của nó, với content hash tính trên cả hai.
 - **Vì sao quan trọng:** review, Sign-off và Handoff luôn gắn với một version cố định; BA và reviewer thấy mọi sửa đổi sau khi publish.
-- **Quy tắc:** từ chối khi nội dung không đổi (mã 3); ghi lại kết quả Gate nhưng không đòi pass; từ chối khi có file không hợp lệ (mã 2). Hai lệnh publish đồng thời không ghi đè nhau: file được tạo độc quyền, bên thua báo `publish/conflict`.
+- **Quy tắc:** nội dung không đổi thì không tạo version mới, báo `nothing to publish` và thoát mã 0 (chạy lại an toàn); ghi lại kết quả Gate (trong version và trong `state/ba.yaml`, xem 3.11) nhưng không đòi pass; từ chối khi có file không hợp lệ (mã 2). Hai lệnh publish đồng thời không ghi đè nhau: file được tạo độc quyền, bên thua báo `publish/conflict`.
 - **`check` bắt mọi sửa về sau:** `version/hash-mismatch` (version bị sửa), `version/decision-changed` và `version/decision-missing` (Decision mà version liệt kê bị sửa hoặc mất), `version/chain`, `version/gap`, `version/file-name`. Đây là bằng chứng SC3.
 - **Giới hạn:** chuỗi hash cho thấy việc sửa, không ngăn được; phần chặn là việc của git và CI `verify` (Phase 5).
 - **Ví dụ:** xem mục 4.
@@ -105,6 +105,37 @@ Tổng cộng 9 định dạng file, đều có schema. Contract Version đượ
 - **Một file chạy:** có script build và cấu hình CI cho `bun build --compile` ra binary cho macOS (Intel, Apple Silicon), Windows và Linux. Người dùng cuối không cần cài Node. Ghi chú: phiên viết tài liệu này chưa chạy lại bước build binary; phần demo ở mục 4 dùng `tsx`.
 - **Không có LLM trong CLI:** CLI không gọi mô hình nào. Phần dependency lúc chạy chỉ có 3 gói (`commander`, `yaml`, `zod`) và có test canh để không lọt SDK LLM vào.
 - **Không có server:** mọi trạng thái là file trong repo. Dữ liệu của ngân hàng không rời repo vì Continuum; công việc AI chạy trong agent mà đội đã dùng.
+
+### 3.9 `continuum status` và Contract Ready
+
+- **Là gì:** `status [feature] [--contract] [--json]` chỉ đọc, cho biết version mới nhất, draft có khác version đó không, Readiness Gate **tính lại** trên version mới nhất và trên draft (không tin kết quả đã lưu), Contract Ready có hay không kèm lý do, số Open Question / Escalation / Defect còn mở, và Step hiện tại của từng Role.
+- **Vì sao quan trọng:** BA biết còn thiếu gì trước khi gửi review; DEV lead biết Contract đã đủ điều kiện giao chưa mà không phải hỏi ai.
+- **Contract Ready là gì:** Gate qua **và** mọi Required Reviewer có Sign-off đã **xác minh** trên đúng version đó. File Sign-off trong repo không bao giờ làm Contract thành Ready; việc xác minh đến từ Review Surface ở Phase 4. Có test canh (`verified-signoff-guard`): không dòng code nào trong `src/` được tạo hay ép kiểu ra một Sign-off đã xác minh. Version kế tiếp chỉ có Clarification thì thừa hưởng Ready; có bất kỳ Change nào thì cần Sign-off mới.
+- **Ví dụ (mục 4):** hôm nay chưa có Required Reviewer hay Sign-off xác minh nào nên chưa version nào Ready; `status` in `Contract Ready: no` kèm từng lý do thay vì im lặng.
+
+### 3.10 `continuum diff` và Change / Clarification
+
+- **Là gì:** `diff <feature> [vA] [vB|draft]` liệt kê mọi mục khác nhau theo ID và theo phần đã đổi, mỗi mục được xếp **Change** hoặc **Clarification**, kèm kết luận chung `overall`.
+- **Vì sao quan trọng:** Reviewer và DEV thấy đúng những gì đã đổi giữa hai bản, kể cả các sửa không được ghi trong nhật ký (xem mục 2); chỉ Change mới đòi Sign-off lại.
+- **Mặc định là danh sách cho phép:** chỉ những sửa sau là Clarification: `priority` và `independentTest` của Requirement, tiêu đề feature, Supporting material, Open Question thêm mới hoặc được giải quyết, và `ai-inferred` sang `confirmed` mà không đổi gì khác. Mọi thứ khác (phần AC, nội dung Message, thuộc tính Field, xoá mục) là Change.
+- **Decision phân loại:** BA có thể hạ một mục xuống Clarification, Reviewer có thể nâng lên Change. Decision mới nhất thắng; hai Decision cùng `createdAt` trên một mục là lỗi (`classification/same-time`) và mục đó tính là Change cho đến khi sửa.
+- **Chống giả mạo:** Decision phân loại do AI suy ra (`ai-inferred`) không có hiệu lực, `check` báo `classification/ai-inferred`. `createdAt` của Decision phải cùng ngày với ngày trong ID (`decision/created-at-date`), nên không thể "ghi lùi" hay "ghi tới" ngày để thắng thứ tự.
+- **Bằng chứng (SC6):** trên fixture đặt phòng họp đã ẩn danh, `diff` v1 → v2 khớp 30/30 mục và phần đã đổi với đáp án kỳ vọng. Kết quả Change/Clarification của cả 30 mục cũng khớp **bản nháp** đáp án; bài test so khớp kết quả đang được bỏ qua có chủ đích vì đáp án chờ BA trả lời 10 câu hỏi (xem 6).
+- **Ví dụ:** xem mục 4: v1 → v2 sửa 2 Message và thêm 4 Message mới, nên `overall: change`.
+
+### 3.11 Workflow state ghi trong repo
+
+- **Là gì:** mỗi lần `publish`, kết quả Gate được thêm vào `state/ba.yaml` (Role, Step, version, đạt hay không, số finding, thời điểm). Lệnh `publish` chạy lại khi nội dung không đổi thì thoát mã 0 và không ghi thêm.
+- **Vì sao quan trọng:** BA đổi máy hay đổi agent (Host Switch) mà không mất tiến độ, vì trạng thái là file trong repo, không nằm trong phiên của agent.
+- **Bằng chứng (SC4):** xoá sạch HOME, XDG và TMP rồi chạy lại cho `check` và `status` đầu ra giống hệt; cũng chạy trên binary native trong CI.
+- **Ví dụ:** sau 2 lần publish, `ba.yaml` có 2 mục: v1 `failed` 10 findings, v2 `failed` 13 findings.
+
+### 3.12 `continuum schema export`
+
+- **Là gì:** xuất JSON Schema (Draft 2020-12) cho cả 9 định dạng, `--out <thư mục>` ghi mỗi định dạng một file.
+- **Vì sao quan trọng:** DEV lead và CI có thể kiểm file Continuum bằng validator có sẵn, và editor cho gợi ý khi gõ, mà không cần cài CLI.
+- **Bằng chứng (SC5):** Ajv (chế độ strict) và Zod đồng ý trên mọi fixture cùng các ca sai có chủ đích. Trong CI, binary Bun và Node cho đầu ra giống nhau từng byte.
+- **Ví dụ (mục 4):** `schema export --out schemas` ra 9 file `*.schema.json`.
 
 ## 4. Demo được ngay
 
@@ -141,25 +172,13 @@ requirements:
     acceptanceCriteria: []
 ```
 
-```sh
-continuum check          # thoát với mã 2
-continuum check --json
-```
-
 ```text
+$ continuum check          (thoát với mã 2; thêm --json cho agent hoặc CI)
 .continuum/features/dat-phong/contract.yaml:8:15 schema/invalid: requirements[0].priority: Invalid option: expected one of "P1"|"P2"|"P3"
 1 feature checked: 1 problem
 ```
 
-```json
-{ "ok": false, "data": { "features": ["dat-phong"] },
-  "errors": [ { "rule": "schema/invalid", "kind": "invalid",
-    "file": ".continuum/features/dat-phong/contract.yaml", "line": 8, "column": 15,
-    "message": "requirements[0].priority: Invalid option: expected one of \"P1\"|\"P2\"|\"P3\"" } ] }
-```
-(JSON thật được thụt lề nhiều dòng; ở đây gộp lại cho gọn.)
-
-Điểm để nói khi demo: lỗi chỉ đúng dòng 8, cột 15; cùng một kết quả cho người đọc (text) và cho agent hoặc CI (`--json`). File hỏng (mã 2) được báo trước; Readiness Gate (mã 1) chỉ chạy khi file hợp lệ.
+Điểm để nói khi demo: lỗi chỉ đúng dòng 8, cột 15. File hỏng (mã 2) được báo trước; Readiness Gate (mã 1) chỉ chạy khi file hợp lệ.
 
 ### Readiness Gate trên tài liệu thật (đã ẩn danh)
 
@@ -172,7 +191,6 @@ continuum check directory-search      # mã 1
 ```text
 .../contract.yaml:15:5 gate/provenance: REQ-001: still ai-inferred, needs BA confirmation
 .../contract.yaml:28:9 gate/field-complete: REQ-001.FLD-01: needs default
-.../contract.yaml:340:5 gate/requirement-coverage: REQ-004: needs story.why
 .../contract.yaml:730:5 gate/message-refs: MSG-011: no acceptance criterion refers to it
 .../contract.yaml:769:5 gate/open-questions: OQ-001: unresolved question, needs resolvedBy
 ... (tổng 53 dòng)
@@ -185,7 +203,7 @@ Trên `dat-phong` ở trạng thái khung ban đầu (file hợp lệ, còn 1 fi
 
 ```sh
 continuum publish dat-phong   # published v1 (sha256:02b58b0e…, readiness: 1 finding)   mã 0
-continuum publish dat-phong   # continuum: nothing to publish: draft equals v1          mã 3
+continuum publish dat-phong   # nothing to publish: draft equals v1                    mã 0
 # sửa title trong contract.yaml
 continuum publish dat-phong   # published v2 (sha256:37347949…, readiness: 1 finding)   mã 0
 # sửa tay một dòng trong versions/v1.yaml
@@ -199,43 +217,91 @@ continuum check dat-phong     # mã 2
 
 Điểm để nói: publish không đòi Gate pass (kết quả được ghi lại trong version), nhưng không ai sửa lén được một version đã publish.
 
+### Hai phiên bản liên tiếp: `diff`, `status`, `schema export`
+
+Dùng fixture đặt phòng họp đã ẩn danh (`test/fixtures/features/room-booking-series/`). Trong repo demo mới (`init --feature room-booking-series`), chép `v1.contract.yaml` đè lên `contract.yaml`, rồi:
+
+```text
+$ continuum publish room-booking-series
+published v1 (sha256:43d76b13…, readiness: 10 findings)
+# chép v2.contract.yaml đè lên contract.yaml
+$ continuum diff room-booking-series v1
+room-booking-series: v1 → draft
+MSG-010 modified [text] → change
+MSG-017 added → change
+OQ-002 added → clarification
+REQ-001.AC-01 modified [state] → change
+REQ-001.AC-02 modified [condition] → change
+... (tổng 30 mục)
+REQ-006.AC-01 modified [response] → change
+SUP-001 modified [ref] → clarification
+overall: change
+```
+
+```text
+$ continuum publish room-booking-series
+published v2 (sha256:6660eece…, readiness: 13 findings)
+$ continuum publish room-booking-series
+nothing to publish: draft equals v2          (mã 0)
+$ continuum status room-booking-series
+room-booking-series
+  latest version: v2 (sha256:6660eece…)
+  draft: same as v2
+  Readiness Gate on v2: 13 findings (recorded at publish: 13 findings)
+  Readiness Gate on draft: 13 findings
+  Contract Ready: no
+    - Readiness Gate fails on v2: 13 findings
+    - no Required Reviewers configured
+    - Sign-off verification on the Review Surface arrives in Phase 4
+  open: 4 Open Questions, 0 Escalations, 0 Defects
+  current Step: BA publish, DEV —, Tester —
+```
+
+```text
+$ continuum schema export --out schemas
+$ ls schemas
+config.schema.json            contract.schema.json        contract-version.schema.json
+decision.schema.json          defect.schema.json          escalation.schema.json
+signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.json
+```
+
+(Hash rút gọn; `ls` thật in mỗi file một dòng.) Điểm để nói: `diff` nêu từng mục theo ID và phần đã đổi, và đây là thay đổi lớn (`overall: change`) nên cần Sign-off mới. `status` tự tính lại Gate chứ không tin file, và nói thẳng vì sao chưa Ready. Chạy `status` lại ở máy khác hay sau khi xoá HOME cho kết quả y hệt (SC4).
+
 ## 5. Con số
 
 | Chỉ số | Giá trị | Nguồn |
 |---|---|---|
-| Số test | 1286 test, 51 file test, tất cả pass | `pnpm -s coverage` |
-| Độ phủ | 99,83% câu lệnh, 97,29% nhánh, 100% hàm, 99,83% dòng | `pnpm -s coverage` |
+| Số test | 1654 test trong 65 file test: 1653 pass, 1 bỏ qua có chủ đích (kết quả SC6 chờ BA) | `pnpm -s coverage` |
+| Độ phủ | 99,79% câu lệnh, 97,10% nhánh, 100% hàm, 99,79% dòng | `pnpm -s coverage` |
 | Định dạng file có schema | 9 | `src/schemas/registry.ts` |
 | Luật Readiness Gate | 6 (đúng 53 chỗ hở trên bản as-found, 0 trên bản resolved) | `src/gate/rules/`, `test/gate/readiness.test.ts` |
 | Tài liệu BA thật đã phân tích | 6 | Mục 2 |
 | Fixture dựng từ tài liệu thật (đã ẩn danh) | 2 (một tính năng đầy đủ; một cặp hai phiên bản liên tiếp) | `test/fixtures/features/` |
 | Dependency lúc chạy | 3 | `package.json` |
-| Lệnh CLI | 3 (`init`, `check`, `publish`) | `src/cli/main.ts` |
+| Lệnh CLI | 6 (`init`, `check`, `publish`, `status`, `diff`, `schema export`) | `src/cli/main.ts` |
+| Tiêu chí đã chứng minh bằng test | SC2, SC3, SC4, SC5; SC6 khớp 30/30 mục và phần đã đổi, kết quả khớp bản nháp | `test/criteria/`, `test/gate/readiness.test.ts` |
 
 ## 6. Đang làm / sắp có
 
-**Phase 1 (đang làm), các việc còn lại theo `PLAN.md`** (Readiness Gate và `publish` đã xong, xem 3.5 và 3.6):
-- **`diff` và phân loại Change / Clarification:** so hai version và phân loại, kể cả Decision đổi phân loại.
-- **`status`:** Contract đang ở đâu, vì sao chưa Ready.
-- **Ghi Workflow state** vào repo sau mỗi lần publish.
-- **Xuất JSON Schema** cho validator bên ngoài.
-- **SC1:** một coding agent kiểm chứng code theo Contract dựng từ tài liệu thật (kiểm tay, chưa làm).
+**Phase 1 (gần xong).** Đã xong: Readiness Gate, `publish`, `status`, `diff`, Workflow state, `schema export` (mục 3.5, 3.6, 3.9 đến 3.12). Còn lại:
+- **SC1:** một coding agent kiểm chứng code theo Contract dựng từ tài liệu thật (kiểm tay với agent AI thật, chưa làm).
+- **Đóng Phase 1:** tài liệu `docs/formats`, `--help` cho các lệnh, bảng truy vết yêu cầu.
+- **BA trả lời 10 câu hỏi** về phân loại Change / Clarification; khi đó đáp án SC6 chuyển từ bản nháp sang xác nhận và bài test so khớp kết quả hết bị bỏ qua.
+- **BA duyệt nhãn tiếng Việt** (từ khoá EARS, ví dụ pattern `optional`).
 
 **Các phase sau (một dòng mỗi phase):**
 - Phase 2: BA Workflow trên Claude Code, BA đi từ yêu cầu mơ hồ đến Contract qua Readiness Gate mà không gõ lệnh git.
 - Phase 3: Adapter cho Kiro và Host Switch giữa hai agent.
 - Phase 4: review và Sign-off trên Confluence, Contract Ready, Handoff, Jira mirror, xuất docx.
 - Phase 5: DEV Workflow với Gate, Escalation và `continuum verify` trong CI.
-- Phase 6: Tester thiết kế test độc lập từ Contract, Defect chuyển đúng Role.
-- Phase 7: Codex, Antigravity và kịch bản end-to-end V1.
+- Phase 6 và 7: Tester thiết kế test độc lập từ Contract, Defect chuyển đúng Role; Codex, Antigravity và kịch bản end-to-end V1.
 
 **Chưa có, nói thẳng khi pitch:**
 - Chưa có BA Workflow trong AI agent nào; hôm nay BA chưa dùng được Continuum trong Claude Code hay Kiro.
-- Chưa có DEV Workflow và Tester Workflow.
-- Chưa có Adapter cho host nào.
+- Chưa có DEV Workflow, Tester Workflow và Adapter cho host nào.
 - Chưa có Confluence, Jira; chưa có Sign-off thật.
-- Chưa có `diff`, `status`; chưa có trạng thái Contract Ready (cần Sign-off thật ở Phase 4).
-- Chưa kiểm chứng bằng ca thật theo tiêu chí SC1.
+- Chưa có version nào đạt Contract Ready (cần Required Reviewer và Sign-off xác minh ở Phase 4).
+- Đáp án phân loại SC6 vẫn là bản nháp, chờ BA; chưa kiểm chứng bằng ca thật theo tiêu chí SC1.
 
 ## 7. Câu hỏi hay gặp
 
@@ -254,7 +320,11 @@ Hai công cụ đó không kiểm tra được hình thức của yêu cầu hay
 **Sign-off được chứng minh thế nào?**
 File Sign-off trong repo chỉ là bản sao và luôn ở trạng thái `unverified`, nên agent không thể tự ghi một Sign-off để Contract thành Ready (đã có trong schema và test); `check` còn bắt record trỏ vào version không tồn tại hoặc sai hash. Xác nhận thật diễn ra trên Review Surface (Confluence) ở Phase 4, chưa làm. Mọi Sign-off gắn với một Contract Version cụ thể và content hash của nó.
 
+**AI có tự đánh dấu Ready hay tự hạ Change thành Clarification được không?**
+Không. Với Ready: `status` tính lại Gate từ snapshot chứ không đọc kết quả đã lưu; Ready đòi Sign-off đã xác minh, mà file Sign-off trong repo luôn là `unverified` và test `verified-signoff-guard` chặn mọi code trong `src/` tạo hay ép kiểu ra Sign-off xác minh. Với phân loại: mặc định là danh sách cho phép, mọi thứ ngoài đó là Change; Decision phân loại do AI suy ra không có hiệu lực (`classification/ai-inferred`); `createdAt` phải cùng ngày với ID nên không ghi lùi ngày để thắng thứ tự; hai Decision cùng thời điểm là lỗi và mục tính là Change. Giới hạn nói thẳng: thứ tự theo `createdAt` là timestamp trong file; Phase 4 sẽ lấy thứ tự từ Review Surface.
+
 ## 8. Nhật ký cập nhật
 
 - 2026-11-29 — Wave 1–3: có định dạng Contract (Requirement, AC dạng phần EARS, Field, Message, Open Question, Supporting material, provenance), Decision, Escalation, Defect, Test Spec, Sign-off record, Workflow state, Contract Version và content hash; lệnh `init` và `check` (lỗi `file:dòng:cột`, kiểm tra toàn vẹn, `--json`); hiển thị AC tiếng Việt và tiếng Anh; 2 fixture ẩn danh dựng từ tài liệu thật. 1161 test pass, độ phủ 99,55% câu lệnh.
 - 2026-11-29 — Wave 4: Readiness Gate với 6 luật trong `check` (SC2: đúng 53 chỗ hở trên tài liệu directory-search bản as-found, 0 trên bản resolved; Contract rỗng không còn qua; Decision do AI suy ra không đóng được Open Question); lệnh `publish` tạo Contract Version bất biến, từ chối khi không đổi, hai publish đồng thời không ghi đè nhau, `check` bắt mọi sửa sau publish và Sign-off record sai version hoặc sai hash (SC3); escape ký tự điều khiển ở đầu ra, `init` và `publish` không ghi qua symlink. 1286 test pass, độ phủ 99,83% câu lệnh.
+- 2026-11-30 — Wave 5: lệnh `status` (Gate tính lại trên version mới nhất và draft, Contract Ready kèm lý do, mục còn mở, Step của từng Role); Contract Ready đòi Sign-off xác minh, có test chặn giả mạo, Clarification kế thừa Ready; lệnh `diff` phân loại Change / Clarification, có Decision phân loại và các chốt chống giả mạo (SC6: 30/30 mục và phần đã đổi khớp, kết quả khớp bản nháp, chờ BA); `publish` ghi Gate vào `state/ba.yaml`, publish không đổi thoát mã 0 (SC4: xoá HOME/XDG/TMP cho đầu ra giống hệt, cả trên binary native trong CI); `schema export` cho 9 định dạng (SC5: Ajv khớp Zod, binary Bun và Node giống từng byte). 1653 test pass, 1 bỏ qua có chủ đích, độ phủ 99,79% câu lệnh.
