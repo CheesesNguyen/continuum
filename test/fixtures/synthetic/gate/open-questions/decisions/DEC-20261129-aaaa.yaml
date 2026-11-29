@@ -1,0 +1,11 @@
+# Synthetic Decision (generic content): resolves OQ-005 only, although OQ-004 also names it.
+schemaVersion: 1
+id: DEC-20261129-aaaa
+feature: gate-questions
+what: A draft can be renamed by its owner.
+raisedBy: Tester
+decidedBy: BA
+why: "[fixture-only] Renaming changes no other behaviour."
+resolves: [OQ-005]
+createdAt: 2026-11-29T10:00:00Z
+provenance: confirmed

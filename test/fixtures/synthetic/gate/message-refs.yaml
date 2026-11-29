@@ -1,0 +1,58 @@
+# Synthetic Readiness Gate fixture (generic content): message-refs branches. AC-02 refers to a
+# Message that does not exist; MSG-003 is never referred to; MSG-004 (error) has no text; MSG-005
+# (email) has no subject or body; MSG-006 (notice) and MSG-007 (ui-text) have no text.
+schemaVersion: 1
+feature:
+  id: gate-messages
+  title: Message references
+requirements:
+  - id: REQ-001
+    kind: constraint
+    priority: P1
+    independentTest: Submit the form
+    provenance: stated
+    acceptanceCriteria:
+      - id: REQ-001.AC-01
+        pattern: ubiquitous
+        response: show MSG-001 and send MSG-002
+        messages: [MSG-001, MSG-002]
+        provenance: stated
+      - id: REQ-001.AC-02
+        pattern: ubiquitous
+        response: show MSG-001 or MSG-009
+        messages: [MSG-001, MSG-009]
+        provenance: stated
+      - id: REQ-001.AC-03
+        pattern: ubiquitous
+        response: show MSG-004, MSG-005, MSG-006 and MSG-007
+        messages: [MSG-004, MSG-005, MSG-006, MSG-007]
+        provenance: stated
+messages:
+  - id: MSG-001
+    kind: error
+    text: Something went wrong.
+    provenance: stated
+  - id: MSG-002
+    kind: email
+    subject: Your request
+    body: We received your request.
+    provenance: stated
+  - id: MSG-003
+    kind: notice
+    text: Saved.
+    provenance: stated
+  - id: MSG-004
+    kind: error
+    provenance: stated
+  - id: MSG-005
+    kind: email
+    to: the requester
+    provenance: stated
+  - id: MSG-006
+    kind: notice
+    provenance: stated
+  - id: MSG-007
+    kind: ui-text
+    provenance: stated
+supportingMaterial: []
+openQuestions: []

@@ -1,0 +1,44 @@
+# Synthetic Readiness Gate fixture (generic content): one Open Question per open-questions
+# branch. OQ-005 and OQ-006 pass; every other Open Question fails exactly one way (OQ-009: its
+# Decision is still ai-inferred).
+schemaVersion: 1
+feature:
+  id: gate-questions
+  title: Open questions
+requirements: []
+messages: []
+supportingMaterial: []
+openQuestions:
+  - id: OQ-001
+    kind: question
+    question: Is the limit per user or per team?
+  - id: OQ-002
+    kind: question
+    question: Do drafts expire?
+    resolvedBy: null
+  - id: OQ-003
+    kind: question
+    question: Who can delete a draft?
+    resolvedBy: DEC-20261129-0404
+  - id: OQ-004
+    kind: question
+    question: Are drafts shared?
+    resolvedBy: DEC-20261129-aaaa
+  - id: OQ-005
+    kind: question
+    question: Can a draft be renamed?
+    resolvedBy: DEC-20261129-aaaa
+  - id: OQ-006
+    kind: reviewer-conflict
+    question: Reviewers disagree on the draft limit.
+    resolvedBy: DEC-20261129-bbbb
+  - id: OQ-007
+    kind: missing-document
+    question: The retention policy document is not attached.
+  - id: OQ-008
+    kind: reviewer-conflict
+    question: Reviewers disagree on who sees drafts.
+  - id: OQ-009
+    kind: question
+    question: Is a draft visible to admins?
+    resolvedBy: DEC-20261129-cccc

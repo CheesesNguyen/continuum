@@ -1,0 +1,85 @@
+# Synthetic Readiness Gate fixture (generic content): one Requirement per requirement-coverage
+# branch. REQ-001 and REQ-007 pass; every other Requirement fails exactly one way.
+schemaVersion: 1
+feature:
+  id: gate-coverage
+  title: Requirement coverage
+requirements:
+  - id: REQ-001
+    kind: story
+    story:
+      who: a user
+      what: export my data
+      why: keep a copy
+    priority: P1
+    independentTest: Export and open the file
+    provenance: stated
+    acceptanceCriteria:
+      - id: REQ-001.AC-01
+        pattern: ubiquitous
+        response: offer an export button
+        provenance: stated
+  - id: REQ-002
+    kind: story
+    story:
+      who: a user
+      what: export my data
+      why: keep a copy
+    priority: P1
+    independentTest: Export and open the file
+    provenance: stated
+    acceptanceCriteria: []
+  - id: REQ-003
+    kind: story
+    story:
+      who: a user
+      what: export my data
+    priority: P1
+    independentTest: Export and open the file
+    provenance: stated
+    acceptanceCriteria:
+      - id: REQ-003.AC-01
+        pattern: ubiquitous
+        response: offer an export button
+        provenance: stated
+  - id: REQ-004
+    kind: story
+    priority: P1
+    independentTest: Export and open the file
+    provenance: stated
+    acceptanceCriteria:
+      - id: REQ-004.AC-01
+        pattern: ubiquitous
+        response: offer an export button
+        provenance: stated
+  - id: REQ-005
+    kind: constraint
+    independentTest: Time ten searches
+    provenance: stated
+    acceptanceCriteria:
+      - id: REQ-005.AC-01
+        pattern: ubiquitous
+        response: answer a search within one second
+        provenance: stated
+  - id: REQ-006
+    kind: constraint
+    priority: P2
+    provenance: stated
+    acceptanceCriteria:
+      - id: REQ-006.AC-01
+        pattern: ubiquitous
+        response: answer a search within one second
+        provenance: stated
+  - id: REQ-007
+    kind: constraint
+    priority: P2
+    independentTest: Time ten searches
+    provenance: stated
+    acceptanceCriteria:
+      - id: REQ-007.AC-01
+        pattern: ubiquitous
+        response: answer a search within one second
+        provenance: stated
+messages: []
+supportingMaterial: []
+openQuestions: []

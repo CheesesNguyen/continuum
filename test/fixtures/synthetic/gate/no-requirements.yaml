@@ -1,0 +1,10 @@
+# Synthetic Readiness Gate fixture (generic content): a Contract with no Requirement at all, like
+# the `init --feature` skeleton. requirement-coverage reports it once, on the Contract.
+schemaVersion: 1
+feature:
+  id: gate-empty
+  title: Empty Contract
+requirements: []
+messages: []
+supportingMaterial: []
+openQuestions: []

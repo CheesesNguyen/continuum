@@ -1,0 +1,140 @@
+# Synthetic Readiness Gate fixture (generic content): one Field per field-complete branch.
+# FLD-01 (every attribute `none` except mandatory), FLD-07 and FLD-10 to FLD-13 pass; FLD-08,
+# FLD-09 and FLD-14 have `limits` keys that do not fit their type; the others fail one way.
+schemaVersion: 1
+feature:
+  id: gate-fields
+  title: Field completeness
+requirements:
+  - id: REQ-001
+    kind: constraint
+    priority: P1
+    independentTest: Fill the form
+    provenance: stated
+    fields:
+      - id: REQ-001.FLD-01
+        name: Nickname
+        type: text
+        mandatory: false
+        limits: none
+        format: none
+        default: none
+        provenance: stated
+      - id: REQ-001.FLD-02
+        name: Age
+        type: integer
+        limits:
+          min: 0
+        format: none
+        default: none
+        provenance: stated
+      - id: REQ-001.FLD-03
+        name: Age
+        type: integer
+        mandatory: true
+        format: none
+        default: none
+        provenance: stated
+      - id: REQ-001.FLD-04
+        name: Age
+        type: integer
+        mandatory: true
+        limits: {}
+        format: none
+        default: none
+        provenance: stated
+      - id: REQ-001.FLD-05
+        name: Birthday
+        type: date
+        mandatory: true
+        limits: none
+        default: none
+        provenance: stated
+      - id: REQ-001.FLD-06
+        name: Country
+        type: text
+        mandatory: true
+        provenance: stated
+      - id: REQ-001.FLD-07
+        name: Count
+        type: integer
+        mandatory: true
+        limits:
+          max: 9
+        format: digits
+        default: 0
+        provenance: stated
+      - id: REQ-001.FLD-08
+        name: Start date
+        type: date
+        mandatory: true
+        limits:
+          min: 0
+          maxSizeMb: 2
+        format: none
+        default: none
+        provenance: stated
+      - id: REQ-001.FLD-09
+        name: Title
+        type: text
+        mandatory: true
+        limits:
+          allowed: [Mr, Ms]
+          maxItems: 1
+        default: none
+        provenance: stated
+      - id: REQ-001.FLD-10
+        name: Size
+        type: enum
+        mandatory: true
+        limits:
+          allowed: [S, M, L]
+        format: none
+        default: M
+        provenance: stated
+      - id: REQ-001.FLD-11
+        name: Tags
+        type: list
+        mandatory: false
+        limits:
+          maxItems: 5
+          allowed: [red, blue]
+        format: none
+        default: none
+        provenance: stated
+      - id: REQ-001.FLD-12
+        name: Attachment
+        type: file
+        mandatory: false
+        limits:
+          maxSizeMb: 10
+        format: none
+        default: none
+        provenance: stated
+      - id: REQ-001.FLD-13
+        name: Phone
+        type: phone
+        mandatory: false
+        limits:
+          minLength: 8
+          maxLength: 15
+        format: none
+        default: none
+        provenance: stated
+      - id: REQ-001.FLD-14
+        name: Opt-in
+        type: boolean
+        mandatory: true
+        limits:
+          min: 0
+        format: none
+        default: false
+        provenance: stated
+    acceptanceCriteria:
+      - id: REQ-001.AC-01
+        pattern: ubiquitous
+        response: show the form
+        provenance: stated
+messages: []
+supportingMaterial: []
+openQuestions: []

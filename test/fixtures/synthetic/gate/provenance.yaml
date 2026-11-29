@@ -1,0 +1,61 @@
+# Synthetic Readiness Gate fixture (generic content): one ai-inferred item of each kind
+# (Requirement, AC, Field, Message); the `stated` and `confirmed` items pass.
+schemaVersion: 1
+feature:
+  id: gate-provenance
+  title: Provenance
+requirements:
+  - id: REQ-001
+    kind: constraint
+    priority: P1
+    independentTest: Submit the form
+    provenance: ai-inferred
+    fields:
+      - id: REQ-001.FLD-01
+        name: Name
+        type: text
+        mandatory: true
+        limits: none
+        format: none
+        default: none
+        provenance: ai-inferred
+      - id: REQ-001.FLD-02
+        name: Note
+        type: text
+        mandatory: false
+        limits: none
+        format: none
+        default: none
+        provenance: confirmed
+    acceptanceCriteria:
+      - id: REQ-001.AC-01
+        pattern: ubiquitous
+        response: show MSG-001
+        messages: [MSG-001]
+        provenance: ai-inferred
+      - id: REQ-001.AC-02
+        pattern: ubiquitous
+        response: show MSG-002
+        messages: [MSG-002]
+        provenance: stated
+  - id: REQ-002
+    kind: constraint
+    priority: P1
+    independentTest: Submit the form
+    provenance: confirmed
+    acceptanceCriteria:
+      - id: REQ-002.AC-01
+        pattern: ubiquitous
+        response: keep the form open
+        provenance: confirmed
+messages:
+  - id: MSG-001
+    kind: notice
+    text: Saved.
+    provenance: ai-inferred
+  - id: MSG-002
+    kind: notice
+    text: Not saved.
+    provenance: stated
+supportingMaterial: []
+openQuestions: []

@@ -1,0 +1,11 @@
+# Synthetic Decision (generic content): settles the reviewer conflict OQ-006.
+schemaVersion: 1
+id: DEC-20261129-bbbb
+feature: gate-questions
+what: The draft limit is 20 per user.
+raisedBy: Reviewer A
+decidedBy: Product Owner
+why: "[fixture-only] Matches the current storage quota."
+resolves: [OQ-006]
+createdAt: 2026-11-29T11:00:00Z
+provenance: confirmed

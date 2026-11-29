@@ -1,0 +1,12 @@
+# Synthetic Decision (generic content): written by an AI and not yet confirmed by the BA, so it
+# cannot close OQ-009 although it lists it in `resolves`.
+schemaVersion: 1
+id: DEC-20261129-cccc
+feature: gate-questions
+what: Admins can see every draft.
+raisedBy: Tester
+decidedBy: BA
+why: "[fixture-only] Admins already see published items."
+resolves: [OQ-009]
+createdAt: 2026-11-29T12:00:00Z
+provenance: ai-inferred

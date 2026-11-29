@@ -1,0 +1,79 @@
+# Synthetic Readiness Gate fixture (generic content): one acceptance criterion per ears-parts
+# branch. AC-01, AC-11, AC-12 and AC-13 pass; every other AC fails exactly one way.
+schemaVersion: 1
+feature:
+  id: gate-ears
+  title: EARS parts
+requirements:
+  - id: REQ-001
+    kind: constraint
+    priority: P1
+    independentTest: Send one request and read the log
+    provenance: stated
+    acceptanceCriteria:
+      - id: REQ-001.AC-01
+        pattern: ubiquitous
+        response: log every request
+        provenance: stated
+      - id: REQ-001.AC-02
+        pattern: ubiquitous
+        provenance: stated
+      - id: REQ-001.AC-03
+        pattern: ubiquitous
+        trigger: a request arrives
+        response: log it
+        provenance: stated
+      - id: REQ-001.AC-04
+        pattern: event
+        response: log it
+        provenance: stated
+      - id: REQ-001.AC-05
+        pattern: state
+        response: reject writes
+        provenance: stated
+      - id: REQ-001.AC-06
+        pattern: unwanted
+        response: show an error
+        provenance: stated
+      - id: REQ-001.AC-07
+        pattern: optional
+        response: export to CSV
+        provenance: stated
+      - id: REQ-001.AC-08
+        pattern: event
+        trigger: the user saves
+        state: the form is read-only
+        response: keep the old values
+        provenance: stated
+      - id: REQ-001.AC-09
+        pattern: complex
+        trigger: the user saves
+        response: keep the old values
+        provenance: stated
+      - id: REQ-001.AC-10
+        pattern: complex
+        trigger: the user saves
+        state: the form is read-only
+        provenance: stated
+      - id: REQ-001.AC-11
+        pattern: complex
+        trigger: the user saves
+        state: the form is read-only
+        response: keep the old values
+        provenance: stated
+      - id: REQ-001.AC-12
+        pattern: complex
+        trigger: the user saves
+        state: the form is read-only
+        condition: the save fails
+        feature: autosave is on
+        response: retry once
+        provenance: stated
+      - id: REQ-001.AC-13
+        pattern: event
+        trigger: the user saves
+        response: store the values
+        provenance: stated
+messages: []
+supportingMaterial: []
+openQuestions: []
