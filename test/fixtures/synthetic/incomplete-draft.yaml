@@ -1,0 +1,29 @@
+# Synthetic draft Contract: structurally valid but incomplete. The schema accepts it; the
+# Readiness Gate (not the schema) reports the AC without `response` and the Field without `limits`.
+schemaVersion: 1
+feature:
+  id: password-reset
+  title: Password reset
+requirements:
+  - id: REQ-001
+    kind: story
+    story:
+      who: a registered user
+    provenance: ai-inferred
+    fields:
+      - id: REQ-001.FLD-01
+        name: Email
+        type: email
+        provenance: ai-inferred
+    acceptanceCriteria:
+      - id: REQ-001.AC-01
+        pattern: event
+        trigger: the user submits a known email address
+        provenance: ai-inferred
+  - id: REQ-002
+    kind: constraint
+    provenance: stated
+    acceptanceCriteria: []
+messages: []
+supportingMaterial: []
+openQuestions: []

@@ -1,0 +1,75 @@
+# Synthetic Contract (generic content, not from any BA document): the smallest Contract that
+# uses every item kind.
+schemaVersion: 1
+feature:
+  id: password-reset
+  title: Password reset
+  summary: |
+    A registered user who forgot their password can set a new one through a link sent by email.
+requirements:
+  - id: REQ-001
+    kind: story
+    story:
+      who: a registered user
+      what: reset my password by email
+      why: regain access to my account
+    title: Request a reset link
+    priority: P1
+    independentTest: Request a reset for a known account and log in with the new password
+    provenance: confirmed
+    fields:
+      - id: REQ-001.FLD-01
+        name: Email
+        type: email
+        mandatory: true
+        limits:
+          maxLength: 255
+        format: none
+        default: none
+        provenance: stated
+    acceptanceCriteria:
+      - id: REQ-001.AC-01
+        pattern: event
+        trigger: the user submits a known email address
+        response: send MSG-002 to that address
+        messages: [MSG-002]
+        provenance: stated
+      - id: REQ-001.AC-02
+        pattern: unwanted
+        condition: the email address matches no account
+        response: show MSG-001 and send no email
+        messages: [MSG-001]
+        provenance: stated
+  - id: REQ-002
+    kind: constraint
+    title: Reset links expire
+    provenance: ai-inferred
+    acceptanceCriteria:
+      - id: REQ-002.AC-01
+        pattern: ubiquitous
+        response: reject a reset link older than 30 minutes
+        provenance: ai-inferred
+messages:
+  - id: MSG-001
+    kind: error
+    text: We could not find an account with that email address.
+    provenance: stated
+  - id: MSG-002
+    kind: email
+    to: the account's email address
+    subject: Reset your password
+    body: |
+      Use the link below within 30 minutes to choose a new password.
+    provenance: stated
+supportingMaterial:
+  - id: SUP-001
+    kind: link
+    title: Reset screen mockups
+    ref: https://example.com/mockups/password-reset
+openQuestions:
+  - id: OQ-001
+    kind: question
+    question: Should a used reset link stay valid until it expires?
+    relatesTo: [REQ-002]
+    raisedBy: Tester
+    resolvedBy: null

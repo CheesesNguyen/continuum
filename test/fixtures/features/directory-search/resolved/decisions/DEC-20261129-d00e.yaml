@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: DEC-20261129-d00e
+feature: directory-search
+what: Với tối đa 50 phòng ban hoặc chức danh được chọn, 95% yêu cầu lọc phản hồi trong 1,5 giây.
+raisedBy: BA
+decidedBy: Tech lead
+why: "[fixture-only] cần ngưỡng đo được để kiểm thử"
+rejected:
+  - option: giữ "không ảnh hưởng tốc độ"
+    why: không đo được
+resolves:
+  - OQ-014
+relatesTo:
+  - REQ-008
+createdAt: 2026-11-29T10:14:00Z
+provenance: stated

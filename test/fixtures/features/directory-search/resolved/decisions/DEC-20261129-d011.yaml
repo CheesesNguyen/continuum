@@ -1,0 +1,18 @@
+schemaVersion: 1
+id: DEC-20261129-d011
+feature: directory-search
+what: "BA xác nhận mọi mục ai-inferred của bản as-found: ưu tiên, bài kiểm thử độc lập, phần why của story, REQ-003.AC-13, REQ-005.AC-09."
+raisedBy: BA
+decidedBy: Business owner
+why: "[fixture-only] Readiness Gate yêu cầu không còn mục ai-inferred"
+relatesTo:
+  - REQ-001
+  - REQ-002
+  - REQ-003
+  - REQ-004
+  - REQ-005
+  - REQ-006
+  - REQ-007
+  - REQ-008
+createdAt: 2026-11-29T10:17:00Z
+provenance: stated

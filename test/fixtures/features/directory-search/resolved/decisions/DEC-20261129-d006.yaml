@@ -1,0 +1,18 @@
+schemaVersion: 1
+id: DEC-20261129-d006
+feature: directory-search
+what: Mỗi trang 20 liên hệ, sắp xếp mặc định theo họ tên A đến Z. Bộ lọc và từ khóa được giữ khi đổi trang.
+raisedBy: Reviewer A
+decidedBy: Business owner
+why: "[fixture-only] nội dung phải nằm trong Contract, không nằm ở file thiết kế"
+rejected:
+  - option: 50 liên hệ mỗi trang
+    why: cuộn dài
+  - option: để số liệu mỗi trang và sắp xếp ở file thiết kế
+    why: Gate và kiểm thử không kiểm được
+resolves:
+  - OQ-006
+relatesTo:
+  - REQ-005
+createdAt: 2026-11-29T10:06:00Z
+provenance: stated

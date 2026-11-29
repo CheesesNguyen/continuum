@@ -1,0 +1,5 @@
+- Anonymised slice (cancel, check in, check out and series rules) of a real two-version BA document; the replacement table is kept privately.
+- v1 to v2 tests how `diff` classifies edits between Contract Versions as Change or Clarification (CTRT-08).
+- `expected-classification.yaml` is a draft oracle until a BA fills `confirmedBy` and `confirmedOn` and sets `status: confirmed`.
+- The downgrade candidates become Decision files only after the BA answers; until then no Decision exists and the rows stay `change`.
+- Open Questions the drafter added in v2 (OQ-002 to OQ-004) are in the oracle as `clarification` with `inChangeLog: null`, because no BA edit produced them.

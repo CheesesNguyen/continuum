@@ -1,0 +1,14 @@
+schemaVersion: 1
+id: DEC-20261129-d012
+feature: directory-search
+what: Giữ quy tắc xếp hạng theo chữ và theo số, cùng tìm không dấu, như đã bổ sung trong tài liệu.
+raisedBy: Reviewer A
+decidedBy: Business owner
+why: "[fixture-only] người xem xét cần thứ tự kết quả rõ ràng và kiểm thử được; quy tắc theo chữ và số tránh việc số điện thoại lẫn với tên"
+resolves:
+  - OQ-017
+relatesTo:
+  - REQ-001.AC-03
+  - REQ-001.AC-04
+createdAt: 2026-11-29T10:18:00Z
+provenance: stated

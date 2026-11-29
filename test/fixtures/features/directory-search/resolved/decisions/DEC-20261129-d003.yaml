@@ -1,0 +1,18 @@
+schemaVersion: 1
+id: DEC-20261129-d003
+feature: directory-search
+what: Thanh tìm kiếm chính cho nhập chữ, số và các ký tự @ . _ - (giữ nguyên với Username và Email); các ký tự đặc biệt khác bị loại bỏ khỏi từ khóa. Ô tìm kiếm phòng ban và chức danh chỉ nhận chữ và số.
+raisedBy: Reviewer B
+decidedBy: Business owner
+why: "[fixture-only] username có dạng ten_dang_nhap nên phải giữ dấu gạch dưới; phòng ban và chức danh không chứa các ký tự này"
+rejected:
+  - option: chỉ chữ và số ở mọi thanh
+    why: không tìm được username có dấu gạch dưới
+resolves:
+  - OQ-003
+relatesTo:
+  - REQ-001
+  - REQ-002
+  - REQ-003
+createdAt: 2026-11-29T10:03:00Z
+provenance: stated

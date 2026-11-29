@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: DEC-20261129-d005
+feature: directory-search
+what: Từ khóa chính chỉ tìm trên Tên, Username, Email, Số điện thoại, IPPhone; chức danh và phòng ban dùng bộ lọc riêng. Xếp hạng theo trường trước, trong cùng trường mới xếp theo mức khớp.
+raisedBy: Reviewer B
+decidedBy: Business owner
+why: "[fixture-only] người dùng thường tìm theo tên trước; thứ tự rõ ràng, dễ kiểm thử"
+rejected:
+  - option: xếp theo mức khớp trước rồi mới đến trường
+    why: một email khớp hoàn toàn đứng trên một tên bắt đầu bằng từ khóa
+resolves:
+  - OQ-005
+relatesTo:
+  - REQ-001
+createdAt: 2026-11-29T10:05:00Z
+provenance: stated

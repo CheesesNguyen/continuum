@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: DEC-20261129-d009
+feature: directory-search
+what: Tick lại "Tất cả chức danh" bỏ chọn mọi chức danh cụ thể và đưa về trạng thái mặc định, giống phòng ban.
+raisedBy: BA
+decidedBy: Business owner
+why: "[fixture-only] hai bộ lọc cư xử giống nhau"
+rejected:
+  - option: giữ nguyên lựa chọn hiện tại
+    why: không nhất quán với phòng ban
+resolves:
+  - OQ-009
+relatesTo:
+  - REQ-003
+createdAt: 2026-11-29T10:09:00Z
+provenance: stated

@@ -1,0 +1,20 @@
+schemaVersion: 1
+id: DEC-20261129-d00f
+feature: directory-search
+what: 'Thống nhất văn bản. Không có kết quả: MSG-005 cho từ khóa chính, MSG-006 cho dropdown (giữ hai văn bản vì hai ngữ cảnh). Toast xóa: dùng MSG-012 cho mọi nơi, bỏ MSG-011. Mọi toast kết thúc bằng dấu chấm. Placeholder chức danh viết "Tất cả chức danh".'
+raisedBy: Reviewer A
+decidedBy: Business owner
+why: "[fixture-only] một thao tác, một văn bản"
+rejected:
+  - option: giữ hai toast xóa
+    why: người dùng thấy hai văn bản cho cùng thao tác
+resolves:
+  - OQ-015
+relatesTo:
+  - MSG-004
+  - MSG-005
+  - MSG-006
+  - MSG-010
+  - MSG-012
+createdAt: 2026-11-29T10:15:00Z
+provenance: stated

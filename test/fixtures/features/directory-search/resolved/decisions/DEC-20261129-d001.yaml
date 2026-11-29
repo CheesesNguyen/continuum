@@ -1,0 +1,20 @@
+schemaVersion: 1
+id: DEC-20261129-d001
+feature: directory-search
+what: Số điện thoại và IPPhone lấy từ LDAP; mọi trường khác (tên, username, email, chức danh, phòng ban) vẫn lấy từ hệ thống nhân sự. Dữ liệu LDAP được làm mới theo chu kỳ 24 giờ, không truy vấn thời gian thực.
+raisedBy: Reviewer A
+decidedBy: Tech lead
+why: "[fixture-only] hai nguồn không giao nhau nên không có xung đột; làm mới theo chu kỳ tránh tải lên LDAP"
+rejected:
+  - option: truy vấn LDAP thời gian thực cho mỗi yêu cầu
+    why: tải cao khi tìm kiếm gợi ý
+  - option: LDAP là nguồn cho mọi trường
+    why: nằm ngoài phạm vi cải tiến
+resolves:
+  - OQ-001
+relatesTo:
+  - REQ-007
+  - REQ-006
+  - REQ-005
+createdAt: 2026-11-29T10:01:00Z
+provenance: stated

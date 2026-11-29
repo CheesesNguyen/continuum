@@ -1,0 +1,19 @@
+schemaVersion: 1
+id: DEC-20261129-d007
+feature: directory-search
+what: Hiển thị số điện thoại đúng như dữ liệu LDAP, không chuẩn hóa. Nếu có nhiều số, hiển thị và sao chép số đầu tiên.
+raisedBy: Reviewer A
+decidedBy: Business owner
+why: "[fixture-only] giữ đúng dữ liệu gốc, tránh sửa sai định dạng; chuẩn hóa chỉ áp dụng khi tìm kiếm"
+rejected:
+  - option: chuẩn hóa khi hiển thị
+    why: có thể làm sai số nội bộ
+  - option: hiển thị và sao chép từng số
+    why: tăng độ phức tạp giao diện
+resolves:
+  - OQ-007
+relatesTo:
+  - REQ-005
+  - REQ-006
+createdAt: 2026-11-29T10:07:00Z
+provenance: stated

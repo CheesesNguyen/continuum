@@ -1,0 +1,505 @@
+# Fixture B, version 2: the same slice after the next document version, anonymised (replacement
+# table is kept privately). Same IDs as v1 for the same rule; new rules get new IDs; nothing was
+# removed from the slice, so no ID is retired.
+
+schemaVersion: 1
+feature:
+  id: room-booking-series
+  title: Hủy, check in và check out phòng họp
+  summary: |
+    Quy tắc hủy booking, nhắc check in, check in, tự động giải phóng phòng, xử lý quên check in,
+    check out và các giá trị trạng thái liên quan.
+requirements:
+  - id: REQ-001
+    kind: story
+    story:
+      who: người đặt phòng
+      what: hủy đặt phòng họp của mình
+      why: để phòng được giải phóng cho người khác khi không còn nhu cầu
+    priority: P1
+    independentTest: Hủy một booking chưa bắt đầu, kiểm tra phòng trống lại và email xác nhận được gửi
+    provenance: ai-inferred
+    fields:
+      - id: REQ-001.FLD-01
+        name: Lý do hủy
+        type: text
+        mandatory: true
+        limits:
+          maxLength: 255
+        format: none
+        default: none
+        provenance: ai-inferred
+      - id: REQ-001.FLD-02
+        name: Tôi xác nhận muốn hủy đặt phòng này
+        type: boolean
+        mandatory: true
+        limits: none
+        format: none
+        default: none
+        provenance: ai-inferred
+    acceptanceCriteria:
+      - id: REQ-001.AC-01
+        pattern: state
+        state: booking thường và cuộc họp chưa bắt đầu
+        response: hệ thống cho phép người đặt phòng hủy booking
+        provenance: stated
+      - id: REQ-001.AC-02
+        pattern: unwanted
+        condition: booking thường và cuộc họp đã bắt đầu
+        response: hệ thống không cho hủy booking
+        provenance: stated
+      - id: REQ-001.AC-03
+        pattern: event
+        trigger: booking bị hủy
+        response: hệ thống giải phóng (release) phòng họp
+        provenance: stated
+      - id: REQ-001.AC-04
+        pattern: event
+        trigger: người đặt phòng hủy booking không có setup hoặc teabreak
+        response: hệ thống giải phóng phòng và gửi email MSG-001 cho người đặt phòng (Cc Admin vận hành, người tham gia)
+        messages: [MSG-001]
+        provenance: stated
+      - id: REQ-001.AC-05
+        pattern: unwanted
+        condition: người dùng bấm Xác nhận hủy khi Lý do hủy để trống
+        response: hệ thống hiển thị MSG-009 và không hủy booking
+        messages: [MSG-009]
+        provenance: stated
+      - id: REQ-001.AC-06
+        pattern: unwanted
+        condition: người dùng đã điền Lý do hủy, bấm Xác nhận hủy nhưng chưa tick checkbox xác nhận hủy
+        response: hệ thống hiển thị MSG-009 và không hủy booking
+        messages: [MSG-009]
+        provenance: stated
+      - id: REQ-001.AC-07
+        pattern: event
+        trigger: người đặt phòng hủy booking theo series
+        response: hệ thống hủy toàn bộ series, giải phóng phòng họp và gửi email MSG-017 cho người đặt phòng (Cc Admin vận hành, người tham gia)
+        messages: [MSG-017]
+        provenance: stated
+      - id: REQ-001.AC-08
+        pattern: unwanted
+        condition: người đặt phòng muốn hủy riêng một buổi họp trong series
+        response: hệ thống không hỗ trợ hủy từng buổi; để giải phóng phòng của buổi đó người đặt phòng dùng chức năng Check out của buổi đó
+        provenance: stated
+  - id: REQ-002
+    kind: story
+    story:
+      who: người đặt phòng hoặc người tham gia
+      what: nhận nhắc và check in cuộc họp
+      why: để xác nhận phòng đã đặt được sử dụng thật
+    priority: P1
+    independentTest: Đặt một cuộc họp, nhận email nhắc trước 30 và 10 phút, check in trong 5 phút đầu và kiểm tra phòng vẫn được giữ
+    provenance: ai-inferred
+    acceptanceCriteria:
+      - id: REQ-002.AC-01
+        pattern: state
+        state: chưa quá 5 phút kể từ giờ bắt đầu họp
+        response: hệ thống cho phép người đặt phòng hoặc người tham gia check in qua link trong email nhắc hoặc link ở Chi tiết đặt phòng và chuyển tới màn hình check in thành công
+        provenance: stated
+      - id: REQ-002.AC-02
+        pattern: unwanted
+        condition: người dùng mở link check in sau 5 phút kể từ giờ bắt đầu họp
+        response: link không còn hiệu lực và Chi tiết đặt phòng hiển thị MSG-004
+        messages: [MSG-004]
+        provenance: stated
+      - id: REQ-002.AC-03
+        pattern: event
+        trigger: còn 30 phút trước giờ họp
+        response: hệ thống gửi email nhắc check in MSG-002 cho người đặt phòng và người tham gia
+        messages: [MSG-002]
+        provenance: stated
+      - id: REQ-002.AC-04
+        pattern: event
+        trigger: còn 10 phút trước giờ họp
+        response: hệ thống gửi email nhắc check in MSG-003 cho người đặt phòng và người tham gia
+        messages: [MSG-003]
+        provenance: stated
+      - id: REQ-002.AC-05
+        pattern: event
+        trigger: người dùng check in sau email nhắc 30 phút
+        response: hệ thống không gửi email nhắc 10 phút
+        provenance: stated
+      - id: REQ-002.AC-06
+        pattern: event
+        trigger: còn 8 giờ làm việc trước giờ họp
+        response: hệ thống gửi email nhắc check in MSG-018 cho người đặt phòng và người tham gia
+        messages: [MSG-018]
+        provenance: stated
+      - id: REQ-002.AC-07
+        pattern: event
+        trigger: người dùng check in sau email nhắc ở mốc 8 giờ làm việc
+        response: hệ thống không gửi email nhắc 30 phút và 10 phút
+        provenance: stated
+      - id: REQ-002.AC-08
+        pattern: state
+        state: booking theo series chưa được check in thành công
+        response: hệ thống gửi email nhắc check in cho từng buổi họp trong series cho đến khi người dùng check in thành công
+        provenance: stated
+      - id: REQ-002.AC-09
+        pattern: optional
+        feature: booking theo series
+        response: hệ thống yêu cầu check in tại buổi họp đầu tiên của series; sau khi check in thành công, series được kích hoạt và không cần check in ở các buổi sau
+        provenance: stated
+      - id: REQ-002.AC-10
+        pattern: event
+        trigger: buổi họp đầu tiên của series đã bị tự động hủy và người đặt phòng check in tại một buổi họp tiếp theo trong series
+        response: hệ thống kích hoạt hiệu lực của series kể từ buổi họp được check in
+        provenance: stated
+  - id: REQ-003
+    kind: story
+    story:
+      who: Admin vận hành
+      what: phòng không được check in tự động được giải phóng và người quên check in bị xử lý theo bậc
+      why: để tránh giữ phòng mà không dùng
+    priority: P2
+    independentTest: Không check in một cuộc họp, kiểm tra phòng được giải phóng sau 5 phút và số lần quên check in tăng 1
+    provenance: ai-inferred
+    acceptanceCriteria:
+      - id: REQ-003.AC-01
+        pattern: event
+        trigger: quá 5 phút kể từ giờ bắt đầu họp mà chưa check in
+        response: hệ thống vô hiệu link check in trong email, tự động giải phóng phòng, hiển thị MSG-004 tại Chi tiết đặt phòng và gửi email MSG-005 cho người đặt phòng (Cc Admin vận hành)
+        messages: [MSG-004, MSG-005]
+        provenance: stated
+      - id: REQ-003.AC-02
+        pattern: event
+        trigger: hệ thống ghi nhận lần quên check in thứ 1 hoặc thứ 2 của người đặt phòng
+        response: hệ thống gửi email cảnh báo MSG-006 cho người đặt phòng
+        messages: [MSG-006]
+        provenance: stated
+      - id: REQ-003.AC-03
+        pattern: event
+        trigger: hệ thống ghi nhận lần quên check in thứ 3 trở đi của người đặt phòng
+        response: hệ thống gửi email MSG-007 cho Trưởng đơn vị (lấy từ trường Trưởng đơn vị khi đặt phòng), Cc người đặt phòng
+        messages: [MSG-007]
+        provenance: stated
+      - id: REQ-003.AC-04
+        pattern: event
+        trigger: hệ thống ghi nhận lần quên check in thứ 5 của người đặt phòng
+        response: hệ thống khóa quyền đặt phòng của người đó trong 2 tuần và gửi email MSG-008
+        messages: [MSG-008]
+        provenance: stated
+      - id: REQ-003.AC-05
+        pattern: event
+        trigger: hết 2 tuần khóa quyền đặt phòng
+        response: hệ thống đặt lại số lần quên check in về 0
+        provenance: stated
+      - id: REQ-003.AC-06
+        pattern: optional
+        feature: chế tài quên check in
+        response: hệ thống chỉ áp dụng chế tài cho người đặt phòng, không áp dụng cho người tham gia
+        provenance: stated
+      - id: REQ-003.AC-07
+        pattern: event
+        trigger: người đặt phòng chưa check in tại buổi họp đầu tiên của series sau 5 phút kể từ giờ bắt đầu họp
+        response: hệ thống tự động hủy buổi họp đó và giải phóng phòng họp
+        provenance: stated
+      - id: REQ-003.AC-08
+        pattern: event
+        trigger: một buổi họp trong series chưa được kích hoạt bằng check in và người dùng vẫn chưa check in sau 5 phút kể từ giờ bắt đầu họp
+        response: hệ thống tự động hủy buổi họp đó và giải phóng phòng họp
+        provenance: stated
+      - id: REQ-003.AC-09
+        pattern: event
+        trigger: người đặt phòng quên check in tại buổi họp đầu tiên của booking theo series
+        response: hệ thống tính booking theo series là 1 booking và ghi nhận 1 lần quên check in
+        provenance: stated
+      - id: REQ-003.AC-10
+        pattern: unwanted
+        condition: người đặt phòng không check in ở các buổi họp tiếp theo trong cùng series
+        response: hệ thống không tính thêm lần quên check in
+        provenance: stated
+  - id: REQ-004
+    kind: story
+    story:
+      who: người đặt phòng
+      what: check out cuộc họp, kể cả check out sớm
+      why: để ghi nhận giờ kết thúc thực tế và giải phóng phòng cho người khác
+    priority: P2
+    independentTest: Check in một cuộc họp, check out sớm, kiểm tra phần thời gian còn lại của phòng được mở cho người khác đặt
+    provenance: ai-inferred
+    acceptanceCriteria:
+      - id: REQ-004.AC-01
+        pattern: optional
+        feature: chức năng check out
+        response: hệ thống chỉ cho người đặt phòng check out, không cho người tham gia
+        provenance: stated
+      - id: REQ-004.AC-02
+        pattern: unwanted
+        condition: người đặt phòng bấm link check out khi chưa check in
+        response: hệ thống hiển thị MSG-014 và nút Hủy đặt phòng dẫn tới màn hình Hủy đặt phòng
+        messages: [MSG-014]
+        provenance: stated
+      - id: REQ-004.AC-03
+        pattern: state
+        state: người đặt phòng đã check in
+        response: hệ thống cho phép check out bất kỳ lúc nào, kể cả sớm hơn giờ kết thúc đã đặt
+        provenance: stated
+      - id: REQ-004.AC-04
+        pattern: event
+        trigger: người đặt phòng check out sớm
+        response: hệ thống giải phóng phần thời gian còn lại của phòng cho người khác đặt
+        provenance: stated
+      - id: REQ-004.AC-05
+        pattern: event
+        trigger: người đặt phòng bấm Check out sớm
+        response: hệ thống hiển thị màn hình xác nhận với thông tin cuộc họp, MSG-010 và MSG-011
+        messages: [MSG-010, MSG-011]
+        provenance: stated
+      - id: REQ-004.AC-06
+        pattern: event
+        trigger: người đặt phòng bấm Xác nhận Check out sớm
+        response: hệ thống hiển thị màn hình check out thành công với MSG-012 và, khi check out sớm hơn giờ kết thúc, MSG-013
+        messages: [MSG-012, MSG-013]
+        provenance: stated
+      - id: REQ-004.AC-07
+        pattern: optional
+        feature: booking theo series
+        response: hệ thống để người đặt phòng check out riêng từng buổi họp trong series, mỗi buổi độc lập, và không hỗ trợ check out đồng thời toàn bộ series
+        provenance: stated
+  - id: REQ-005
+    kind: story
+    story:
+      who: người đặt phòng
+      what: thấy đúng nút thao tác và trạng thái check in/check out ở Chi tiết đặt phòng
+      why: để biết lúc nào được check in, check out hoặc hủy
+    priority: P2
+    independentTest: Mở Chi tiết đặt phòng trước, trong và sau các mốc check in và đối chiếu nút và trạng thái hiển thị
+    provenance: ai-inferred
+    acceptanceCriteria:
+      - id: REQ-005.AC-01
+        pattern: optional
+        feature: màn hình Chi tiết đặt phòng
+        response: hệ thống hiển thị trạng thái check in/check out là một trong Chưa check in, Đã check in, Đã check out
+        provenance: stated
+      - id: REQ-005.AC-02
+        pattern: state
+        state: còn 8 giờ làm việc, 30 phút hoặc 10 phút trước giờ họp (các mốc check in)
+        response: nút Check in hiển thị; khi bấm, hệ thống hiển thị MSG-016 và chuyển nút sang grey out
+        messages: [MSG-016]
+        provenance: stated
+      - id: REQ-005.AC-03
+        pattern: state
+        state: booking đã được check in
+        response: nút Check out sớm hiển thị; trước khi check in, nút mang tooltip MSG-015
+        messages: [MSG-015]
+        provenance: stated
+      - id: REQ-005.AC-04
+        pattern: event
+        trigger: người đặt phòng bấm nút Hủy đặt phòng
+        response: hệ thống chuyển tới trang Hủy đặt phòng
+        provenance: stated
+      - id: REQ-005.AC-05
+        pattern: state
+        state: booking theo series đã được check in hoặc người dùng đã check out buổi hiện tại
+        response: nút Check out buổi hiện tại hiển thị với tooltip MSG-019
+        messages: [MSG-019]
+        provenance: stated
+      - id: REQ-005.AC-06
+        pattern: state
+        state: booking theo series
+        response: nút Hủy chuỗi đặt phòng hiển thị và dẫn tới trang Hủy đặt phòng; booking thường không hiển thị nút này
+        provenance: stated
+      - id: REQ-005.AC-07
+        pattern: state
+        state: booking theo series
+        response: Chi tiết đặt phòng hiển thị khung lưu ý MSG-020
+        messages: [MSG-020]
+        provenance: stated
+      - id: REQ-005.AC-08
+        pattern: event
+        trigger: người đặt phòng bấm nút Check out buổi hiện tại
+        response: hệ thống hiển thị màn hình xác nhận check out sớm của buổi hiện tại
+        provenance: stated
+  - id: REQ-006
+    kind: story
+    story:
+      who: người đặt phòng
+      what: xem trạng thái các booking trong lịch sử đặt phòng
+      why: để biết booking nào đã xác nhận, đã dùng hoặc đã hủy
+    priority: P3
+    independentTest: Mở lịch sử đặt phòng có booking ở nhiều trạng thái và đối chiếu nhãn trạng thái trên thẻ cuộc họp
+    provenance: ai-inferred
+    acceptanceCriteria:
+      - id: REQ-006.AC-01
+        pattern: optional
+        feature: thẻ cuộc họp trong lịch sử đặt phòng
+        response: hệ thống hiển thị trạng thái là một trong Đã xác nhận, Đã hủy, Chưa xác nhận, Từ chối, Đã kết thúc
+        provenance: stated
+      - id: REQ-006.AC-02
+        pattern: optional
+        feature: bộ lọc trạng thái đặt phòng
+        response: hệ thống cho chọn một trong Chưa xác nhận, Đã xác nhận, Từ chối, Đã hủy, Đã sử dụng
+        provenance: stated
+messages:
+  - id: MSG-001
+    kind: email
+    to: Người đặt phòng
+    cc: Admin vận hành, Người tham gia
+    subject: "[Xác nhận] Đã hủy đặt phòng họp"
+    body: |
+      - Tên cuộc họp
+      - Phòng họp
+      - Thời gian họp
+      - Thời điểm hủy
+    provenance: stated
+  - id: MSG-002
+    kind: email
+    to: Người đặt phòng và danh sách người tham gia
+    subject: "[Cổng nội bộ] Nhắc nhở check-in – Cuộc họp bắt đầu sau 30 phút:"
+    body: |
+      - Thông tin cuộc họp: Tên cuộc họp, Tên phòng, Địa điểm phòng họp, Thời gian họp, Người đặt
+      - Link Check-in
+      - Link Hủy booking (disabled sau khi cuộc họp bắt đầu hoặc sau khi người dùng đã check-in)
+      - Link Check-out
+      - Thiết kế: SUP-001
+    provenance: stated
+  - id: MSG-003
+    kind: email
+    to: Người đặt phòng và danh sách người tham gia
+    body: |
+      Nội dung theo thiết kế SUP-001. Nguồn không nêu tiêu đề và nội dung chi tiết của email nhắc 10 phút.
+    provenance: stated
+  - id: MSG-004
+    kind: notice
+    text: Đã hết hạn check-in. Phòng họp đã được giải phóng
+    provenance: stated
+  - id: MSG-005
+    kind: email
+    to: Người đặt phòng
+    cc: Admin vận hành
+    subject: "[Thông báo] Phòng họp đã được release do không check-in"
+    body: |
+      - Tên cuộc họp
+      - Phòng họp
+      - Thời gian họp
+      - Lý do: Không check-in sau 5 phút kể từ thời điểm bắt đầu họp
+    provenance: stated
+  - id: MSG-006
+    kind: email
+    to: Người đặt phòng
+    subject: "[Cảnh báo] Bạn đã quên check-in phòng họp"
+    body: |
+      - Tên cuộc họp
+      - Phòng họp
+      - Thời gian họp
+      - Số lần quên check-in
+    provenance: stated
+  - id: MSG-007
+    kind: email
+    to: Trưởng đơn vị (lấy từ trường Trưởng đơn vị khi đặt phòng)
+    cc: Người đặt phòng
+    subject: "[Thông báo] Nhân sự quên check-in phòng họp nhiều lần"
+    body: |
+      - Họ tên
+      - Email
+      - Đơn vị
+      - Số lần vi phạm
+      - "Lần quên check-in gần nhất: [Tên cuộc họp] – [Thời gian họp]"
+    provenance: stated
+  - id: MSG-008
+    kind: email
+    to: Người đặt phòng
+    cc: Trưởng đơn vị, Admin vận hành
+    subject: "[QUAN TRỌNG] Tài khoản của bạn đã bị khóa quyền đặt phòng"
+    body: |
+      - Lý do: Quên check-in phòng họp 5 lần
+      - Thời gian khóa: 2 tuần
+      - Thời điểm được mở lại: [Ngày mở lại quyền đặt phòng]
+    provenance: stated
+  - id: MSG-009
+    kind: error
+    text: Vui lòng điền lý do hủy đặt phòng và tích chọn xác nhận hủy
+    provenance: stated
+  - id: MSG-010
+    kind: notice
+    text: "Check out. Bạn muốn kết thúc cuộc họp và giải phóng phòng ?"
+    provenance: stated
+  - id: MSG-011
+    kind: notice
+    text: Sau khi check out, phòng họp sẽ được giải phóng và có thể được đặt bởi người dùng khác.
+    provenance: stated
+  - id: MSG-012
+    kind: notice
+    text: Check out thành công. Cảm ơn bạn đã sử dụng phòng họp.
+    provenance: stated
+  - id: MSG-013
+    kind: notice
+    text: Bạn đã check out sớm hơn thời gian kết thúc. Phòng họp đã được giải phóng và có thể được đặt bởi người dùng khác.
+    provenance: stated
+  - id: MSG-014
+    kind: notice
+    text: Bạn chưa check in phòng họp. Nếu bạn không có nhu cầu sử dụng nữa, vui lòng hủy đặt phòng.
+    provenance: stated
+  - id: MSG-015
+    kind: notice
+    text: Yêu cầu check in trước
+    provenance: stated
+  - id: MSG-016
+    kind: notice
+    text: Check in thành công
+    provenance: stated
+  - id: MSG-017
+    kind: email
+    to: Người đặt phòng
+    cc: Admin vận hành, Người tham gia
+    subject: "[Xác nhận] Đã hủy series đặt phòng họp"
+    body: |
+      - Tên cuộc họp
+      - Phòng họp
+      - Thời gian họp
+      - Thời điểm hủy
+    provenance: stated
+  - id: MSG-018
+    kind: email
+    to: Người đặt phòng và danh sách người tham gia
+    subject: "[Cổng nội bộ] Nhắc nhở check-in – Cuộc họp bắt đầu sau 8 tiếng:"
+    body: |
+      - Thông tin cuộc họp: Tên cuộc họp, Tên phòng, Địa điểm phòng họp, Thời gian họp, Người đặt
+      - Link Check-in
+      - Link Hủy booking (disabled sau khi cuộc họp bắt đầu hoặc sau khi người dùng đã check-in)
+      - Link Check-out
+      - Thiết kế: SUP-001
+    provenance: stated
+  - id: MSG-019
+    kind: notice
+    text: Chỉ áp dụng cho buổi hiện tại, không checkout cả chuỗi
+    provenance: stated
+  - id: MSG-020
+    kind: notice
+    text: |
+      Chuỗi lịch chỉ cần check in ở buổi đầu tiên sử dụng.
+      Nếu không check in buổi đầu, buổi đó sẽ tự hủy, bạn cần check in ở buổi tiếp theo để tiếp tục giữ chuỗi lịch.
+      Các buổi không sử dụng có thể checkout/release bất kỳ lúc nào sau khi đã check in.
+    provenance: stated
+supportingMaterial:
+  - id: SUP-001
+    kind: link
+    title: Luồng đặt phòng của người dùng (thiết kế email và màn hình)
+    ref: https://design.example/user-booking-flow#user-booking-flow
+openQuestions:
+  - id: OQ-001
+    kind: question
+    question: Bảng quy trình nghiệp vụ nói người dùng hủy được trước hoặc sau giờ bắt đầu họp, còn quy tắc hủy nói không cho hủy sau khi họp bắt đầu. Quy tắc nào đúng?
+    relatesTo: [REQ-001.AC-01, REQ-001.AC-02]
+    raisedBy: drafter
+    resolvedBy: null
+  - id: OQ-002
+    kind: question
+    question: Thẻ lịch sử không còn trạng thái Đã sử dụng (thay bằng Đã kết thúc) nhưng bộ lọc trạng thái vẫn có Đã sử dụng và không có Đã kết thúc. Giá trị nào đúng?
+    relatesTo: [REQ-006.AC-01, REQ-006.AC-02]
+    raisedBy: drafter
+    resolvedBy: null
+  - id: OQ-003
+    kind: question
+    question: Một mục nói người dùng được hủy các buổi chưa diễn ra trong series, mục khác nói chỉ hủy được toàn bộ series và không hủy từng buổi. REQ-001.AC-08 viết theo mục sau. Mục nào đúng?
+    relatesTo: [REQ-001.AC-07, REQ-001.AC-08]
+    raisedBy: drafter
+    resolvedBy: null
+  - id: OQ-004
+    kind: question
+    question: Cụm 8 giờ làm việc trước giờ họp chưa định nghĩa giờ làm việc (giờ hành chính, nghỉ trưa, cuối tuần, ngày lễ).
+    relatesTo: [REQ-002.AC-06, REQ-005.AC-02]
+    raisedBy: drafter
+    resolvedBy: null

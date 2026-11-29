@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: DEC-20261129-d013
+feature: directory-search
+what: Giữ tooltip (không dùng placeholder) khi rê chuột vào nút sao chép số điện thoại và IPPhone.
+raisedBy: Reviewer A
+decidedBy: Business owner
+why: "[fixture-only] placeholder là chữ gợi ý trong ô nhập, còn nút sao chép cần chú thích khi rê chuột"
+resolves:
+  - OQ-018
+relatesTo:
+  - REQ-005.AC-02
+  - REQ-005.AC-03
+  - MSG-007
+  - MSG-008
+createdAt: 2026-11-29T10:19:00Z
+provenance: stated

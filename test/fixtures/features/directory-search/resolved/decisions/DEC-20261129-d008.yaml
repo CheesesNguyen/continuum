@@ -1,0 +1,17 @@
+schemaVersion: 1
+id: DEC-20261129-d008
+feature: directory-search
+what: Nút Teams mở ứng dụng Teams nếu đã cài, nếu chưa thì mở bản web; nếu chưa đăng nhập thì chuyển về màn hình đăng nhập Teams.
+raisedBy: Reviewer A
+decidedBy: Tech lead
+why: "[fixture-only] người dùng luôn tới được cuộc trò chuyện, không gặp màn hình lỗi"
+rejected:
+  - option: chỉ mở bản web
+    why: bỏ qua ứng dụng đã cài
+resolves:
+  - OQ-008
+relatesTo:
+  - REQ-005
+  - REQ-006
+createdAt: 2026-11-29T10:08:00Z
+provenance: stated

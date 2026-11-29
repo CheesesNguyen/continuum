@@ -1,0 +1,21 @@
+# Synthetic Decision (generic content, not from any BA document): a downgrade of a Change to a
+# Clarification, resolving an Open Question in the password-reset fixture.
+schemaVersion: 1
+id: DEC-20261129-7f3a
+feature: password-reset
+what: A used reset link stops working at once, not when it expires.
+raisedBy: Tester
+decidedBy: BA
+why: "[fixture-only] Single-use links are what the AC already meant; no pass/fail outcome changes."
+rejected:
+  - option: Keep a used link valid until it expires
+    why: A leaked link could then be replayed.
+resolves: [OQ-001]
+relatesTo: [REQ-002, REQ-002.AC-01]
+createdAt: 2026-11-29T10:15:00Z
+provenance: confirmed
+classification:
+  from: v1
+  to: v2
+  items: [REQ-002.AC-01]
+  outcome: clarification

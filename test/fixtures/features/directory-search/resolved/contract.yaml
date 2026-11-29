@@ -1,0 +1,994 @@
+# Fixture A, resolved: the as-found Contract with every gap closed by a fixture-only Decision
+# (decisions/). The Readiness Gate must PASS on it. All Decision content is invented.
+schemaVersion: 1
+feature:
+  id: directory-search
+  title: Cải tiến Danh bạ nội bộ
+  summary: Bổ sung nguồn dữ liệu LDAP để hiển thị và sao chép số điện thoại và IPPhone; thay cơ chế tìm kiếm hiện tại bằng Smart Search (gợi ý khi gõ, khớp một phần, không phân biệt dấu, xếp hạng theo độ phù hợp) cùng bộ lọc phòng ban và chức danh chọn nhiều; cập nhật màn hình danh sách liên hệ và ngăn chi tiết liên hệ.
+requirements:
+  - id: REQ-001
+    kind: story
+    story:
+      who: người dùng
+      what: tìm liên hệ của nhân viên bằng từ khóa (tên, username, email, số điện thoại, IPPhone) và nhận gợi ý ngay khi gõ
+      why: tìm kiếm nhanh chóng và chính xác thông tin liên hệ của nhân viên
+    title: Tìm kiếm liên hệ theo từ khóa
+    priority: P1
+    independentTest: Gõ "nguyen" vào thanh tìm kiếm, đợi 400 ms, thấy danh sách gợi ý khớp tên, username hoặc email; kết quả khớp tên đứng trước kết quả khớp username và email.
+    provenance: confirmed
+    fields:
+      - id: REQ-001.FLD-01
+        name: Thanh tìm kiếm (từ khóa)
+        type: text
+        mandatory: false
+        limits:
+          maxLength: 255
+        format: chữ, số (0–9) và các ký tự @ . _ -
+        provenance: confirmed
+        default: none
+    acceptanceCriteria:
+      - id: REQ-001.AC-01
+        pattern: event
+        trigger: người dùng nhập từ 1 ký tự trở lên vào thanh tìm kiếm rồi ngừng gõ 400 ms (debounce áp dụng cho cả 3 thanh tìm kiếm; gõ liên tục chỉ gửi yêu cầu sau khi ngừng gõ)
+        response: hệ thống kích hoạt Tìm kiếm gợi ý (Suggestive Search) và hiển thị gợi ý khớp một phần (substring) trên Tên, Username, Email, Số điện thoại, IPPhone; tối đa 10 gợi ý
+        provenance: stated
+      - id: REQ-001.AC-02
+        pattern: ubiquitous
+        response: tìm kiếm trên thanh tìm kiếm hỗ trợ tìm không dấu và không phân biệt chữ hoa/chữ thường; từ khóa có dấu và không dấu cho cùng một liên hệ trả về kết quả giống nhau
+        provenance: stated
+      - id: REQ-001.AC-03
+        pattern: state
+        state: từ khóa là chữ
+        response: kết quả xếp theo mức độ phù hợp, kết quả phù hợp hơn ở phía trên; xếp theo trường trước (Tên, rồi Username, rồi Email), trong cùng một trường mới xếp theo mức khớp (Khớp hoàn toàn, rồi Bắt đầu bằng từ khóa, rồi Chứa từ khóa)
+        provenance: stated
+      - id: REQ-001.AC-04
+        pattern: state
+        state: từ khóa là số
+        response: "ưu tiên theo trường: Số điện thoại, rồi IPPhone; trong cùng một trường: Bắt đầu bằng từ khóa, rồi Chứa từ khóa"
+        provenance: stated
+      - id: REQ-001.AC-05
+        pattern: unwanted
+        condition: từ khóa không khớp substring với Tên, Username, Email, Số điện thoại, IPPhone
+        response: hiển thị thông báo MSG-005
+        messages:
+          - MSG-005
+        provenance: stated
+      - id: REQ-001.AC-06
+        pattern: state
+        state: thanh tìm kiếm đang trống
+        response: hiển thị placeholder MSG-001
+        messages:
+          - MSG-001
+        provenance: stated
+      - id: REQ-001.AC-07
+        pattern: ubiquitous
+        response: thanh tìm kiếm cho phép nhập chữ, số (0–9) và các ký tự @ . _ -; các ký tự đặc biệt khác bị loại bỏ khỏi từ khóa theo REQ-001.AC-08
+        provenance: stated
+      - id: REQ-001.AC-08
+        pattern: ubiquitous
+        response: "với Họ tên và Username, hệ thống giữ nguyên các ký tự @ . _ - và loại bỏ khỏi từ khóa các ký tự đặc biệt còn lại . , ; : ! ? ' \" ( ) [ ] { } / \\ | + = * & ^ % $ # ~"
+        provenance: stated
+      - id: REQ-001.AC-09
+        pattern: ubiquitous
+        response: với Email, hệ thống giữ nguyên các ký tự @ . _ - và cho tìm theo toàn bộ hoặc một phần email (ví dụ nguyen.van@example.com, nguyen.van, @example.com đều có thể trả về kết quả phù hợp)
+        provenance: stated
+      - id: REQ-001.AC-10
+        pattern: ubiquitous
+        response: với Số điện thoại, hệ thống chỉ lưu và tìm kiếm trên chuỗi số, tự loại bỏ dấu cách, dấu gạch ngang, dấu ngoặc và dấu cộng (ví dụ +84 900 000 000, 84-900-000-000, 0900 000 000 và 0900000000 được hiểu là tương đương)
+        provenance: stated
+      - id: REQ-001.AC-11
+        pattern: unwanted
+        condition: người dùng nhập vượt quá 255 ký tự vào thanh tìm kiếm
+        response: hệ thống giới hạn tối đa 255 ký tự, không cho nhập thêm
+        provenance: stated
+      - id: REQ-001.AC-12
+        pattern: state
+        state: từ khóa chứa cả chữ và số (ví dụ "phòng 01")
+        response: xử lý như từ khóa chữ, tìm substring trên Tên, Username, Email
+        provenance: stated
+      - id: REQ-001.AC-13
+        pattern: event
+        trigger: người dùng nhấn nút Thiết lập lại
+        response: đưa giá trị của cả 3 thanh tìm kiếm (từ khóa, phòng ban, chức danh) về mặc định
+        provenance: stated
+      - id: REQ-001.AC-14
+        pattern: event
+        trigger: người dùng nhấn Enter trước khi hết 400 ms
+        response: hệ thống hủy chờ debounce và tìm ngay
+        provenance: confirmed
+  - id: REQ-002
+    kind: story
+    story:
+      who: người dùng
+      what: chọn một hoặc nhiều phòng ban/đơn vị để lọc danh sách liên hệ
+      why: thu hẹp kết quả về đúng đơn vị cần tìm
+    title: Lọc theo phòng ban / đơn vị
+    priority: P2
+    independentTest: Mở danh sách phòng ban, tick hai đơn vị, thấy kết quả chỉ gồm liên hệ thuộc hai đơn vị đó.
+    provenance: confirmed
+    fields:
+      - id: REQ-002.FLD-01
+        name: Bộ lọc phòng ban (dropdown + ô nhập)
+        type: text
+        mandatory: false
+        limits:
+          maxLength: 255
+        format: Khối A - Trung tâm B - Phòng C
+        default: Tất cả Phòng ban/Đơn vị (tick sẵn, nằm đầu danh sách)
+        provenance: stated
+    acceptanceCriteria:
+      - id: REQ-002.AC-01
+        pattern: event
+        trigger: người dùng nhấn vào dropdown Phòng ban
+        response: hiển thị danh sách đơn vị của ngân hàng (cấp 1 Khối, cấp 2 Trung tâm, cấp 3 Phòng ban) theo format "Khối A - Trung tâm B - Phòng C", mỗi dòng có checkbox; giá trị mặc định MSG-002 nằm đầu danh sách và được tick sẵn
+        messages:
+          - MSG-002
+        provenance: stated
+      - id: REQ-002.AC-02
+        pattern: event
+        trigger: người dùng tick chọn nhiều phòng ban trong dropdown (multi-select)
+        response: các phòng ban được chọn được đánh dấu bằng checkbox, hệ thống lọc kết quả theo tất cả phòng ban đã chọn
+        provenance: stated
+      - id: REQ-002.AC-03
+        pattern: event
+        trigger: người dùng bỏ tick MSG-002 và chọn phòng ban cụ thể
+        response: hệ thống chỉ lọc theo các phòng ban đã tick
+        messages:
+          - MSG-002
+        provenance: stated
+      - id: REQ-002.AC-04
+        pattern: event
+        trigger: người dùng tick lại MSG-002
+        response: bỏ chọn tất cả phòng ban cụ thể, trở về trạng thái mặc định hiển thị toàn bộ và tất cả các checkbox đều được tick
+        messages:
+          - MSG-002
+        provenance: stated
+      - id: REQ-002.AC-05
+        pattern: event
+        trigger: người dùng nhập từ 1 ký tự trở lên vào ô tìm kiếm phòng ban rồi ngừng gõ 400 ms
+        response: danh sách trong dropdown được lọc theo substring, hỗ trợ không dấu và không phân biệt hoa/thường, sắp xếp Khớp hoàn toàn, rồi Bắt đầu bằng từ khóa, rồi Chứa từ khóa; kết quả hiển thị ngay trong dropdown
+        provenance: stated
+      - id: REQ-002.AC-06
+        pattern: unwanted
+        condition: từ khóa trong ô tìm kiếm phòng ban không khớp đơn vị nào
+        response: hiển thị thông báo MSG-006 trong dropdown
+        messages:
+          - MSG-006
+        provenance: stated
+      - id: REQ-002.AC-07
+        pattern: ubiquitous
+        response: dropdown phòng ban hỗ trợ scroll; với danh sách rất dài, người dùng kết hợp ô tìm kiếm để lọc nhanh
+        provenance: stated
+      - id: REQ-002.AC-08
+        pattern: state
+        state: chưa chọn giá trị nào trong dropdown Phòng ban
+        response: hiển thị placeholder MSG-002
+        messages:
+          - MSG-002
+        provenance: stated
+      - id: REQ-002.AC-09
+        pattern: state
+        state: ô tìm kiếm phòng ban đang trống
+        response: hiển thị placeholder MSG-003
+        messages:
+          - MSG-003
+        provenance: stated
+      - id: REQ-002.AC-10
+        pattern: ubiquitous
+        response: ô tìm kiếm phòng ban cho phép nhập tên Khối, Trung tâm, Phòng ban với ký tự chữ và số (0–9) và loại bỏ mọi ký tự đặc biệt khác
+        provenance: stated
+      - id: REQ-002.AC-11
+        pattern: ubiquitous
+        response: "với Phòng ban, hệ thống loại bỏ khỏi từ khóa các ký tự đặc biệt . , ; : ! ? ' \" ( ) [ ] { } / \\ | + = * & ^ % $ # @ ~"
+        provenance: stated
+      - id: REQ-002.AC-12
+        pattern: unwanted
+        condition: người dùng nhập vượt quá 255 ký tự vào ô tìm kiếm phòng ban
+        response: hệ thống giới hạn tối đa 255 ký tự, không cho nhập thêm
+        provenance: stated
+      - id: REQ-002.AC-13
+        pattern: complex
+        state: người dùng đang nhập từ khóa trong ô tìm kiếm của dropdown
+        condition: một số option đã chọn không khớp từ khóa
+        response: lựa chọn độc lập với từ khóa; hệ thống vẫn lưu và áp dụng đầy đủ các option đã chọn kể cả option không nằm trong kết quả tìm kiếm hiện tại
+        provenance: stated
+      - id: REQ-002.AC-14
+        pattern: state
+        state: người dùng đã chọn một số option và đang xem kết quả tìm kiếm trong dropdown
+        response: các option đã chọn được ưu tiên hiển thị ở đầu danh sách kết quả; các option còn lại theo thứ tự mặc định
+        provenance: stated
+      - id: REQ-002.AC-15
+        pattern: event
+        trigger: người dùng xóa từ khóa trong ô tìm kiếm của dropdown
+        response: tất cả option đã chọn được giữ nguyên và hiển thị, đưa lên đầu danh sách
+        provenance: stated
+      - id: REQ-002.AC-16
+        pattern: state
+        state: người dùng đã nhập từ khóa chính, đã chọn phòng ban và đã chọn chức danh
+        response: hệ thống áp dụng tất cả điều kiện (AND) để lọc kết quả
+        provenance: stated
+  - id: REQ-003
+    kind: story
+    story:
+      who: người dùng
+      what: chọn một hoặc nhiều chức danh để lọc danh sách liên hệ
+      why: thu hẹp kết quả về đúng nhóm chức danh cần tìm
+    title: Lọc theo chức danh
+    priority: P2
+    independentTest: Mở danh sách chức danh, tick hai chức danh, thấy kết quả chỉ gồm liên hệ có hai chức danh đó.
+    provenance: confirmed
+    fields:
+      - id: REQ-003.FLD-01
+        name: Bộ lọc chức danh (dropdown + ô nhập)
+        type: text
+        mandatory: false
+        limits:
+          maxLength: 255
+        default: Tất cả Chức danh (tick sẵn, nằm đầu danh sách)
+        provenance: confirmed
+        format: tên chức danh của ngân hàng
+    acceptanceCriteria:
+      - id: REQ-003.AC-01
+        pattern: event
+        trigger: người dùng nhấn vào dropdown Chức danh
+        response: hiển thị danh sách chức danh của ngân hàng, mỗi dòng có checkbox; giá trị mặc định MSG-004 nằm đầu danh sách và được tick sẵn
+        messages:
+          - MSG-004
+        provenance: stated
+      - id: REQ-003.AC-02
+        pattern: event
+        trigger: người dùng tick chọn nhiều chức danh trong dropdown (multi-select)
+        response: các chức danh được chọn được đánh dấu, hệ thống lọc kết quả theo tất cả chức danh đã chọn
+        provenance: stated
+      - id: REQ-003.AC-03
+        pattern: event
+        trigger: người dùng nhập từ 1 ký tự trở lên vào ô tìm kiếm chức danh rồi ngừng gõ 400 ms
+        response: danh sách trong dropdown được lọc theo substring, hỗ trợ không dấu và không phân biệt hoa/thường, sắp xếp Khớp hoàn toàn, rồi Bắt đầu bằng từ khóa, rồi Chứa từ khóa; kết quả hiển thị ngay trong dropdown
+        provenance: stated
+      - id: REQ-003.AC-04
+        pattern: unwanted
+        condition: từ khóa trong ô tìm kiếm chức danh không khớp chức danh nào
+        response: hiển thị thông báo MSG-006 trong dropdown
+        messages:
+          - MSG-006
+        provenance: stated
+      - id: REQ-003.AC-05
+        pattern: ubiquitous
+        response: dropdown chức danh hỗ trợ scroll và lọc theo ô tìm kiếm khi danh sách rất dài
+        provenance: stated
+      - id: REQ-003.AC-06
+        pattern: state
+        state: chưa chọn giá trị nào trong dropdown Chức danh
+        response: hiển thị placeholder MSG-004
+        messages:
+          - MSG-004
+        provenance: stated
+      - id: REQ-003.AC-07
+        pattern: state
+        state: ô tìm kiếm chức danh đang trống
+        response: hiển thị placeholder MSG-003
+        messages:
+          - MSG-003
+        provenance: stated
+      - id: REQ-003.AC-08
+        pattern: ubiquitous
+        response: "ô tìm kiếm chức danh cho phép nhập từ khóa với ký tự chữ và số (0–9); ký tự đặc biệt . , ; : ! ? ' \" ( ) [ ] { } / \\ | + = * & ^ % $ # @ ~ bị loại bỏ"
+        provenance: stated
+      - id: REQ-003.AC-09
+        pattern: unwanted
+        condition: người dùng nhập vượt quá 255 ký tự vào ô tìm kiếm chức danh
+        response: hệ thống giới hạn tối đa 255 ký tự, không cho nhập thêm
+        provenance: stated
+      - id: REQ-003.AC-10
+        pattern: complex
+        state: người dùng đang nhập từ khóa trong ô tìm kiếm của dropdown
+        condition: một số option đã chọn không khớp từ khóa
+        response: lựa chọn độc lập với từ khóa; hệ thống vẫn lưu và áp dụng đầy đủ các option đã chọn kể cả option không nằm trong kết quả tìm kiếm hiện tại
+        provenance: stated
+      - id: REQ-003.AC-11
+        pattern: state
+        state: người dùng đã chọn một số option và đang xem kết quả tìm kiếm trong dropdown
+        response: các option đã chọn được ưu tiên hiển thị ở đầu danh sách kết quả; các option còn lại theo thứ tự mặc định
+        provenance: stated
+      - id: REQ-003.AC-12
+        pattern: event
+        trigger: người dùng xóa từ khóa trong ô tìm kiếm của dropdown
+        response: tất cả option đã chọn được giữ nguyên và hiển thị, đưa lên đầu danh sách
+        provenance: stated
+      - id: REQ-003.AC-13
+        pattern: event
+        trigger: người dùng bỏ tick MSG-004 và chọn chức danh cụ thể
+        response: hệ thống chỉ lọc theo các chức danh đã tick
+        messages:
+          - MSG-004
+        provenance: confirmed
+      - id: REQ-003.AC-14
+        pattern: event
+        trigger: người dùng tick lại MSG-004
+        response: bỏ chọn mọi chức danh cụ thể và trở về trạng thái mặc định, tất cả checkbox đều được tick
+        messages:
+          - MSG-004
+        provenance: confirmed
+  - id: REQ-004
+    kind: story
+    story:
+      who: người dùng
+      what: chuyển giữa các danh mục Tất cả liên hệ, Danh bạ của tôi, Danh sách yêu thích và Nhóm danh bạ từ thanh bên
+      why: chuyển nhanh giữa các danh mục liên hệ
+    title: Điều hướng danh mục danh bạ (thanh bên)
+    priority: P3
+    independentTest: Nhấn "Danh bạ của tôi" trên thanh bên, thấy danh sách chỉ gồm các liên hệ đã thêm vào danh bạ cá nhân.
+    provenance: confirmed
+    fields:
+      - id: REQ-004.FLD-01
+        name: Nút "Tất cả liên hệ"
+        type: text
+        mandatory: true
+        limits: none
+        format: tên nút kèm số lượng danh bạ của người dùng
+        provenance: confirmed
+        default: none
+      - id: REQ-004.FLD-02
+        name: Nút "Danh bạ của tôi"
+        type: text
+        mandatory: true
+        limits: none
+        format: tên nút kèm số lượng liên hệ
+        provenance: confirmed
+        default: none
+      - id: REQ-004.FLD-03
+        name: Nút "Danh sách yêu thích"
+        type: text
+        mandatory: true
+        limits: none
+        format: tên nút kèm số lượng
+        provenance: confirmed
+        default: none
+      - id: REQ-004.FLD-04
+        name: Nhóm danh bạ
+        type: text
+        mandatory: true
+        limits: none
+        format: tên nút kèm số lượng nhóm
+        provenance: confirmed
+        default: none
+    acceptanceCriteria:
+      - id: REQ-004.AC-01
+        pattern: event
+        trigger: người dùng nhấn nút "Tất cả liên hệ" trên thanh bên
+        response: hiển thị trang danh sách tất cả liên hệ; nút hiển thị kèm số lượng
+        provenance: stated
+      - id: REQ-004.AC-02
+        pattern: event
+        trigger: người dùng nhấn nút "Danh bạ của tôi" trên thanh bên
+        response: hiển thị trang các liên hệ đã thêm vào danh bạ cá nhân; nút hiển thị kèm số lượng
+        provenance: stated
+      - id: REQ-004.AC-03
+        pattern: event
+        trigger: người dùng nhấn nút "Danh sách yêu thích" trên thanh bên
+        response: hiển thị trang danh sách yêu thích; nút hiển thị kèm số lượng
+        provenance: stated
+      - id: REQ-004.AC-04
+        pattern: event
+        trigger: người dùng nhấn dropdown "Nhóm danh bạ" trên thanh bên
+        response: hiển thị danh sách các nhóm danh bạ của người dùng và cho chọn nhóm cần xem
+        provenance: stated
+      - id: REQ-004.AC-05
+        pattern: event
+        trigger: người dùng nhấn "Danh bạ của tôi" hoặc "Danh sách yêu thích" khi đang ở trang Tất cả liên hệ
+        response: hệ thống điều hướng tới trang danh sách tương ứng
+        provenance: stated
+      - id: REQ-004.AC-06
+        pattern: complex
+        trigger: người dùng chọn "Nhóm danh bạ"
+        state: người dùng mới chưa tạo nhóm danh bạ nào
+        response: hiển thị nút "Tạo nhóm mới"
+        provenance: stated
+  - id: REQ-005
+    kind: story
+    story:
+      who: người dùng
+      what: xem toàn bộ liên hệ của ngân hàng theo trang và thao tác nhanh trên từng dòng (sao chép số điện thoại và IPPhone, thêm/xóa liên hệ, thêm/bỏ yêu thích, chat Teams)
+      why: thao tác nhanh trên danh sách mà không phải mở từng liên hệ
+    title: Xem danh sách tất cả liên hệ
+    priority: P1
+    independentTest: Mở "Tất cả liên hệ", thấy danh sách phân trang; nhấn biểu tượng sao chép số điện thoại trên một dòng và dán ra được đúng số đó.
+    provenance: confirmed
+    fields:
+      - id: REQ-005.FLD-01
+        name: Ảnh đại diện
+        type: file
+        mandatory: true
+        limits: none
+        provenance: confirmed
+        format: URL ảnh
+        default: ảnh mặc định của hệ thống
+      - id: REQ-005.FLD-02
+        name: Họ tên và tài khoản
+        type: text
+        mandatory: true
+        provenance: confirmed
+        limits:
+          maxLength: 55
+        format: Họ tên (username)
+        default: none
+      - id: REQ-005.FLD-03
+        name: Chức danh
+        type: text
+        mandatory: true
+        provenance: confirmed
+        limits:
+          maxLength: 250
+        format: văn bản
+        default: none
+      - id: REQ-005.FLD-04
+        name: Phòng ban
+        type: text
+        mandatory: true
+        provenance: confirmed
+        limits:
+          maxLength: 250
+        format: văn bản
+        default: none
+      - id: REQ-005.FLD-05
+        name: Số điện thoại
+        type: text
+        mandatory: false
+        provenance: confirmed
+        limits:
+          maxLength: 15
+        format: như dữ liệu LDAP
+        default: none
+      - id: REQ-005.FLD-06
+        name: IPPhone
+        type: text
+        mandatory: false
+        provenance: confirmed
+        limits:
+          maxLength: 5
+        format: chuỗi số
+        default: none
+      - id: REQ-005.FLD-07
+        name: Phân trang
+        type: integer
+        mandatory: true
+        provenance: confirmed
+        limits:
+          min: 1
+        format: số trang
+        default: 1
+    acceptanceCriteria:
+      - id: REQ-005.AC-01
+        pattern: event
+        trigger: người dùng nhấn tab "Tất cả liên hệ"
+        response: hiển thị danh sách liên hệ phân trang, mỗi dòng có Ảnh, Họ tên, Username, Chức danh, Phòng ban, Số điện thoại, IPPhone; tab "Tất cả liên hệ" ở trạng thái được chọn
+        provenance: stated
+      - id: REQ-005.AC-02
+        pattern: event
+        trigger: người dùng rê chuột vào biểu tượng Số điện thoại trên dòng liên hệ
+        response: hiển thị tooltip MSG-007
+        messages:
+          - MSG-007
+        provenance: stated
+      - id: REQ-005.AC-03
+        pattern: event
+        trigger: người dùng rê chuột vào biểu tượng IPPhone trên dòng liên hệ
+        response: hiển thị tooltip MSG-008
+        messages:
+          - MSG-008
+        provenance: stated
+      - id: REQ-005.AC-04
+        pattern: event
+        trigger: người dùng nhấn biểu tượng yêu thích (trắng) trên dòng liên hệ
+        response: hiển thị thông báo MSG-013 và thêm liên hệ vào danh sách yêu thích của người dùng; biểu tượng chuyển sang màu cam
+        messages:
+          - MSG-013
+        provenance: stated
+      - id: REQ-005.AC-05
+        pattern: event
+        trigger: người dùng nhấn biểu tượng yêu thích (cam) trên dòng liên hệ
+        response: hiển thị thông báo MSG-014 và xóa liên hệ khỏi danh sách yêu thích của người dùng; biểu tượng chuyển sang màu trắng
+        messages:
+          - MSG-014
+        provenance: stated
+      - id: REQ-005.AC-06
+        pattern: event
+        trigger: người dùng nhấn biểu tượng xóa trên dòng liên hệ
+        response: hiển thị popup MSG-015 để xác nhận xóa
+        messages:
+          - MSG-015
+        provenance: stated
+      - id: REQ-005.AC-07
+        pattern: event
+        trigger: người dùng nhấn nút "Microsoft Teams" trên dòng liên hệ
+        response: hệ thống mở ứng dụng Teams nếu đã cài, nếu chưa thì mở bản web; nếu chưa đăng nhập thì chuyển về màn hình đăng nhập Teams, rồi điều hướng đến màn hình chat với tài khoản tương ứng
+        provenance: stated
+      - id: REQ-005.AC-08
+        pattern: state
+        state: liên hệ chưa nằm trong danh bạ của người dùng đăng nhập
+        response: dòng liên hệ hiển thị nút "Thêm liên hệ" và không hiển thị nút xóa
+        provenance: stated
+      - id: REQ-005.AC-09
+        pattern: state
+        state: liên hệ đã nằm trong danh bạ của người dùng đăng nhập
+        response: dòng liên hệ hiển thị nút xóa và không hiển thị nút "Thêm liên hệ"
+        provenance: confirmed
+      - id: REQ-005.AC-10
+        pattern: event
+        trigger: người dùng nhấn nút "Thêm liên hệ" trên dòng liên hệ
+        response: thêm liên hệ vào danh bạ cá nhân và hiển thị toast MSG-010
+        messages:
+          - MSG-010
+        provenance: stated
+      - id: REQ-005.AC-11
+        pattern: unwanted
+        condition: liên hệ không có dữ liệu Số điện thoại (do LDAP không có)
+        response: bỏ trống phần hiển thị Số điện thoại trên dòng và ẩn nút sao chép số điện thoại của liên hệ này
+        provenance: stated
+      - id: REQ-005.AC-12
+        pattern: event
+        trigger: người dùng nhấn sang trang khác trên phân trang, khi đang có bộ lọc hoặc từ khóa
+        response: hệ thống tải và hiển thị danh sách của trang đó (mỗi trang 20 liên hệ, sắp xếp mặc định theo họ tên A đến Z) mà không làm mất bộ lọc và từ khóa hiện tại
+        provenance: stated
+      - id: REQ-005.AC-13
+        pattern: ubiquitous
+        response: hệ thống hiển thị danh sách toàn bộ liên hệ của ngân hàng dưới dạng phân trang
+        provenance: stated
+      - id: REQ-005.AC-14
+        pattern: event
+        trigger: người dùng nhấn "Danh bạ của tôi" hoặc "Danh sách yêu thích"
+        response: hệ thống điều hướng tới trang danh sách tương ứng
+        provenance: stated
+      - id: REQ-005.AC-15
+        pattern: event
+        trigger: người dùng nhấn biểu tượng Số điện thoại trên dòng liên hệ
+        response: hệ thống sao chép Số điện thoại vào clipboard
+        provenance: stated
+      - id: REQ-005.AC-16
+        pattern: event
+        trigger: người dùng nhấn biểu tượng IPPhone trên dòng liên hệ
+        response: hệ thống sao chép IPPhone vào clipboard
+        provenance: stated
+      - id: REQ-005.AC-17
+        pattern: event
+        trigger: người dùng nhấn nút "Xác nhận xóa" trong popup xóa liên hệ
+        response: hệ thống xóa liên hệ khỏi danh bạ cá nhân và hiển thị toast MSG-012
+        messages:
+          - MSG-012
+        provenance: stated
+      - id: REQ-005.AC-18
+        pattern: unwanted
+        condition: liên hệ không có dữ liệu IPPhone
+        response: bỏ trống phần hiển thị IPPhone trên dòng và ẩn nút sao chép IPPhone của liên hệ này
+        provenance: confirmed
+      - id: REQ-005.AC-19
+        pattern: ubiquitous
+        response: số điện thoại hiển thị đúng như dữ liệu LDAP, không chuẩn hóa; nếu có nhiều số thì hiển thị và sao chép số đầu tiên
+        provenance: confirmed
+  - id: REQ-006
+    kind: story
+    story:
+      who: người dùng
+      what: xem chi tiết một liên hệ trong ngăn (drawer) và sao chép nhanh từng trường, thêm liên hệ hoặc gửi tin nhắn Teams
+      why: nắm đủ thông tin liên hệ của đồng nghiệp trong một màn hình và sao chép ngay khi cần
+    title: Xem chi tiết liên hệ
+    priority: P1
+    independentTest: Nhấn một dòng liên hệ trong kết quả tìm kiếm, thấy ngăn chi tiết có số điện thoại và IPPhone; nhấn biểu tượng sao chép cạnh số điện thoại và dán ra đúng số đó.
+    provenance: confirmed
+    fields:
+      - id: REQ-006.FLD-01
+        name: Ảnh đại diện
+        type: file
+        mandatory: true
+        limits: none
+        provenance: confirmed
+        format: URL ảnh
+        default: ảnh mặc định của hệ thống
+      - id: REQ-006.FLD-02
+        name: Tên người dùng
+        type: text
+        mandatory: true
+        limits:
+          maxLength: 55
+        provenance: confirmed
+        format: văn bản
+        default: none
+      - id: REQ-006.FLD-03
+        name: Số điện thoại
+        type: text
+        mandatory: false
+        limits:
+          maxLength: 15
+        provenance: confirmed
+        format: như dữ liệu LDAP
+        default: none
+      - id: REQ-006.FLD-04
+        name: IPPhone
+        type: text
+        mandatory: false
+        limits:
+          maxLength: 5
+        provenance: confirmed
+        format: chuỗi số
+        default: none
+      - id: REQ-006.FLD-05
+        name: Chức danh
+        type: text
+        mandatory: true
+        limits:
+          maxLength: 250
+        provenance: confirmed
+        format: văn bản
+        default: none
+      - id: REQ-006.FLD-06
+        name: Phòng ban
+        type: text
+        mandatory: true
+        limits:
+          maxLength: 250
+        provenance: confirmed
+        format: văn bản
+        default: none
+      - id: REQ-006.FLD-07
+        name: Email
+        type: text
+        mandatory: true
+        limits:
+          maxLength: 250
+        provenance: confirmed
+        format: địa chỉ email
+        default: none
+    acceptanceCriteria:
+      - id: REQ-006.AC-01
+        pattern: event
+        trigger: người dùng nhấn một dòng liên hệ trong danh sách bất kỳ (kết quả tìm kiếm, Tất cả liên hệ, Danh bạ của tôi, Danh sách yêu thích, chi tiết nhóm danh bạ)
+        response: hiển thị ngăn chi tiết có Ảnh, Tên, Chức danh, Phòng ban, Email, Số điện thoại, IPPhone
+        provenance: stated
+      - id: REQ-006.AC-02
+        pattern: event
+        trigger: người dùng rê chuột vào nút sao chép cạnh một trường (Chức danh, Phòng ban, Email, Số điện thoại, IPPhone)
+        response: hiển thị tooltip MSG-009
+        messages:
+          - MSG-009
+        provenance: stated
+      - id: REQ-006.AC-03
+        pattern: event
+        trigger: người dùng nhấn nút "Gửi tin nhắn"
+        response: hệ thống mở ứng dụng Teams nếu đã cài, nếu chưa thì mở bản web; nếu chưa đăng nhập thì chuyển về màn hình đăng nhập Teams, rồi điều hướng đến màn hình chat với tài khoản đó
+        provenance: stated
+      - id: REQ-006.AC-04
+        pattern: event
+        trigger: người dùng nhấn nút "Thêm liên hệ"
+        response: thêm liên hệ vào danh bạ và hiển thị toast MSG-010
+        messages:
+          - MSG-010
+        provenance: stated
+      - id: REQ-006.AC-05
+        pattern: event
+        trigger: người dùng nhấn nút "…"
+        response: hiển thị hai nút "Cập nhật nhóm danh bạ" và "Xóa liên hệ"
+        provenance: stated
+      - id: REQ-006.AC-06
+        pattern: event
+        trigger: người dùng nhấn nút "x" hoặc nút "Đóng"
+        response: ngăn chi tiết thu lại và hệ thống đưa người dùng về màn hình danh sách chính trước đó
+        provenance: stated
+      - id: REQ-006.AC-07
+        pattern: state
+        state: liên hệ chưa có trong danh bạ
+        response: hiển thị nút "Thêm liên hệ"
+        provenance: stated
+      - id: REQ-006.AC-08
+        pattern: state
+        state: liên hệ đã có trong danh bạ
+        response: ẩn nút "Thêm liên hệ"
+        provenance: stated
+      - id: REQ-006.AC-09
+        pattern: unwanted
+        condition: dữ liệu LDAP của liên hệ trống (không có Số điện thoại, không có IPPhone)
+        response: các trường Số điện thoại, IPPhone không hiển thị và nút sao chép của các trường không có dữ liệu bị ẩn
+        provenance: stated
+      - id: REQ-006.AC-10
+        pattern: state
+        state: người dùng đang xem chi tiết liên hệ của chính mình
+        response: các nút "Thêm liên hệ", "Xóa liên hệ", "Thêm yêu thích" không hiển thị; nút "Gửi tin nhắn" vẫn hiển thị
+        provenance: stated
+      - id: REQ-006.AC-11
+        pattern: complex
+        trigger: người dùng chọn "Nhóm danh bạ"
+        state: người dùng mới chưa tạo nhóm danh bạ nào
+        response: hiển thị nút "Tạo nhóm mới"; chỉ khi người dùng nhấn nút này mới chuyển tới trang tạo nhóm
+        provenance: stated
+      - id: REQ-006.AC-12
+        pattern: event
+        trigger: người dùng nhấn nút sao chép cạnh một trường (Chức danh, Phòng ban, Email, Số điện thoại, IPPhone)
+        response: dữ liệu của trường tương ứng được sao chép vào clipboard
+        provenance: stated
+  - id: REQ-007
+    kind: story
+    story:
+      who: người dùng
+      what: thấy số điện thoại và IPPhone của nhân viên, lấy từ nguồn dữ liệu LDAP bên cạnh hệ thống nhân sự
+      why: hệ thống nhân sự hiện chưa cung cấp hai thông tin này
+    title: Nguồn dữ liệu LDAP cho số điện thoại và IPPhone
+    priority: P1
+    independentTest: Chọn một nhân viên có dữ liệu LDAP, thấy số điện thoại và IPPhone đúng với nguồn.
+    provenance: confirmed
+    acceptanceCriteria:
+      - id: REQ-007.AC-01
+        pattern: ubiquitous
+        response: số điện thoại và IPPhone của liên hệ lấy từ LDAP
+        provenance: confirmed
+      - id: REQ-007.AC-02
+        pattern: ubiquitous
+        response: dữ liệu LDAP được làm mới theo chu kỳ 24 giờ, không truy vấn thời gian thực
+        provenance: confirmed
+      - id: REQ-007.AC-03
+        pattern: ubiquitous
+        response: tên, username, email, chức danh và phòng ban của liên hệ vẫn lấy từ hệ thống nhân sự
+        provenance: confirmed
+  - id: REQ-008
+    kind: constraint
+    title: Hiệu năng truy vấn khi chọn nhiều bộ lọc
+    priority: P2
+    independentTest: Chọn rất nhiều phòng ban và chức danh, đo thời gian phản hồi của kết quả.
+    provenance: confirmed
+    acceptanceCriteria:
+      - id: REQ-008.AC-01
+        pattern: complex
+        trigger: người dùng áp dụng các lựa chọn
+        state: người dùng chọn rất nhiều phòng ban hoặc chức danh cùng lúc
+        response: hệ thống áp dụng tất cả lựa chọn; với tối đa 50 phòng ban hoặc chức danh được chọn, 95% yêu cầu lọc phản hồi trong 1,5 giây
+        provenance: stated
+messages:
+  - id: MSG-001
+    kind: ui-text
+    text: Tìm kiếm tên, username, email, số điện thoại, IPPhone
+    provenance: stated
+  - id: MSG-002
+    kind: ui-text
+    text: Tất cả Phòng ban/Đơn vị
+    provenance: stated
+  - id: MSG-003
+    kind: ui-text
+    text: Nhập từ khóa
+    provenance: stated
+  - id: MSG-004
+    kind: ui-text
+    text: Tất cả chức danh
+    provenance: stated
+  - id: MSG-005
+    kind: notice
+    text: Không tìm thấy kết quả phù hợp.
+    provenance: stated
+  - id: MSG-006
+    kind: notice
+    text: Không có kết quả phù hợp.
+    provenance: stated
+  - id: MSG-007
+    kind: ui-text
+    text: Sao chép số điện thoại
+    provenance: stated
+  - id: MSG-008
+    kind: ui-text
+    text: Sao chép IPPhone
+    provenance: stated
+  - id: MSG-009
+    kind: ui-text
+    text: Sao chép thông tin
+    provenance: stated
+  - id: MSG-010
+    kind: notice
+    text: Thêm vào danh bạ thành công.
+    provenance: stated
+  - id: MSG-012
+    kind: notice
+    text: Xóa liên hệ thành công.
+    provenance: stated
+  - id: MSG-013
+    kind: notice
+    text: Đã thêm {contactName} vào danh sách yêu thích.
+    provenance: stated
+  - id: MSG-014
+    kind: notice
+    text: Đã bỏ {contactName} khỏi danh sách yêu thích.
+    provenance: stated
+  - id: MSG-015
+    kind: ui-text
+    text: Xóa liên hệ
+    provenance: stated
+supportingMaterial:
+  - id: SUP-001
+    kind: link
+    title: Thiết kế giao diện (Figma)
+    note: "liên kết được giữ kín; còn một việc treo: cập nhật thiết kế"
+  - id: SUP-002
+    kind: image
+    title: Sơ đồ quy trình nghiệp vụ
+    note: ảnh được giữ kín
+  - id: SUP-003
+    kind: image
+    title: Mockup thanh tìm kiếm
+    note: ảnh được giữ kín
+  - id: SUP-004
+    kind: image
+    title: Biểu tượng nút Thiết lập lại
+    note: ảnh được giữ kín
+  - id: SUP-005
+    kind: image
+    title: Mockup danh sách tất cả liên hệ
+    note: ảnh được giữ kín
+  - id: SUP-006
+    kind: image
+    title: Biểu tượng yêu thích (trắng)
+    note: ảnh được giữ kín
+  - id: SUP-007
+    kind: image
+    title: Biểu tượng yêu thích (cam)
+    note: ảnh được giữ kín
+  - id: SUP-008
+    kind: image
+    title: Biểu tượng xóa liên hệ
+    note: ảnh được giữ kín
+  - id: SUP-009
+    kind: image
+    title: Mockup ngăn chi tiết liên hệ
+    note: ảnh được giữ kín
+  - id: SUP-010
+    kind: note
+    title: Mô tả 10 bước quy trình
+    note: Hành vi hiện có (chọn tab, xem và tìm liên hệ, thêm liên hệ, yêu thích, lưu cơ sở dữ liệu); không phải yêu cầu của thay đổi này.
+  - id: SUP-011
+    kind: note
+    title: "Thuật ngữ: HRIS, LDAP, SĐT, cổng nội bộ"
+  - id: SUP-012
+    kind: document
+    title: BRD trước đó của module Danh bạ
+    note: không đính kèm
+openQuestions:
+  - id: OQ-001
+    kind: question
+    question: Trường nào lấy từ LDAP, trường nào vẫn lấy từ hệ thống nhân sự? Ưu tiên nguồn nào khi dữ liệu xung đột? Đồng bộ thời gian thực hay cache theo chu kỳ?
+    relatesTo:
+      - REQ-007
+      - REQ-006
+      - REQ-005
+    raisedBy: Reviewer A
+    resolvedBy: DEC-20261129-d001
+  - id: OQ-002
+    kind: question
+    question: Nếu người dùng nhấn Enter trước khi hết 400 ms thì có gọi tìm kiếm ngay không?
+    relatesTo:
+      - REQ-001
+      - REQ-002
+      - REQ-003
+    raisedBy: Reviewer A
+    resolvedBy: DEC-20261129-d002
+  - id: OQ-003
+    kind: reviewer-conflict
+    question: 'Có cho các ký tự _ . @ không (username có dạng ten_dang_nhap)? Tài liệu mâu thuẫn: thanh chính cho "ký tự đặc biệt", ô phòng ban và chức danh chỉ cho chữ và số, REQ-001.AC-08 loại bỏ . và @ khỏi Họ tên và Username.'
+    relatesTo:
+      - REQ-001
+      - REQ-002
+      - REQ-003
+    raisedBy: Reviewer B
+    resolvedBy: DEC-20261129-d003
+  - id: OQ-004
+    kind: question
+    question: "Khớp một phần (substring) có thể tạo quá nhiều kết quả và chậm với dữ liệu toàn ngân hàng: cần giới hạn hoặc phân trang gợi ý và chỉ mục tìm kiếm."
+    relatesTo:
+      - REQ-001
+    raisedBy: Reviewer A
+    resolvedBy: DEC-20261129-d004
+  - id: OQ-005
+    kind: question
+    question: Thứ tự ưu tiên giữa tên, username, email, SĐT/IPPhone, chức danh, phòng ban là gì? Tài liệu chỉ nêu tên, username, email (từ khóa chữ) và SĐT, IPPhone (từ khóa số); chưa nói xếp theo trường trước hay theo mức khớp trước, và chức danh, phòng ban có được tìm bằng từ khóa chính không.
+    relatesTo:
+      - REQ-001
+    raisedBy: Reviewer B
+    resolvedBy: DEC-20261129-d005
+  - id: OQ-006
+    kind: question
+    question: Số liệu mỗi trang mặc định, cách giữ bộ lọc khi đổi trang và thứ tự sắp xếp mặc định là gì? (Tài liệu chỉ trả lời "cho vào thiết kế".)
+    relatesTo:
+      - REQ-005
+    raisedBy: Reviewer A
+    resolvedBy: DEC-20261129-d006
+  - id: OQ-007
+    kind: question
+    question: "Định dạng hiển thị số điện thoại: giữ nguyên dữ liệu LDAP hay chuẩn hóa? Nếu có nhiều số thì hiển thị số nào, có cho sao chép từng số không?"
+    relatesTo:
+      - REQ-005
+      - REQ-006
+    raisedBy: Reviewer A
+    resolvedBy: DEC-20261129-d007
+  - id: OQ-008
+    kind: question
+    question: "Nút Teams mở bằng web hay ứng dụng? Đề xuất: nếu chưa có ứng dụng thì sang web, nếu chưa đăng nhập thì chuyển về màn hình đăng nhập Teams."
+    relatesTo:
+      - REQ-005
+      - REQ-006
+    raisedBy: Reviewer A
+    resolvedBy: DEC-20261129-d008
+  - id: OQ-009
+    kind: question
+    question: Với chức danh, tick lại "Tất cả Chức danh" sẽ làm gì? Tài liệu chỉ mô tả cho phòng ban.
+    relatesTo:
+      - REQ-003
+    resolvedBy: DEC-20261129-d009
+  - id: OQ-010
+    kind: reviewer-conflict
+    question: 'Với liên hệ là chính người đăng nhập: Reviewer A đề xuất ẩn "Thêm liên hệ", "Xóa liên hệ", "Thêm yêu thích" và vẫn cho gửi tin nhắn, nhưng tài liệu còn nói "Gửi tin nhắn" và "Thêm liên hệ" vẫn hiển thị và hoạt động như bình thường.'
+    relatesTo:
+      - REQ-006
+    raisedBy: Reviewer A
+    resolvedBy: DEC-20261129-d00a
+  - id: OQ-011
+    kind: question
+    question: 'Người dùng mới chưa có nhóm bấm "Nhóm danh bạ": bảng thành phần nói dẫn đến trang tạo nhóm mới, kịch bản thay thế nói hiển thị nút "Tạo nhóm mới". Hành vi nào đúng?'
+    relatesTo:
+      - REQ-004
+      - REQ-006
+    resolvedBy: DEC-20261129-d00b
+  - id: OQ-012
+    kind: question
+    question: Giới hạn số điện thoại 10 ký tự (đề xuất của người xem xét là 11) có thể chưa đủ nếu dữ liệu có mã quốc gia, dấu cách hoặc định dạng LDAP khác. Cần kiểm tra dữ liệu thật.
+    relatesTo:
+      - REQ-006.FLD-03
+    raisedBy: Reviewer A
+    resolvedBy: DEC-20261129-d00c
+  - id: OQ-013
+    kind: missing-document
+    question: BRD trước đó của module Danh bạ được liệt kê là tài liệu liên quan nhưng không đính kèm; hành vi hiện có (yêu thích, nhóm, thêm liên hệ) chỉ được nhắc lại.
+    relatesTo:
+      - REQ-004
+      - REQ-005
+      - REQ-006
+    resolvedBy: DEC-20261129-d00d
+  - id: OQ-014
+    kind: question
+    question: '"Không ảnh hưởng tốc độ phản hồi" không có ngưỡng đo được: độ trễ mục tiêu và số lựa chọn tối đa là bao nhiêu?'
+    relatesTo:
+      - REQ-008
+    resolvedBy: DEC-20261129-d00e
+  - id: OQ-015
+    kind: question
+    question: "Văn bản thông báo không nhất quán: MSG-005 và MSG-006 (không tìm thấy / không có kết quả), hai văn bản toast xóa cho cùng một thao tác, MSG-010 khác nhau dấu chấm cuối, MSG-004 viết hoa khác nhau giữa placeholder và giá trị mặc định."
+    relatesTo:
+      - MSG-004
+      - MSG-005
+      - MSG-006
+      - MSG-010
+      - MSG-012
+    resolvedBy: DEC-20261129-d00f
+  - id: OQ-016
+    kind: question
+    question: Bảng thành phần dòng liên hệ có IPPhone nhưng REQ-005.AC-01 không liệt kê IPPhone trên dòng.
+    relatesTo:
+      - REQ-005.AC-01
+      - REQ-005.FLD-06
+    resolvedBy: DEC-20261129-d010
+  - id: OQ-017
+    kind: question
+    question: >-
+      Quy tắc xếp hạng theo chữ và theo số cùng việc hỗ trợ tìm không dấu đã được BA bổ sung vào
+      tài liệu sau góp ý của người xem xét, nhưng chưa ghi lý do chọn quy tắc này.
+    relatesTo:
+      - REQ-001
+      - REQ-001.AC-03
+      - REQ-001.AC-04
+    raisedBy: Reviewer A
+    resolvedBy: DEC-20261129-d012
+  - id: OQ-018
+    kind: question
+    question: >-
+      Việc đổi placeholder thành tooltip khi rê chuột vào nút sao chép số điện thoại và IPPhone
+      trên dòng liên hệ đã được áp dụng trong tài liệu theo góp ý, nhưng chưa ghi lý do và người
+      quyết định.
+    relatesTo:
+      - REQ-005.AC-02
+      - REQ-005.AC-03
+      - MSG-007
+      - MSG-008
+    raisedBy: Reviewer A
+    resolvedBy: DEC-20261129-d013

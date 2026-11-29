@@ -1,0 +1,17 @@
+schemaVersion: 1
+id: DEC-20261129-d00b
+feature: directory-search
+what: Người dùng chưa có nhóm bấm "Nhóm danh bạ" thấy nút "Tạo nhóm mới"; bấm nút này mới chuyển tới trang tạo nhóm.
+raisedBy: BA
+decidedBy: Business owner
+why: "[fixture-only] hai chỗ trong tài liệu chọn cùng một hành vi"
+rejected:
+  - option: tự chuyển tới trang tạo nhóm
+    why: bất ngờ với người chỉ muốn xem
+resolves:
+  - OQ-011
+relatesTo:
+  - REQ-004
+  - REQ-006
+createdAt: 2026-11-29T10:11:00Z
+provenance: stated

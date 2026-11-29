@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: DEC-20261129-d00a
+feature: directory-search
+what: Với liên hệ là chính người đăng nhập, ngăn chi tiết vẫn mở nhưng ẩn "Thêm liên hệ", "Xóa liên hệ", "Thêm yêu thích"; "Gửi tin nhắn" vẫn hiển thị.
+raisedBy: Reviewer A
+decidedBy: Business owner
+why: "[fixture-only] thêm hoặc xóa chính mình khỏi danh bạ không có ý nghĩa; Teams cho phép nhắn cho chính mình"
+rejected:
+  - option: giữ mọi nút như tài liệu cũ
+    why: thao tác vô nghĩa
+resolves:
+  - OQ-010
+relatesTo:
+  - REQ-006
+createdAt: 2026-11-29T10:10:00Z
+provenance: stated

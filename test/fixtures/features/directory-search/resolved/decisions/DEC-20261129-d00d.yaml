@@ -1,0 +1,18 @@
+schemaVersion: 1
+id: DEC-20261129-d00d
+feature: directory-search
+what: Hành vi yêu thích, nhóm danh bạ và thêm liên hệ đã có nằm ngoài phạm vi Contract này; Contract chỉ mô tả nút và thông báo hiển thị trên màn hình cải tiến.
+raisedBy: BA
+decidedBy: Business owner
+why: "[fixture-only] BRD trước đó không đính kèm; tránh đặc tả lại chức năng đang chạy"
+rejected:
+  - option: đính kèm BRD cũ và đặc tả lại
+    why: ngoài phạm vi
+resolves:
+  - OQ-013
+relatesTo:
+  - REQ-004
+  - REQ-005
+  - REQ-006
+createdAt: 2026-11-29T10:13:00Z
+provenance: stated

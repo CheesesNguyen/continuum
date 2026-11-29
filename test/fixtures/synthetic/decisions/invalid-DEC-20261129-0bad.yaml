@@ -1,0 +1,15 @@
+# Synthetic invalid Decision: no `why` (CTRT-05 requires it), a misspelt key `decidedby`, a
+# non-UTC timestamp and an integer version in the classification. Each must be rejected.
+schemaVersion: 1
+id: DEC-20261129-0bad
+feature: password-reset
+what: Reset links expire after 30 minutes.
+raisedBy: Tester
+decidedby: BA
+createdAt: 2026-11-29T10:15:00+07:00
+provenance: stated
+classification:
+  from: 1
+  to: v2
+  items: [REQ-002.AC-01]
+  outcome: change

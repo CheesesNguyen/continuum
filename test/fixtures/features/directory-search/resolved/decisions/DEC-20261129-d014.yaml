@@ -1,0 +1,36 @@
+schemaVersion: 1
+id: DEC-20261129-d014
+feature: directory-search
+what: >-
+  Bổ sung các thuộc tính còn thiếu của Field để bộ dữ liệu mẫu đầy đủ: định dạng và giá trị mặc định,
+  giới hạn độ dài của thông tin liên hệ, số điện thoại và IPPhone không bắt buộc (khớp tiêu chí khi LDAP không có dữ liệu),
+  và trang hiện tại của phân trang là số nguyên từ 1.
+raisedBy: BA
+decidedBy: Business owner
+why: "[fixture-only] Readiness Gate yêu cầu mọi Field có đủ năm thuộc tính; các giá trị này do bộ dữ liệu mẫu đặt ra, không có trong tài liệu gốc"
+rejected:
+  - option: để trống các thuộc tính còn thiếu
+    why: Readiness Gate không qua được
+relatesTo:
+  - REQ-001.FLD-01
+  - REQ-003.FLD-01
+  - REQ-004.FLD-01
+  - REQ-004.FLD-02
+  - REQ-004.FLD-03
+  - REQ-004.FLD-04
+  - REQ-005.FLD-01
+  - REQ-005.FLD-02
+  - REQ-005.FLD-03
+  - REQ-005.FLD-04
+  - REQ-005.FLD-05
+  - REQ-005.FLD-06
+  - REQ-005.FLD-07
+  - REQ-006.FLD-01
+  - REQ-006.FLD-02
+  - REQ-006.FLD-03
+  - REQ-006.FLD-04
+  - REQ-006.FLD-05
+  - REQ-006.FLD-06
+  - REQ-006.FLD-07
+createdAt: 2026-11-29T10:20:00Z
+provenance: stated

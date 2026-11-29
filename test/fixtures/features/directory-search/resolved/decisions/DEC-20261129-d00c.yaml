@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: DEC-20261129-d00c
+feature: directory-search
+what: Giới hạn Số điện thoại là 15 ký tự, IPPhone giữ 5 ký tự.
+raisedBy: Reviewer A
+decidedBy: Tech lead
+why: "[fixture-only] dữ liệu mẫu có mã quốc gia và dấu cách; 10 hoặc 11 ký tự không đủ"
+rejected:
+  - option: 11 ký tự theo đề xuất
+    why: vẫn thiếu khi có mã quốc gia và dấu cách
+resolves:
+  - OQ-012
+relatesTo:
+  - REQ-006.FLD-03
+createdAt: 2026-11-29T10:12:00Z
+provenance: stated

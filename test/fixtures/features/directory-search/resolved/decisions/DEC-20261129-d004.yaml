@@ -1,0 +1,18 @@
+schemaVersion: 1
+id: DEC-20261129-d004
+feature: directory-search
+what: Danh sách gợi ý hiển thị tối đa 10 kết quả. Chỉ mục tìm kiếm là chi tiết triển khai, không thuộc Contract.
+raisedBy: Reviewer A
+decidedBy: Tech lead
+why: "[fixture-only] giới hạn số kết quả giữ thời gian phản hồi ổn định với dữ liệu toàn ngân hàng"
+rejected:
+  - option: không giới hạn gợi ý
+    why: chậm và quá dài
+  - option: đưa chỉ mục vào Contract
+    why: là lựa chọn kỹ thuật
+resolves:
+  - OQ-004
+relatesTo:
+  - REQ-001
+createdAt: 2026-11-29T10:04:00Z
+provenance: stated

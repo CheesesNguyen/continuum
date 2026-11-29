@@ -1,0 +1,178 @@
+# Oracle for the Readiness Gate on as-found/ (P1-21): the Gate must report exactly these failures
+# (compare as a set of {rule, itemId}; the order below is the order the generating script found them).
+# resolved/ must report none. Derived by script from the file, then reviewed by hand, before the Gate
+# existed; the format may change when P1-12 and P1-13 settle the report.
+feature: directory-search
+as_found:
+  ok: false
+  failureCount: 53
+  countsByRule:
+    field-complete: 20
+    requirement-coverage: 4
+    message-refs: 1
+    open-questions: 18
+    provenance: 10
+  failures:
+    - rule: field-complete
+      itemId: REQ-001.FLD-01
+      reason: "missing: default"
+    - rule: field-complete
+      itemId: REQ-003.FLD-01
+      reason: "missing: format"
+    - rule: requirement-coverage
+      itemId: REQ-004
+      reason: "story missing: why"
+    - rule: field-complete
+      itemId: REQ-004.FLD-01
+      reason: "missing: default"
+    - rule: field-complete
+      itemId: REQ-004.FLD-02
+      reason: "missing: default"
+    - rule: field-complete
+      itemId: REQ-004.FLD-03
+      reason: "missing: default"
+    - rule: field-complete
+      itemId: REQ-004.FLD-04
+      reason: "missing: default"
+    - rule: requirement-coverage
+      itemId: REQ-005
+      reason: "story missing: why"
+    - rule: field-complete
+      itemId: REQ-005.FLD-01
+      reason: "missing: format,default"
+    - rule: field-complete
+      itemId: REQ-005.FLD-02
+      reason: "missing: limits,format,default"
+    - rule: field-complete
+      itemId: REQ-005.FLD-03
+      reason: "missing: limits,format,default"
+    - rule: field-complete
+      itemId: REQ-005.FLD-04
+      reason: "missing: limits,format,default"
+    - rule: field-complete
+      itemId: REQ-005.FLD-05
+      reason: "missing: limits,format,default"
+    - rule: field-complete
+      itemId: REQ-005.FLD-06
+      reason: "missing: limits,format,default"
+    - rule: field-complete
+      itemId: REQ-005.FLD-07
+      reason: "missing: limits,format,default"
+    - rule: requirement-coverage
+      itemId: REQ-006
+      reason: "story missing: why"
+    - rule: field-complete
+      itemId: REQ-006.FLD-01
+      reason: "missing: format,default"
+    - rule: field-complete
+      itemId: REQ-006.FLD-02
+      reason: "missing: format,default"
+    - rule: field-complete
+      itemId: REQ-006.FLD-03
+      reason: "missing: format,default"
+    - rule: field-complete
+      itemId: REQ-006.FLD-04
+      reason: "missing: format,default"
+    - rule: field-complete
+      itemId: REQ-006.FLD-05
+      reason: "missing: format,default"
+    - rule: field-complete
+      itemId: REQ-006.FLD-06
+      reason: "missing: format,default"
+    - rule: field-complete
+      itemId: REQ-006.FLD-07
+      reason: "missing: format,default"
+    - rule: requirement-coverage
+      itemId: REQ-007
+      reason: no acceptance criterion
+    - rule: message-refs
+      itemId: MSG-011
+      reason: unused
+    - rule: open-questions
+      itemId: OQ-001
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-002
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-003
+      reason: unresolved reviewer-conflict
+    - rule: open-questions
+      itemId: OQ-004
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-005
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-006
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-007
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-008
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-009
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-010
+      reason: unresolved reviewer-conflict
+    - rule: open-questions
+      itemId: OQ-011
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-012
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-013
+      reason: unresolved missing-document
+    - rule: open-questions
+      itemId: OQ-014
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-015
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-016
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-017
+      reason: unresolved
+    - rule: open-questions
+      itemId: OQ-018
+      reason: unresolved
+    - rule: provenance
+      itemId: REQ-001
+      reason: ai-inferred
+    - rule: provenance
+      itemId: REQ-002
+      reason: ai-inferred
+    - rule: provenance
+      itemId: REQ-003
+      reason: ai-inferred
+    - rule: provenance
+      itemId: REQ-003.AC-13
+      reason: ai-inferred
+    - rule: provenance
+      itemId: REQ-004
+      reason: ai-inferred
+    - rule: provenance
+      itemId: REQ-005
+      reason: ai-inferred
+    - rule: provenance
+      itemId: REQ-005.AC-09
+      reason: ai-inferred
+    - rule: provenance
+      itemId: REQ-006
+      reason: ai-inferred
+    - rule: provenance
+      itemId: REQ-007
+      reason: ai-inferred
+    - rule: provenance
+      itemId: REQ-008
+      reason: ai-inferred
+
+resolved:
+  ok: true
+  failureCount: 0

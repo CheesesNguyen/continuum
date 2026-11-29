@@ -1,0 +1,171 @@
+# Draft oracle for Fixture B (SC6, CTRT-08): how `diff` should classify v1 -> v2.
+# NOT confirmed by a BA. The oracle test (P1-20) skips with a reason while status is draft and
+# fails if status is confirmed without confirmedBy.
+# `aspects` are the changed part names `diff` reports (or `added` / `removed`); the prose is in `rationale`.
+status: draft
+confirmedBy: null
+confirmedOn: null
+from: v1
+to: v2
+# Default rule: any edit to AC wording, constraints or scope is a change; only the allowlist
+# (Supporting material, Open Question added or resolved, ...) or a downgrade Decision gives clarification.
+items:
+  - id: REQ-001.AC-01
+    aspects: [state]
+    expected: change
+    rationale: Scope narrowed to normal bookings; a series booking is no longer covered by this rule.
+    inChangeLog: false
+  - id: REQ-001.AC-02
+    aspects: [condition]
+    expected: change
+    rationale: Scope narrowed to normal bookings; the no-cancel-after-start outcome is no longer stated for a series.
+    inChangeLog: false
+  - id: REQ-001.AC-07
+    aspects: [added]
+    expected: change
+    rationale: Cancelling a series cancels the whole series and sends a new email.
+    inChangeLog: false
+  - id: REQ-001.AC-08
+    aspects: [added]
+    expected: change
+    rationale: New constraint, a single session cannot be cancelled; a test must see it refused.
+    inChangeLog: false
+  - id: REQ-002.AC-06
+    aspects: [added]
+    expected: change
+    rationale: New 8 working-hour reminder trigger and a third email.
+    inChangeLog: false
+  - id: REQ-002.AC-07
+    aspects: [added]
+    expected: change
+    rationale: New suppression rule for the 30 and 10 minute reminders.
+    inChangeLog: false
+  - id: REQ-002.AC-08
+    aspects: [added]
+    expected: change
+    rationale: New per-session reminder rule for series.
+    inChangeLog: false
+  - id: REQ-002.AC-09
+    aspects: [added]
+    expected: change
+    rationale: A series needs check in at the first session only.
+    inChangeLog: false
+  - id: REQ-002.AC-10
+    aspects: [added]
+    expected: change
+    rationale: Checking in at a later session activates the series.
+    inChangeLog: false
+  - id: REQ-003.AC-07
+    aspects: [added]
+    expected: change
+    rationale: New auto-cancel of the first series session.
+    inChangeLog: false
+  - id: REQ-003.AC-08
+    aspects: [added]
+    expected: change
+    rationale: New auto-cancel of any not-yet-activated session.
+    inChangeLog: false
+  - id: REQ-003.AC-09
+    aspects: [added]
+    expected: change
+    rationale: A series counts as one booking and one violation.
+    inChangeLog: false
+  - id: REQ-003.AC-10
+    aspects: [added]
+    expected: change
+    rationale: Later missed sessions in the same series add no violation.
+    inChangeLog: false
+  - id: REQ-004.AC-07
+    aspects: [added]
+    expected: change
+    rationale: Check out is per session, never for the whole series.
+    inChangeLog: false
+  - id: REQ-005.AC-02
+    aspects: [state]
+    expected: change
+    rationale: Check in button milestones go from 30/10 minutes to 8 working hours/30/10, observable by a test.
+    inChangeLog: false
+  - id: REQ-005.AC-05
+    aspects: [added]
+    expected: change
+    rationale: New "Check out buổi hiện tại" button for a series, with a tooltip.
+    inChangeLog: false
+  - id: REQ-005.AC-06
+    aspects: [added]
+    expected: change
+    rationale: New "Hủy chuỗi đặt phòng" button, shown for a series only.
+    inChangeLog: false
+  - id: REQ-005.AC-07
+    aspects: [added]
+    expected: change
+    rationale: New series information panel on the booking detail.
+    inChangeLog: false
+  - id: REQ-005.AC-08
+    aspects: [added]
+    expected: change
+    rationale: Split out of REQ-005.AC-05, the click on "Check out buổi hiện tại" opens the early check-out confirmation.
+    inChangeLog: false
+  - id: REQ-006.AC-01
+    aspects: [response]
+    expected: change
+    rationale: The set of status values and the colours a tester checks both change.
+    inChangeLog: false
+  - id: MSG-010
+    aspects: [text]
+    expected: change
+    rationale: Exact prompt text is checked by REQ-004.AC-05; possibly a wording-only edit, see downgradeCandidates.
+    inChangeLog: false
+  - id: MSG-011
+    aspects: [text]
+    expected: change
+    rationale: A warning the user saw ("không thể hoàn tác") is gone; the old text would fail REQ-004.AC-05.
+    inChangeLog: false
+  - id: MSG-017
+    aspects: [added]
+    expected: change
+    rationale: New series cancellation email, referenced by REQ-001.AC-07.
+    inChangeLog: false
+  - id: MSG-018
+    aspects: [added]
+    expected: change
+    rationale: New 8 working-hour reminder email, referenced by REQ-002.AC-06.
+    inChangeLog: false
+  - id: MSG-019
+    aspects: [added]
+    expected: change
+    rationale: New tooltip, referenced by REQ-005.AC-05.
+    inChangeLog: false
+  - id: MSG-020
+    aspects: [added]
+    expected: change
+    rationale: New series information panel text, referenced by REQ-005.AC-07.
+    inChangeLog: false
+  - id: SUP-001
+    aspects: [ref]
+    expected: clarification
+    rationale: Supporting material never decides pass or fail; only the design link anchor differs.
+    inChangeLog: false
+  # Open Questions added by the drafter while writing v2, not edits made by the BA.
+  - id: OQ-002
+    aspects: [added]
+    expected: clarification
+    rationale: Adding an Open Question changes no AC outcome; it blocks the Readiness Gate until resolved.
+    inChangeLog: null
+  - id: OQ-003
+    aspects: [added]
+    expected: clarification
+    rationale: Same as OQ-002.
+    inChangeLog: null
+  - id: OQ-004
+    aspects: [added]
+    expected: clarification
+    rationale: Same as OQ-002.
+    inChangeLog: null
+# Downgrades the BA might accept. Not recorded as Decision files: nobody has decided them, so a
+# Decision file would be invented. If the BA accepts one, add the Decision (raisedBy, decidedBy,
+# why) and flip the matching rows above to clarification.
+downgradeCandidates:
+  - items: [REQ-001.AC-01, REQ-001.AC-02]
+    what: The added qualifier names the case the rule always covered; nothing changes for a normal booking.
+  - items: [MSG-010]
+    what: Same prompt and decision for the user; only the label changed. Not proposed for MSG-011, which loses a warning.

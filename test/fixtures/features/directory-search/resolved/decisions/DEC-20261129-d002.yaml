@@ -1,0 +1,18 @@
+schemaVersion: 1
+id: DEC-20261129-d002
+feature: directory-search
+what: Khi người dùng nhấn Enter trước khi hết 400 ms, hệ thống hủy chờ debounce và tìm ngay.
+raisedBy: Reviewer A
+decidedBy: Business owner
+why: "[fixture-only] người dùng gõ xong và nhấn Enter mong kết quả ngay"
+rejected:
+  - option: bỏ qua phím Enter và chờ đủ 400 ms
+    why: cảm giác chậm
+resolves:
+  - OQ-002
+relatesTo:
+  - REQ-001
+  - REQ-002
+  - REQ-003
+createdAt: 2026-11-29T10:02:00Z
+provenance: stated
