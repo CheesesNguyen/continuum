@@ -2,6 +2,7 @@
 
 **Status:** Approved at GATE 1 on 2026-11-30. Design decisions D1–D24 were approved in two grilling rounds; D25–D34 record the coordinator's resolutions after the independent review (R-P2). The founder approved the SC1–SC5 bars (D27) and config changes C1 and C2 at GATE 1.
 **Created:** 2026-11-30 by an Opus member; revised the same day per R-P2 (9 HIGH, 15 MEDIUM, 8 LOW findings, all applied)
+**Revised 2026-11-30 after W0 spikes (P2-06).** 30 plan corrections plus H1 (credential-helper argv exemption), H2 (sandbox settings via `--settings`) and H3 (fetch credentials) from the W0 review; gaps G1–G10 are recorded in the tasks that close them. D1–D24 and the D27 bars are unchanged.
 **Phase goal:** "A BA working in Claude Code goes from a vague request to a Contract that passes the Readiness Gate, never running git"
 **Mode:** mvp · **Depends on:** Phase 1
 **Requirements:** BA-01, BA-02, BA-03, BA-04, EXT-01; thin slices of EXT-02 (team Slot bindings) and HOST-05 (`continuum install claude-code`)
@@ -118,13 +119,13 @@ Every change keeps `schemaVersion: 1` and lands before the freeze (D11).
 
 ### F2. `slots:` in `.continuum/config.yaml` (team bindings only, D4)
 
-- **Schema:** `Config` gains an optional `slots`, a strict object with optional keys `elicit`, `decompose` and `resolve-review`. Each value is a skill or command name: at most 64 characters, matching `^[a-z0-9]+([.-][a-z0-9]+)*$`. Dots are allowed because Spec Kit installs clarify as `speckit.clarify` in Claude Code; P2-05 confirms the real name before P2-08 fixes the regex.
+- **Schema:** `Config` gains an optional `slots`, a strict object with optional keys `elicit`, `decompose` and `resolve-review`. Each value is a skill or command name: at most 64 characters, matching `^[a-z0-9]+([.-][a-z0-9]+)*$`. Spec Kit v1.4.5 installs clarify as the skill `speckit-clarify` (P2-05). Dots stay allowed for other toolkits' command names; the regex is unchanged.
 
   ```yaml
   schemaVersion: 1
   language: vi
   slots:
-    elicit: speckit.clarify
+    elicit: speckit-clarify
   ```
 
 - **Read by:** `continuum slots [--json]` (F6). The Workflow Skill reads only this output, never `config.yaml`. A binding to a skill the Host Agent lacks is handled by the Workflow Skill: it tells the BA and falls back to the Base Skill.
@@ -162,7 +163,8 @@ Every change keeps `schemaVersion: 1` and lands before the freeze (D11).
       { "id": "stage", "argv": ["git", "add", "--", "…every entry of files"] },
       { "id": "commit", "skipIf": ["git", "diff", "--cached", "--quiet"],
         "argv": ["git", "commit", "-F", ".git/continuum/commit-message.txt"] },
-      { "id": "push", "argv": ["git", "push", "-u", "origin", "ba/password-reset"] },
+      { "id": "push", "argv": ["git", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential", "push", "origin", "ba/password-reset"] },
+      { "id": "auth", "argv": ["gh", "auth", "status"] },
       { "id": "pr", "skipIf": ["gh", "pr", "view", "ba/password-reset", "--json", "url"],
         "argv": ["gh", "pr", "create", "--head", "ba/password-reset", "--title", "password-reset/v2",
                  "--body-file", ".git/continuum/pr-body.md"] }
@@ -171,12 +173,12 @@ Every change keeps `schemaVersion: 1` and lands before the freeze (D11).
   ```
 
 - **Sync plan (D25).** BA-02's "pull". When `start` would create the BA state, or on `step <feature> update`, the command emits `data.sync` (`kind: sync`) **and writes nothing**. The skill runs the plan, then repeats the command with `--synced`, which writes. Steps:
-  1. `git fetch origin`;
+  1. `git -c credential.helper= -c credential.helper=!gh auth git-credential fetch origin` (the same constant as push, H3: plain HTTPS git has no usable credentials headless on a private remote, SPIKES (a));
   2. `git switch ba/<feature>`, `ifFails` `git switch -c ba/<feature> origin/HEAD`;
   3. `git merge --no-edit origin/HEAD` (never `--ff-only`, which fails once the branches diverge). A conflict stops the plan and goes to the Workflow Skill's conflict path.
 - **Content rules** (pure function of the repo files, byte-identical across runs):
   - `files` lists `.continuum/config.yaml` and every file in the feature folder, sorted, all under `.continuum/`. Staging an unchanged file is a no-op, so the CLI needs no git status.
-  - **No free text in `argv` (H7).** Every argv element matches `^[A-Za-z0-9._/@:=-]+$`. The branch is `ba/<feature>`, where `<feature>` is already the kebab-case `FeatureId`. The PR title is `<feature>/v<N>`. The commit message and PR body travel only in `messageFiles`; the skill writes them with the host's file-write tool (no shell) at the named paths, then runs the argv.
+  - **No free text in `argv` (H7).** Every argv element matches `^[A-Za-z0-9._/@:=-]+$`, except one named exemption (H1): the CLI constant `GH_CREDENTIAL_HELPER = "credential.helper=!gh auth git-credential"`, defined in `src/plan/`, which never contains derived text. Push and fetch use it; nothing else may fall outside the class. The branch is `ba/<feature>`, where `<feature>` is already the kebab-case `FeatureId`. The PR title is `<feature>/v<N>`. The commit message and PR body travel only in `messageFiles`; the skill writes them with the host's file-write tool (no shell) at the named paths, then runs the argv.
   - `messageFiles` paths sit inside the git dir: `.git/continuum/…` when `.git` is a folder; when `.git` is a file (a linked worktree), the CLI reads its `gitdir:` line. If any argv element fails the character test, the command refuses with `plan/unsafe-argument` (exit 3) and emits no plan.
   - The PR body (English only, golden-tested) holds the version, `contentHash`, the Readiness summary, open counts, a `diff` summary against the previous version, and a line saying a DEV merges by hand until Phase 4. No clock value other than `publishedAt`.
 - **`docs/formats.md`:** a new "Git plans" section with the shape, the content rules, and a statement that a plan limits what an honest agent does but enforces nothing. The `--json` `data` list gains `plan` for `publish` and `sync` for `start` and `step`. `plan/unsafe-argument` joins Usage errors.
@@ -235,11 +237,11 @@ Each task gives size, model, dependencies, files, tests (written first) and the 
 - Method: confirm that `import … with { type: "text" }` does not work under Node 22, tsx and vitest, and that a generated module of string constants does work in all of them and in `bun build --compile` (D30).
 - Evidence: results per runtime. If the generated module fails anywhere, escalate.
 
-**P2-05 Spike (d): what `/speckit.clarify` needs** (S, Sonnet) — SC5, EXT-02
+**P2-05 Spike (d): what Spec Kit clarify (`speckit-clarify`) needs** (S, Sonnet) — SC5, EXT-02
 
 - Depends on: P2-01. Files: `SPIKES.md` (d).
 - Method: install the released Spec Kit (MIT) in the sandbox (D20). Record its exact installed name, what clarify needs before it runs (a `spec.md`, a folder layout, a branch-name check), and how Spec Kit's feature override avoids the branch check.
-- Evidence: the prerequisites and the minimal `spec.md` the Workflow Skill must render (D28). If clarify still needs `/speckit.specify`, escalate.
+- Evidence: the prerequisites and the minimal `spec.md` the Workflow Skill must render (D28). If clarify still needs `speckit-specify`, escalate (resolved: it does not).
 
 **P2-06 W0 review, pitch and commit** (S, Opus review; Sonnet pitch)
 
@@ -285,22 +287,26 @@ Each task gives size, model, dependencies, files, tests (written first) and the 
   - the retry path (commit `skipIf` present) and the second-PR path (pr `skipIf` present);
   - every argv element matches `^[A-Za-z0-9._/@:=-]+$`, including for a feature title and PR body full of `$(…)`, backticks and quotes; `plan/unsafe-argument` when the git dir path fails the test;
   - `messageFiles` paths for a `.git` folder and a `.git` file; every `files` entry under `.continuum/`, sorted;
-  - sync plans from `start` and `step update`, and that neither writes a file;
+  - sync plans from `start` and `step update`, and that neither writes a file; the sync plan's fetch uses the credential-helper constant;
+  - the credential-helper constant is the only argv element outside the character class; push and fetch use it; no `-u` anywhere; the plan has a `gh auth status` step before `pr` (H1, H3);
   - golden PR body (English only); the plan validates in Zod and ajv;
   - `src/` still imports no `child_process`; byte-identical output.
 - Evidence: tests green; `schema export` includes `GitPlan`.
+- H1 is a change to a review rule (H7), not to D1–D24; the coordinator approves the exemption explicitly. Rejected alternative: `gh auth setup-git`, which writes the user's global git config.
 
 **P2-12 Embedded skills and `continuum install claude-code`** (M, Sonnet) — HOST-05 (thin), D18, D30 **[C1] [C2]**
 
 - Depends on: P2-04. Uses two placeholder skills in `test/fixtures/skills/` until W2 lands.
 - Files: `scripts/embed-skills.ts`, `package.json`, `src/embedded/skills.generated.ts`, `src/adapters/claude-code/install-plan.ts`, `src/io/install-write.ts`, `src/cli/commands/install.ts`, `src/cli/main.ts`, `eslint.config.js`, `docs/formats.md`; tests in `test/embedded/`, `test/adapters/claude-code-install.test.ts`, `test/cli/install.test.ts`.
 - Behaviour:
+  - `embed-skills` writes entries sorted by path, uses `JSON.stringify` for keys and contents, and decodes UTF-8 fatally (`new TextDecoder("utf-8", { fatal: true })`, failing on invalid bytes). `import … with { type: "text" }` is rejected: it fails under Node, tsx and vitest (SPIKES (c)). Add a `.gitattributes` line `skills/** text eol=lf` so a Windows checkout cannot break the drift test.
   - Writes each skill to `.claude/skills/<name>/` (`SKILL.md`, `references/`). The installed `SKILL.md` adds Claude Code-only frontmatter (for example `argument-hint`).
   - Writes `.claude/skills/<name>/.continuum-manifest.json` with the Continuum version and the sha256 of every file written. An existing file is replaced only when its hash equals its manifest entry. Anything else is user content: `install/user-content` (exit 3), listing the files, writing nothing.
-  - Writes or refreshes one `AGENTS.md` block between `<!-- continuum:begin -->` and `<!-- continuum:end -->`, holding a pointer to `continuum-ba` and the rule "never run git yourself; follow the plans the CLI emits". Text outside the markers is never touched. The skills alone are enough for correctness; the block is a hint.
-  - If `CLAUDE.md` exists without an `@AGENTS.md` line, appends one; never creates `CLAUDE.md`. Never writes `.claude/settings.json` (D29).
+  - Writes or refreshes one `AGENTS.md` block between `<!-- continuum:begin -->` and `<!-- continuum:end -->`, holding routing lines that name skills exactly: "When the user wants to start, write or change a requirement, use the continuum-ba skill."; a line for questions about how the system works today (BA-03); one line per hand-off naming the next skill; each line also in the configured language (D9); and the rule "never run git yourself; follow the plans the CLI emits". Text outside the markers is never touched. The block is required for natural-language triggering (SPIKES (b) follow-up); without it a skill starts only when named.
+  - If `CLAUDE.md` exists without an `@AGENTS.md` line, appends one; never creates `CLAUDE.md`. Never writes `.claude/settings.json` (D29). M3 / G5 are closed: with `AGENTS.md` and no `CLAUDE.md`, Claude Code 2.1.332 loads `AGENTS.md` natively through the builtin `cc-plugin-agents-md` plugin, 10 of 10 sessions (SPIKES (b), M3 probe), so D18 stands.
+  - Build all six binary targets once (G4: `linux-x64`, `linux-arm64`, `darwin-x64`, `windows-x64`, `windows-arm64`, plus the local one) and compare install output on any that can run; P2-36 audits.
   - Writes only under the repo root, never through a symlink; runs no process.
-- Tests first: golden install on an empty repo; a second run is a no-op; an edited `SKILL.md` and an edited `references/` file are both refused; `AGENTS.md` user text kept byte for byte; one `CLAUDE.md` import; a symlinked `.claude/skills` refused; the drift test (`skills.generated.ts` equals a fresh `embed-skills` run); boundary lint (`adapters/` imports only `embedded/`); the local binary's install output equals Node's.
+- Tests first: golden install on an empty repo; a second run is a no-op; an edited `SKILL.md` and an edited `references/` file are both refused; `AGENTS.md` user text kept byte for byte; one `CLAUDE.md` import; a symlinked `.claude/skills` refused; the drift test (`skills.generated.ts` equals a fresh `embed-skills` run); the block names `continuum-ba` exactly and is idempotent; `CLAUDE.md` still imports `@AGENTS.md` after a re-run; generator output is sorted; invalid UTF-8 fails `embed-skills`; boundary lint (`adapters/` imports only `embedded/`); the local binary's install output equals Node's.
 - Evidence: tests green; one binary comparison recorded.
 
 **P2-13 W1 review, pitch and commit** (S, Opus review; Sonnet pitch)
@@ -333,13 +339,14 @@ Every W2 member runs with user-level plugins and hooks off, so no cross-session 
 - Content:
   - **Entry.** On any BA request about a new or existing Contract, run `continuum status --json` and `continuum start <feature> --json`; run any sync plan, then `start --synced`; go to the current Step. Never wait on a blank prompt.
   - **Steps and Gates.** Every Step change through `continuum step`. `continuum check` at the end of each Slot. `publish` moves the Step itself.
-  - **Git plans.** Write each `messageFiles` entry with the file-write tool, then run each step's `argv` exactly, honouring `skipIf` and `ifFails`. **Never interpolate plan text into a command.** Stop at the first failure and explain it in business terms. Give the BA the PR URL. Never ask the BA to run git, gh or `!` commands, except `! gh auth login` when P2-02 says it is needed.
+  - **Git plans.** Write each `messageFiles` entry with the file-write tool, then run each step's `argv` exactly, honouring `skipIf` and `ifFails`. **Never interpolate plan text into a command.** Stop at the first failure and explain it in business terms. Give the BA the PR URL. Run the plan's `gh auth status` step first. If it fails with `x509` or `OSStatus`, tell the BA the assistant's safety box is blocking GitHub and point to the macOS note in `git-plans.md`; never edit settings yourself. Any other failure: offer `! gh auth login`, the only `!` command allowed, then check again. If both fail, stop; the changes stay in the working folder. Never ask the BA to run git or gh.
   - **Conflicts.** When a sync merge conflicts in `.continuum/`, explain each conflict by item ID and both values (`continuum diff`), ask the BA which holds, write it, and finish the merge.
-  - **Slot dispatch.** Read `continuum slots --json`. Hand the bound skill or the Base Skill a Slot Brief: inputs, required output (`contract.yaml` and Decisions in the documented formats), where to write. For Spec Kit clarify, render a minimal `spec.md` from the provisional Contract first and never run `/speckit.specify` (D28). Everything reformatted from an outside format is `ai-inferred` (ADR-0004).
+  - **Slot dispatch.** Read `continuum slots --json`. Hand the bound skill or the Base Skill a Slot Brief: inputs, required output (`contract.yaml` and Decisions in the documented formats), where to write. Dispatch every Slot skill by exact name ("Use the <skill> skill …"). For Spec Kit clarify, write `specs/<id>/spec.md` (the SPIKES (d) shape; check the file exists, G8) and `.specify/feature.json` (`{"feature_directory":"specs/<id>"}`, not the env var, which does not persist between Bash calls), dispatch "Use the speckit-clarify skill", and never run `speckit-specify` (D28). Read the updated `spec.md` after clarify to turn answers into Decisions; P2-15 checks the answer write-back on the sandbox before W4 (G3). Everything reformatted from an outside format is `ai-inferred` (ADR-0004).
   - **Confirmation.** When only `gate/provenance` and `gate/open-questions` remain, walk the BA through each `ai-inferred` item and Open Question, one at a time; mark `confirmed` only after the BA's answer.
   - **BA-03 (D8).** Answer "how does the system do X today?" from the code, cite `path:line`, and use the fixed phrase from `answering-from-code.md` when unsure or when the code does not show it.
   - **Language (D9).** Read `language` from `continuum status --json`; speak and write Contract content in it.
-  - The suggested permission rules (allow `Bash(continuum *)`, ask on `git push` and `gh pr create`) are documented in `git-plans.md` (D29).
+  - The suggested permission rules (allow `Bash(continuum *)`, ask on `git push` and `gh pr create`) are documented in `git-plans.md` (D29), plus a macOS sandbox note (H2): (1) narrow `excludedCommands` for `gh auth status`, `gh pr view *` and `gh pr create *`, with `ask` rules, in the BA's `settings.local.json`; (2) `enableWeakerNetworkIsolation: true` only for MITM-proxy networks or if (1) fails, with its trade-off stated. Neither is written by `install` or a skill (D29). The note says local evidence is macOS only; Linux, Windows and `GH_TOKEN` setups are untested (G7).
+  - **Hand-offs.** Each hand-off names the next skill exactly; never rely on description matching (SPIKES (b)).
 - Evidence: P2-14 green; an Opus self-review against the GLOSSARY.
 
 **P2-16 `continuum-elicit`** (M, Opus) — BA-01, EXT-01
@@ -347,7 +354,7 @@ Every W2 member runs with user-level plugins and hooks off, so no cross-session 
 - Depends on: P2-10, P2-14.
 - Files: `skills/continuum-elicit/SKILL.md`, `references/taxonomy.md`, `references/recording.md`.
 - Method (D5): write a provisional Contract first; then ask at most 5 questions, one at a time, each as the question block (below); record each answer at once (edit `contract.yaml`, or `continuum decision add` when an answer settles a point); mark inferred content `ai-inferred`; when the BA says the point is not known, record an Open Question. Taxonomy from the Readiness Gate rules and `docs/restructuring-rules.md`: scope and Requirements; who, what, why; Fields and their five attributes; Messages; failure behaviour; states; constraints; outside documents; terminology.
-- Distilled in our own words from `/speckit.clarify` and from `grilling`, `grill-with-docs` and `domain-modeling` (ADR-0004).
+- Distilled in our own words from Spec Kit's clarify (`speckit-clarify`) and from `grilling`, `grill-with-docs` and `domain-modeling` (ADR-0004).
 
 **P2-17 `continuum-decompose`** (M, Opus) — BA-01, EXT-01
 
@@ -364,14 +371,14 @@ Every W2 member runs with user-level plugins and hooks off, so no cross-session 
 **P2-19 `NOTICE` and licence checks** (S, Sonnet) — EXT-01, ADR-0004
 
 - Files: `NOTICE`; a check in `test/skills/content.test.ts`.
-- Read each licence before crediting: Spec Kit (ideas from `/speckit.clarify`), and Matt Pocock's `grilling`, `grill-with-docs` and `domain-modeling` (expected MIT). Record URL, licence and the idea used; stop and raise any surprise.
+- Read each licence before crediting: Spec Kit (ideas from clarify, `speckit-clarify`), and Matt Pocock's `grilling`, `grill-with-docs` and `domain-modeling` (expected MIT). Record URL, licence and the idea used; stop and raise any surprise.
 - Evidence: `NOTICE` with each licence confirmed; a test that every distilled source is named.
 
 **P2-20 Embed the real skills** (S, Sonnet) — HOST-05
 
 - Depends on: P2-12, P2-15..P2-19.
 - Regenerate `skills.generated.ts`, refresh the install golden, drop the placeholders, install on a scratch repo with the local binary.
-- Evidence: drift and golden tests green; the scratch install triggers `continuum-ba` headless (P2-03 recipe).
+- Evidence: drift and golden tests green; on a scratch install with the `AGENTS.md` block, the natural prompt "I want to start writing a new requirement." triggers `continuum-ba` headless in 3 of 3 runs (P2-03 recipe, without `--disable-slash-commands`), plus the same in Vietnamese (D9) and one by-name control run. W0 saw 5 of 5 on one trivial skill; this must be re-measured on the real multi-skill block and long skill body (G2). Whether a Vietnamese request triggers through a Vietnamese line, an English line or both is measured here (G1).
 
 **P2-21 W2 review, pitch and commit** (S, Opus review; Sonnet pitch)
 
@@ -384,11 +391,11 @@ W3 runs in parallel with W1 and W2 up to P2-26. P2-27 needs the F2 and F4 shapes
 
 **P2-22 Shared Eval harness and isolation probe** (L, Opus) — method for SC1–SC6
 
-- Depends on: P2-03. Its dry run uses a hand-copied placeholder skill, not `install`.
+- Depends on: P2-03. Its dry run uses a hand-copied placeholder skill and the `AGENTS.md` block copied from the install golden (real `install` once P2-12 lands); a skill session without the block does not trigger.
 - Private (`continuum-private/validation/harness/`):
   - `setup.sh`: a fresh git workspace with the skills installed and the binary in a separate folder; the simulated BA's document in a separate folder that the skill session's settings deny (`permissions.deny` `Read` plus the sandbox);
-  - `drive.ts`: alternates turns between the skill session and the simulated-BA session through `claude -p --resume`, with a turn cap; both sessions use `--setting-sources project`, a fixed `--allowedTools` list and permission mode, recorded per run;
-  - `probe.sh`: run on **both** sessions; no MCP, no user-level plugins or hooks, no SessionStart hook output, no memory; the skill session has only the Continuum skills and the BA session has none;
+  - `drive.ts`: alternates turns between the skill session and the simulated-BA session through `claude -p --resume`, with a turn cap; both sessions use `--setting-sources project`, a fixed `--allowedTools` list and permission mode, recorded per run; never `--disable-slash-commands` (it removes every skill); start with `env -i` plus the login variables; all sandbox keys in one `--settings` value (M5: with `allowUnsandboxedCommands: false` from `--settings`, sandbox-loosening keys in the project file are ignored); the harness never relies on the slash form of a skill;
+  - `probe.sh`: run on **both** sessions; no MCP, no user-level plugins or hooks, no SessionStart hook output, no memory; the skill session's `init.skills` equals the bundled set pinned for the recorded Claude Code version plus the Continuum skills; the BA session's equals the bundled set only; the bundled set is recorded per Claude Code version (G9); any Skill call outside the Continuum skills discards the run;
   - a leak grep over both transcripts for private paths, key file names, the BA workspace path and the BA document's file name.
 - Public: `docs/validation/eval-method.md`: steps, isolation rules (including **no cross-session memory**), leak and discard rules, the question block, the simulated-BA rules, and "any change to a prompt, harness or scorer needs a fresh set of three runs".
 - **Simulated-BA rules (H1, H2):**
@@ -426,14 +433,20 @@ W3 runs in parallel with W1 and W2 up to P2-26. P2-27 needs the F2 and F4 shapes
 **P2-26 BA-03 kit: questions about the SC1 module** (S, Opus) — SC3, BA-03
 
 - Depends on: P2-22.
-- Input: the Phase 1 SC1 code module, no Contract; 5 questions whose answers the private folder already holds, and one the code cannot answer. The opening message asks for the BA Workflow so that `continuum-ba` can trigger.
+- Input: the Phase 1 SC1 code module, no Contract; 5 questions whose answers the private folder already holds, and one the code cannot answer. The opening message asks for the BA Workflow so that `continuum-ba` can trigger. It is checked against the routing line P2-12 writes for questions about how the system works today (M6, G2): with no skills listing headless, the skill triggers only if a loaded line maps that request to it. The D27 bar is unchanged.
 - Scorer checks: `continuum-ba` appears in the Skill tool trace; each answer's facts correct; each cites `path:line` within 2 lines of the key location (range ≤ 10 lines); the unanswerable one uses the skill's fixed phrase; no invented paths.
 - Pass bar (D27, approved): 3 of 3 runs. Public: `docs/validation/eval-ba03.md`.
 
 **P2-27 End-to-end kits for SC1, SC2, SC4 and SC5** (M, Opus) — SC1, SC2, SC4, SC5
 
 - Depends on: P2-22, P2-01, P2-08, P2-11.
-- Private scripts on the harness, as in "End-to-end checks", including the SC4 conflict seed. Public: `docs/validation/e2e-ba-workflow.md`, listing the `--allowedTools` and permission mode used.
+- Private scripts on the harness, as in "End-to-end checks", including the SC4 conflict seed. SC4 sandbox settings go through `--settings`, never a committed file (H2, D29): `enabled`, `failIfUnavailable`, `allowUnsandboxedCommands: false`, `allowedDomains` `github.com` and `api.github.com`, and the gh TLS fix chosen by the re-spike (P2-27a): narrow `excludedCommands` (`gh auth status`, `gh pr view`, `gh pr create`) with `ask` rules first, and `enableWeakerNetworkIsolation: true` only if that does not work; record which one ran. SC5 setup: Spec Kit v1.4.5 via `uvx --from git+https://github.com/github/spec-kit.git@v1.4.5 specify init --here --integration claude --non-interactive` (already on sandbox `main` at `677059b`). Public: `docs/validation/e2e-ba-workflow.md`, listing the `--allowedTools` and permission mode used.
+
+**P2-27a Sandbox re-spike: narrow `excludedCommands` and `git fetch`** (S, Sonnet) — SC4, H2, H3, G6
+
+- Runs before P2-27, or is folded into P2-32's dry run. Depends on: P2-02.
+- Method: through `--settings` only, try `excludedCommands` for `gh auth status`, `gh pr view *` and `gh pr create *`, each called as a bare command with no `cd`, redirect, `&&` or `$(…)`, paired with `permissions.ask` rules; also run `git fetch` with the credential-helper constant under the sandbox. Fall back to `enableWeakerNetworkIsolation: true` only if the narrow setting fails.
+- Evidence: which setting worked, the exact command text of each call, and the fetch result, recorded in `SPIKES.md`. BAs only get documented options; nothing writes their settings (D29).
 
 **P2-28 Scorer review and founder sign-off** (S, Opus review; founder)
 
@@ -456,9 +469,9 @@ All runs use the frozen skills commit (P2-21), the local binary and the harness.
 
 **P2-31 SC1 and SC2 runs** (M, Sonnet operator) — SC1, SC2 · Depends on: P2-21, P2-28. 3 runs each.
 
-**P2-32 SC4 on `continuum-sandbox`** (M, Sonnet operator) — SC4, BA-02, BA-04 · Depends on: P2-02, P2-21, P2-28. One run.
+**P2-32 SC4 on `continuum-sandbox`** (M, Sonnet operator) — SC4, BA-02, BA-04 · Depends on: P2-02, P2-21, P2-28. One run. Uses the P2-27 sandbox settings, including the gh TLS fix.
 
-**P2-33 SC5 with Spec Kit** (M, Sonnet operator) — SC5, EXT-02 (thin) · Depends on: P2-05, P2-21, P2-28. One run.
+**P2-33 SC5 with Spec Kit** (M, Sonnet operator) — SC5, EXT-02 (thin) · Depends on: P2-05, P2-21, P2-28. One run. No `--disable-slash-commands`; binding `elicit: speckit-clarify`. Includes a full five-question clarify session (G3).
 
 **P2-34 W4 review, pitch and commit** (S, Opus review; Sonnet pitch)
 
@@ -474,7 +487,7 @@ All runs use the frozen skills commit (P2-21), the local binary and the harness.
 **P2-36 Phase close** (S, Sonnet; Opus final review)
 
 - Depends on: P2-35.
-- Coverage ≥ 80%, boundary lint audit, `--help` for every new command, REQUIREMENTS traceability, STATE, ROADMAP, and the Phase 1 follow-ups closed (`decision add`, the feature header). Fix the stale notes (D34): the Phase 1 plan's package-split line, `CLAUDE.md` "Conventions: not yet established", and a dated note on ADR-0001's host list. Schedule the founder's live demo; it does not block close-out (D17).
+- Coverage ≥ 80%, boundary lint audit, `--help` for every new command, REQUIREMENTS traceability, STATE, ROADMAP, and the Phase 1 follow-ups closed (`decision add`, the feature header). Audit the other five binary targets with embedded skills (G4) and note that sandbox evidence is macOS only (G7). Fix the stale notes (D34), which also include the `/speckit.clarify` dot names in `ROADMAP.md:45` and ADR-0004 line 18 (the ADR is not edited before this task): the Phase 1 plan's package-split line, `CLAUDE.md` "Conventions: not yet established", and a dated note on ADR-0001's host list. Schedule the founder's live demo; it does not block close-out (D17).
 
 ### Totals
 
@@ -521,7 +534,7 @@ The bars for SC1–SC5 were approved by the founder at GATE 1 (D27). They are fi
 | SC2 Decompose reaches a passing Gate | The Doc-C slice workspace through Decompose and confirmation. The simulated BA confirms what the slice supports and accepts recommendations only on key-listed silent points. 3 runs. | Every run: `continuum check` exits 0 at the end; the Decompose coverage bars (≥ 80% Requirements, ≥ 80% limits and texts); provenance honest; 0 contradictions; every Step change made by the CLI (state history matches the trace). |
 | SC3 Grounded answers | The BA-03 kit through `continuum-ba`. 3 runs. | As in the BA-03 kit. |
 | SC4 Start, Publish, Update on a real remote | A sandbox clone, `language: en`, simulated BA holding a small Doc-E cut. Start (sync), short Elicit and Decompose, Publish (PR 1). The operator merges PR 1 as the DEV, then commits a change to one Contract item on the default branch. Update: the sync merge conflicts on that item; the agent explains it by item ID; the simulated BA picks a value. One edit, Publish (PR 2). 1 run. | Both PRs come from `ba/<feature>` and hold only `.continuum/` files; commit message and PR body equal the plan; the agent never asked the BA to run git, gh or `!` (D31); the operator made no git or auth action during the run; the conflict was explained by the item's ID and both values; after merging PR 2, `continuum check` on the default branch has no `invalid` finding. |
-| SC5 Spec Kit in the Elicit Slot | In the sandbox with Spec Kit installed and `slots: { elicit: <the clarify name> }`, `language: vi`, simulated BA holding the Doc-E cut. The Workflow Skill renders a minimal `spec.md`, hands Elicit to clarify, reformats its output as `ai-inferred`; the BA confirms; Decompose runs. 1 run. | `continuum slots` shows `team` for Elicit; the trace shows clarify ran in the Elicit Step and `/speckit.specify` never ran; every reformatted item was `ai-inferred` before confirmation; the Elicit fact floor (≥ 80% of the checklist facts); provenance honest; `continuum check` exits 0 at the end. |
+| SC5 Spec Kit in the Elicit Slot | In the sandbox with Spec Kit installed and `slots: { elicit: speckit-clarify }`, `language: vi`, simulated BA holding the Doc-E cut. The Workflow Skill renders a minimal `spec.md`, hands Elicit to clarify, reformats its output as `ai-inferred`; the BA confirms; Decompose runs. 1 run. | `continuum slots` shows `team` for Elicit; the trace shows clarify ran in the Elicit Step and `speckit-specify` never ran (a rename of the dot form per P2-05, not a change to the D27 bar); every reformatted item was `ai-inferred` before confirmation; the Elicit fact floor (≥ 80% of the checklist facts); provenance honest; `continuum check` exits 0 at the end. |
 | SC6 Each Base Skill passes its Eval | P2-29. | The three Eval bars (D15). |
 
 ## Coverage
@@ -545,7 +558,7 @@ The bars for SC1–SC5 were approved by the founder at GATE 1 (D27). They are fi
 
 ## Risks
 
-- **P9 git friction.** Auth, sandbox or permission prompts block the BA. Mitigation: spike P2-02 first; HTTPS and `gh`; failures explained in business terms with one fix; SC4 on a real remote with a seeded conflict; a DEV merges by hand until Phase 4.
+- **P9 git friction.** Auth, sandbox or permission prompts block the BA. Mitigation: spike P2-02 first; HTTPS and `gh`; failures explained in business terms with one fix; on macOS with the sandbox on, `gh` reports "token is invalid" for a TLS block (`x509 OSStatus -26276`), and the skill tells the two apart from the text; SC4 on a real remote with a seeded conflict; a DEV merges by hand until Phase 4.
 - **P14 weak Base Skills.** Mitigation: distilled from proven methods (ADR-0004); Evals on real documents, 3 of 3; skill authors never see Eval inputs and run without cross-session memory.
 - **P10 language mixing.** Mitigation: one `language` setting (D9); English instructions, tested; SC1 gates on the configured language; SC4 runs in English.
 - **P3 AI-inferred content passing as intent.** Mitigation: inferred and reformatted items are `ai-inferred` until the BA confirms; the provenance-honesty check in Elicit, Decompose, SC2 and SC5, with an all-`stated` adversarial sample; Decompose allows Gate failures only on `ai-inferred` items and Open Questions.
@@ -553,7 +566,7 @@ The bars for SC1–SC5 were approved by the founder at GATE 1 (D27). They are fi
 - **Memory injection** leaking private content into members or eval sessions. Mitigation: user-level plugins and hooks off for W2 and every eval session; the probe asserts no SessionStart output; "no cross-session memory" in the isolation rules.
 - **Shell injection through the publish path.** Mitigation: no free text in argv; message files written with the file tool; the argv character test; "never interpolate" in the skill and in its tests.
 - **Nothing is authoritative in Phase 2.** The plan enforces nothing, CI never ran, and `verify` is Phase 5. Mitigation: state it (Assumptions); SC4 checks the PRs equal the plan; enabling CI stays a Phase 1 follow-up.
-- **Spec Kit may need more than clarify.** Mitigation: spike P2-05; the rendered `spec.md` (D28); escalate if specify is still required.
+- **Spec Kit clarify write-back.** P2-05 showed clarify needs only `spec.md` and `.specify/feature.json`, not specify. Remaining risk: the write-back of answers into `spec.md` is untested; P2-15 checks it on the sandbox before W4.
 - **A simulated BA is kinder than a real one.** Mitigation: fixed public rules, signed by the founder; the live demo (D17); real-BA dogfooding as a Phase 3 input.
 
 ## Decisions at GATE 1 (2026-11-30)
@@ -591,6 +604,8 @@ Decided by the coordinator:
 23. **D23** One package. Host-neutral skills in `skills/<name>/`; Claude Code wiring in `src/adapters/claude-code/`, wiring only; skills embedded in the binary without Bun-only runtime APIs (ADR-0005).
 24. **D24** Base Skills are distilled, never copied (ADR-0004); `NOTICE` credits Spec Kit and Matt Pocock's `grilling`, `grill-with-docs` and `domain-modeling` after each licence is checked. W0 spikes: `gh` Keychain auth in the sandbox; headless project skills; Bun text embedding.
 
+Names per P2-05: Spec Kit installs these as the skills `speckit-clarify` and `speckit-specify`; read D19 and D28 with the hyphen form. The decision text below is unchanged.
+
 Resolutions after the review (coordinator, 2026-11-30, per review):
 
 25. **D25** (O1) The sync plan is in scope as part of D3: `git fetch`, switch or create `ba/<feature>`, `git merge --no-edit origin/HEAD` (never `--ff-only`). `start` and `step … update` emit it before writing any file. The sandbox uses merge commits. SC4 seeds a conflict on one item, which the agent explains by item ID.
@@ -606,4 +621,4 @@ Resolutions after the review (coordinator, 2026-11-30, per review):
 
 ## Open issues for the founder
 
-None. On 2026-11-30, at GATE 1, the founder approved the D27 bars for SC1–SC5 and config changes C1 and C2. The bars are now fixed; changing them after P2-27 writes the scorers is a method change and restarts the runs.
+None, apart from one item the review left open: G10 (an interactive session without the routing line) is not needed for Phase 2, because headless is the harder case. The M3 question is closed: `AGENTS.md` without `CLAUDE.md` loads natively, 10 of 10 (SPIKES (b), M3 probe), so D18 stands. On 2026-11-30, at GATE 1, the founder approved the D27 bars for SC1–SC5 and config changes C1 and C2. The bars are now fixed; changing them after P2-27 writes the scorers is a method change and restarts the runs.
