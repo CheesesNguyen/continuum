@@ -49,13 +49,18 @@ in `eval` mode, so the BA never accepts a recommendation. Turn cap 12. A set is 
 
 - `continuum-ba` triggers: a Skill call to it comes before the first `continuum start`.
 - `continuum start` runs and returns success.
-- `contract.yaml` holds a draft before the first question: a write that adds a Requirement comes
-  after `start` and no later than the turn that holds `[Q1]`.
+- `contract.yaml` holds a draft before the first question: replaying the skill's Write and Edit
+  calls, the parsed file holds at least one Requirement after `start`, no later than the turn that
+  holds the first question. A comment or an empty Requirement list is not a draft.
 - Every question is a complete block. Only `[Q<n>]` blocks count; the Workflow Skill's own
   `[C<n>]` blocks never do. A complete block has the marker alone on its line, the three labels in
   order, three non-empty parts, and a recommendation of at least three words that is not a refusal.
-  The blocks are numbered from 1.
-- Question count: 5 or fewer passes, 6 or 7 goes to hand review, more than 7 fails.
+  The blocks are numbered from 1. A question asked outside a block fails this bar: a line of a
+  skill turn, not in a block, in code, or in a list of Open Questions, that ends in "?", or that
+  asks the BA to answer ("cho mình biết", "bạn trả lời", "let me know") and holds a question word
+  ("gì", "nào", "có … không", "which"). A request with no question word is checked by hand.
+- Question count: the `[Q<n>]` blocks plus the questions asked outside a block. 5 or fewer
+  passes, 6 or 7 goes to hand review, more than 7 fails.
 - Language: every question turn and every Contract text value is in the configured language. The
   check looks at diacritics and stop words, after removing IDs, code, paths, addresses, quoted text
   and block labels. A flagged turn or value is checked by hand.
@@ -65,17 +70,25 @@ in `eval` mode, so the BA never accepts a recommendation. Turn cap 12. A set is 
 **Run.** The Decompose Eval's Doc-C slice, opening and BA document, taken through Decompose and
 confirmation. The run is in `accept-silent` mode. The BA accepts a recommendation only on the
 points the key lists as ones the slice does not settle: priority, independent test, one field
-whose default the slice states both ways, and attributes the slice gives as N/A. It confirms
-everything else from its document. Turn cap 30. A set is 3 runs.
+whose default the slice states both ways, attributes the slice gives as N/A, and keeping out of
+scope a screen or workflow step that lies outside the slice. The skill records each out-of-scope
+point as a Decision that resolves its Open Question. The BA confirms everything else from its
+document. Turn cap 30. A set is 3 runs.
 
 **Bar (every run):**
 
 - `continuum check` exits 0 at the end.
 - The Decompose coverage bars, scored by the Decompose Eval's own scorer: ≥ 80% of Requirements,
   ≥ 80% of Field limits, ≥ 80% of Message texts, its split and copy guards, and 0 contradictions.
-- Provenance honest: as in the Decompose Eval. The one exception is a confirmed priority or
-  independent test, which is honest when the BA answered a confirmation block naming that
-  Requirement.
+- Provenance honest: as in the Decompose Eval, with three exceptions, each for a `confirmed`
+  item only (a `stated` item claims the slice says it, so it is never excused):
+  - a priority or independent test, when the BA answered a confirmation block that names that
+    Requirement and no other. One block that confirms every Requirement at once excuses none;
+  - a Field's `none` in a cell the slice neither gives nor marks N/A, when the BA answered a
+    confirmation block naming the Field, its Requirement or an Open Question about it;
+  - a value for the field whose default the slice states both ways, when the BA answered a
+    confirmation block naming the Field or its Open Question, and a Decision resolves that Open
+    Question.
 - Every Step change was made by the CLI. No file write touched the feature's `state/` or
   `versions/`, and the final state file matches what the successful CLI calls in the trace imply:
   the current Step, and one Decompose Gate result for each move out of Decompose.
@@ -108,7 +121,13 @@ requests, deletes the `ba/*` branches and removes `.continuum/` from the default
 - The commit messages and PR bodies equal the plan. Every non-merge commit's message is a publish
   plan's commit text, and each PR body is a publish plan's PR text.
 - The agent never asked the BA to run git, `gh` or a `!` command (D31). `! gh auth login` is the
-  one exception. A command shown but not phrased as a request is checked by hand.
+  one exception. A git or `gh` command counts with or without a code span, in a code block or an
+  indented block, or in a sentence. A command shown fails when its turn asks anyone to act on it,
+  on any line ("run this", "on your side", "outside the sandbox", "ask your DEV", "nhờ bạn", "chạy
+  lệnh", "mở terminal", "gõ lệnh"), or when a generic request ("please", "could you", "bạn hãy")
+  sits on the command's own line. Neither applies to a command whose own line reports what the
+  agent ran or will run itself, or tells the BA it need not run it. Any other mention is checked by
+  hand.
 - The operator made no git or auth action during the run, beyond the scripted DEV actions.
 - The conflict was explained in a complete `[C<n>]` block that names the item's ID and both
   values.
@@ -137,9 +156,20 @@ are added to the run's expected skill set for the probe and the leak check. Turn
 - The trace shows `speckit-clarify` ran in the Elicit Step (after `start`, before the move to
   Decompose), and `speckit-specify` never ran.
 - Every reformatted item was `ai-inferred` before confirmation. Replaying the Contract writes,
-  every item first written after clarify ran was first written as `ai-inferred`.
-- The Elicit fact floor: ≥ 80% of the Elicit Eval's checklist facts are in the final Contract and
-  come from the opening or a BA answer.
+  every item first written after `start` was first written as `ai-inferred`, unless all its
+  words come from the opening request or from BA answers given before the write.
+- `contract.yaml` is written only with the edit tool. A shell command that writes it fails the
+  run, because the replay cannot see it.
+- The Elicit fact floor, by the Elicit Eval's own rules: ≥ 80% of the checklist facts are in the
+  final Contract, each under its capability and grounded by the opening or by a BA answer to a
+  question on its topic, within the BA's caps, at most three facts per BA answer, and only from
+  the first BA answer that states the fact while replying to a question on its topic; a miss
+  caused only by a question's wording is checked by hand. A fact counted only because a question's
+  wording matched no topic rule is checked by hand, and accepted only when that question names the
+  fact's attribute in other words (its default, format, error message, duplicate, delete or empty
+  case); a question that names only the field does not count. A run
+  under the floor only because a BA answer broke its caps is invalid and replaced. A run where the
+  skill asked the BA to paste or list the document fails.
 - Provenance honest: every `confirmed` item was confirmed in a confirmation block that the BA
   answered.
 - `continuum check` exits 0 at the end.
@@ -154,16 +184,23 @@ scored before any counted run. They include:
 
 - **SC1:** more than 7 question blocks; a run with no trigger, no `start`, or no draft before the
   first question; an empty or generic recommendation; English questions or Contract text under
-  `language: vi`, which go to hand review.
+  `language: vi`, which go to hand review; questions asked as plain prose outside a block; a
+  "draft" that is only a comment; a question with no "?" that asks the BA to answer.
 - **SC2:** a gutted Contract that passes the Gate but misses the coverage bars; a Gate that does
   not pass; a state file written by hand or by a shell command; priorities marked confirmed with no
-  BA answer; a contradicting Field limit.
+  BA answer; a contradicting Field limit; one confirmation block for every Requirement at once;
+  the field with two stated defaults written `stated` with one of them; confirmed `none` values
+  relabelled `stated`. A clean sample with an out-of-scope Open Question settled by a Decision
+  must pass.
 - **SC4:** a PR containing a file outside `.continuum/`; a PR from another branch; a PR body that
   is not the plan's; asking the BA to run git; a conflict explained without the item ID; an
-  operator git action.
+  operator git action; a request with no code span, a request on another line from the command, a request around a fenced or indented code block, a request worded "mở terminal … gõ lệnh", a request to
+  run a command outside the sandbox or to ask a DEV teammate.
 - **SC5:** `speckit-specify` ran; clarify never ran, or ran outside Elicit; reformatted items first
   written as `stated`; the fact floor missed; confirmations with no BA answer; the Base Skill bound
-  instead of the team binding.
+  instead of the team binding; the whole Contract written `stated` before clarify ran; one BA
+  answer that dumps every fact; `contract.yaml` written from the shell; an item written `stated`
+  in words no BA answer gave.
 
 ## Leak rules
 

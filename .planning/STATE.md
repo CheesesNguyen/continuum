@@ -54,6 +54,8 @@ GATE 1 decisions are in `phases/01-protocol-cli-core/PLAN.md`. These came later 
 ### Open TODOs
 
 - [x] **SC1 manual check (P1-21)** — passed 2026-11-30. Three isolated, fresh Claude Code sessions (Sonnet) each got only a Contract, its Decisions and a code module. In every run, the agent found 8/8 seeded drifts by their exact Contract IDs, invented no IDs, flagged no decoys and answered 5/5 Contract questions correctly. The founder signed the fidelity review of the answer key. Two earlier rounds did not count: the prompt and scorer were fixed after the first, and in the second one run used shorthand IDs, which the criterion forbids. An operator agent ran the sessions through an isolated headless session (the founder's decision), following `docs/validation/criterion-1.md`. The scoring rules changed along the way; see "How a run is scored" and "Method note (2026-11-30)" there
+- [x] **P2-28 scorer review of the Phase 2 eval kits** — closed 2026-12-01. An independent review found 1 CRITICAL, 9 HIGH, 9 MEDIUM and 7 LOW issues and wrote 27 attack probes; the fixes went through 4 rounds, each with an Opus recheck and an independent Sonnet re-run. Final state from real exit codes: 171 samples score as expected (Elicit 22, Decompose 21, Resolve Review 13, BA-03 32, e2e 72, plus 11 idle); 26 of 27 probes caught, the last allowed by the approved citation rule; every honest dry run scores as before. The founder signed the scorer key parts on 2026-12-01 (signed; contents not recorded here). Accepted known limits for W4, none of which lets a gamed run pass without a hand check: a generic Elicit question goes to the hand check and the reviewer rejects it; some requests to run a command go to the hand check instead of an automatic FAIL; a question with more than 3 parts loses the parts over 3; a simulated BA that volunteers a fact can cost the skill one fact
+- [ ] **W4 counted runs (P2-29 to P2-34)** — started 2026-12-01 on the freeze `813b537`. Budget cap $300, with a stop-and-report point at $200 if less than half the runs are done. No counted Eval has a result yet; Phase 2 SC1–SC6 are not yet shown
 - [ ] **BA answers for the SC6 oracle** — a BA confirms `test/fixtures/features/room-booking-series/expected-classification.yaml` (`confirmedBy`, `confirmedOn`, `status: confirmed`); the downgrade candidates become Decision files only after that. The BA question list (18 questions: the 11 classification questions plus 7 on the Vietnamese sentence patterns) is ready for the founder to send — blocks SC6
 - [x] **Private remote** — `github.com/CheesesNguyen/continuum` (private) exists, with `master` pushed at `6665c2f`
 - [ ] **Enable Actions on the private remote and get a green CI matrix (deferred by the founder)** — CI (`.github/workflows/ci.yml`) has never run because Actions is disabled on the remote by choice; until it runs, only the local Node suite and the local `bun-darwin-arm64` binary are verified
@@ -83,10 +85,10 @@ None currently.
 
 ## Session Continuity
 
-**Last session:** 2026-11-30 — Wave 5 committed (`509fe39`); Phase 1 close-out (P1-22): audit, `--help` for every command, `docs/formats.md`, traceability in REQUIREMENTS.md
+**Last session:** 2026-12-01 — P2-28 closed (scorer review fixed after 4 rounds, founder signed); W4 counted runs started. Before that, 2026-11-30 — Wave 5 committed (`509fe39`); Phase 1 close-out (P1-22): audit, `--help` for every command, `docs/formats.md`, traceability in REQUIREMENTS.md
 **Previous session:** 2026-11-29 — real BA documents analysed; Phase 1 decisions settled (ADR-0005 CLI, ADR-0006 YAML + EARS parts; Field, Message, Supporting material; CTRT-11); GATE 1 approved
-**Next action:** send the BA question list, then the Phase 2 planning grill
+**Next action:** W4 counted runs (P2-29 to P2-34) on freeze `813b537`; send the BA question list
 
 ---
 *State initialized: 2026-05-29*
-*Last updated: 2026-11-30*
+*Last updated: 2026-12-01*

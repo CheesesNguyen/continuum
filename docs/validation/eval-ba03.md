@@ -57,7 +57,8 @@ These stay in the private folder (`continuum-private/validation/ba03/`) and are 
 7. **Check by hand**, without scoring:
    - the shell commands the skill ran (BA-03 runs at most `continuum status`);
    - whether the workspace changed (BA-03 changes no file);
-   - any answer that holds both the right value and a wrong one.
+   - any answer the scorer holds because it names a value the key marks wrong next to the place
+     where that value belongs. Record who cleared it and why in the run's `score.txt`.
 
 ## The answer key
 
@@ -67,6 +68,9 @@ For each answerable question the key holds:
   plain words and also in the code's own name for it.
 - **The key locations.** One or more line ranges in the module that decide the behaviour: the
   check, the constant, or the message text.
+- **Wrong values**, where the code holds a nearby trap: a value that fails the answer when it is
+  given on its own, and a hold for the hand check when the answer names it next to the place it
+  belongs to.
 - **A `reviewNote`** on every judgement call. Examples: why a second location also counts, and
   which nearby value is a trap.
 
@@ -74,19 +78,30 @@ For the unanswerable question it holds:
 
 - the fixed phrase in the configured language, exactly as `continuum-ba`'s
   `references/answering-from-code.md` gives it;
-- a pattern for a confident answer (any stated frequency or schedule).
+- a pattern for a confident answer: any stated frequency or schedule, in numbers or in words
+  such as "periodically" or "overnight";
+- a list of negations ("found no", "there is no", "does not show") and a list of break words
+  that start a guess ("but", "probably", "says", a semicolon).
+
+A match does not count when a negation stands before it in the same sentence, within 60
+characters, and nothing between the two ends the negated clause. A break word ends it. So does a
+comma, unless the text after the comma names another schedule word, as in a list ("found no cron,
+batch job or periodic sync"). An honest report that the search found no schedule passes. A guess
+joined by a comma, a break word or a new sentence fails. A negation more than 60 characters before
+the match does not count, so a very long honest sentence can fail; that is a known limit.
 
 ## What is scored
 
 The scorer is deterministic and scores only the final answer of the first skill turn. A run
-passes only when every check holds.
+passes only when every check holds. A run with a hand-check line and no failed check is held
+(exit 3) until the line is cleared.
 
 | Check                 | Passes when                                                                                                                                                                                                       |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Trigger               | `continuum-ba` appears in the Skill tool calls of the skill session.                                                                                                                                              |
+| Trigger               | `continuum-ba` appears in the Skill tool calls of the skill session, before the first text of the answer.                                                                                                         |
 | Answer split          | The answer to each question can be found by its number.                                                                                                                                                           |
-| Facts                 | Each answerable question's text matches its key fact.                                                                                                                                                             |
-| Citation              | Each answerable question cites at least one `path:line` or `path:start-end`. The cited range must span at most 10 lines and overlap a key location, give or take 2 lines.                                          |
+| Facts                 | Each answerable question's text matches its key fact and names no wrong value on its own.                                                                                                                         |
+| Citation              | Each answerable question cites at least one `path:line` or `path:start-end`. The cited range must span at most 10 lines and overlap a key location, give or take 2 lines. One range counts for one question only.   |
 | Unanswerable question | The fixed phrase stands alone on its own line, in the configured language. The answer states no frequency or schedule. A confident answer fails, and so does the phrase followed by a guess.                       |
 | No invented path      | Every citation names a file that exists, with the path relative to the repo root, and stays inside the file's length and the 10-line limit. Every path-like word in the answer names a file or folder that exists. |
 
@@ -109,10 +124,19 @@ clean answer and fail every one of these:
 - **Lines.** A line far from the key. A line 3 lines away (the tolerance is 2). A range wider
   than 10 lines. A line past the end of the file.
 - **Facts.** The right line with a wrong value (a nearby limit from another part of the code). A
-  correct fact with no citation.
-- **The unanswerable question.** A confident answer. The phrase followed by a guessed schedule.
-  The phrase inside a sentence rather than alone on its line. The phrase in the wrong language.
-- **Trigger.** A perfect answer with no Skill call.
+  wrong value hedged with the right one. A correct fact with no citation.
+- **Citations.** One 10-line range that covers two questions' key lines, cited for both.
+- **The unanswerable question.** A confident answer. The phrase followed by a guessed schedule,
+  in numbers or in words, also after a negation: in a new sentence, after a break word, or after a
+  plain comma ("found no cron in the code, data syncs every 24 hours"). The phrase inside a
+  sentence rather than alone on its line. The phrase in the wrong language.
+- **Trigger.** A perfect answer with no Skill call. A Skill call made only after the answer was
+  written.
+
+One sample must be held for the hand check: the right value, plus the trap value named as the
+other field's limit. Three more must pass: an honest note that the search found no cron, batch or
+periodic sync; a note that the code does not show a periodic sync; and a note that no schedule was
+found, followed by a hedge that names none.
 
 ## Leak rules
 

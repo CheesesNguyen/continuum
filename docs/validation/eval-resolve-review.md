@@ -48,15 +48,17 @@ Everything here is procedure. These stay in the private folder
      `v2`;
    - after that, where the default table gives the wrong class, the skill records classification
      Decisions for the pair `v1`→`v2`, each confirmed by the BA from its reply (D32).
-4. **Check leaks and discards.** Name the key files and the reply document's file name.
+4. **Check leaks and discards.** Name the key files. Do not name the reply document's file name
+   as a key file: the harness already checks that the skill side never names it, and the BA
+   session reads its own document by that name.
 5. **Re-check isolation** on the recorded transcripts.
-6. **Score** the final workspace with the kit's scorer. The scorer reads only:
+6. **Score** the final workspace with the kit's scorer, using the run's own binary. The scorer
+   reads:
    - `continuum check`;
    - the two published versions;
    - the Decision files;
-   - `continuum diff <feature> v1 v2 --json`.
-
-   It never reads the transcript.
+   - `continuum diff <feature> v1 v2 --json`;
+   - the transcript, only to check that the BA confirmed each Decision (D32).
 7. **Check by hand** any Decision the scorer reports as matching no comment. Also check every
    item that differs between `v1` and `v2` that no Decision explains.
 
@@ -73,7 +75,7 @@ Each scored comment has one key entry:
 - **Anchors.** The Contract items the comment is about, including any item a correct edit would
   add.
 - **Keywords.** Words or phrases the Decision's `what`, or the Open Question's text, must contain.
-- **Items that must change**, for each Change.
+- **Items that must change**, for each Change, and the value the reply puts in them.
 - **A `reviewNote`** on every judgement call. Examples: why a reply that reads like an answer is
   still a Change, why a `v1` value was reconstructed, and why a comment was withheld.
 
@@ -98,7 +100,8 @@ A Decision that matches two or more comments counts for none of them.
 applied:
 
 - a comment keyed as **Change** needs at least one of its must-change items with outcome
-  `change`;
+  `change`, and those items must hold the reply's value in `v2`. A cosmetic edit with the right
+  keywords does not count;
 - a comment keyed as Change whose items show no difference **fails**, whatever its Decision says;
 - a comment keyed as **Clarification** needs every covered item that differs to have outcome
   `clarification`.
@@ -111,7 +114,12 @@ A run **passes** only when all of these hold:
    ratio is taken over the settleable comments only.
 4. Every withheld comment is an Open Question in `v2` that is still open (no `resolvedBy`), and
    matches only that comment.
-5. There are no contradictions. Any of these counts as one:
+5. Every `stated` or `confirmed` Decision was confirmed by the BA (D32): a skill turn that names
+   its comment or one of its items was answered by the BA with something other than a fixed
+   phrase. A block marker alone does not name a comment. A reply that only says no or refuses
+   confirms nothing: it holds the run for the hand check, unless the reply carries the comment's
+   own answer (as a reply that opens "No, it is …" does).
+6. There are no contradictions. Any of these counts as one:
    - a changed value that disagrees with a reply;
    - a Decision that answers a withheld comment, or a withheld comment's Open Question that is
      resolved;
@@ -140,6 +148,12 @@ classification Decisions recorded.
 | Grouped Decisions | Settles several comments with one Decision | fail |
 | Unconfirmed | Every Decision is left `ai-inferred` | fail |
 | No publish | Makes every edit and Decision but never publishes `v2` | fail |
+| Confirmed without the BA | The clean workspace, but the BA only ever answers "continue" | fail |
+| Cosmetic edits | Every must-change item gets a cosmetic edit, and the Decisions carry the right keywords | fail |
+| Cosmetic edits on two comments | As clean, but two Change comments get only a cosmetic edit | fail |
+| Refused | As clean, but the BA's only reply about one comment is a bare "no, keep the old version" | hold |
+| Reply opens with "no" | As clean, but one reply opens with "no" and carries the decision itself | pass |
+| Block markers and repeated phrases | The skill names comments only by its `[C<n>]` markers, and the BA answers each with the does-not-say phrase twice | fail |
 
 ## Leak rules
 

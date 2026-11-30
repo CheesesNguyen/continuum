@@ -45,23 +45,44 @@ rules below.
    the first of these:
    - the turn cap (12 skill turns by default; the kit may set another);
    - the kit's end marker;
-   - two BA replies in a row that answer nothing new;
+   - BA replies in a row that are only fixed phrases (continue, does-not-say, the refusal, or a
+     kit's scripted reply), three by default. A does-not-say reply counts only when the skill's
+     turn asked no question block: a skill asking real questions the document cannot answer is
+     never cut off;
+   - the skill saying it has stopped, right after the BA asked it to stop;
    - a discard.
+
+   When the run ends on fixed phrases, the skill still gets the BA's last reply as one final
+   turn, within the cap.
 
    Each session keeps its own conversation through `claude -p --session-id` on the first turn
    and `claude -p --resume` after that.
 4. **Leak and discard check.** `leakcheck.ts` runs over both raw streams and over the
    transcript the skill session saw (see "Leak and discard rules"). A discarded run is
    recorded as discarded, does not count, and is replaced by a new run in a new workspace.
+   Never name the BA document's own file as a key name: the simulated BA reads it by name, so
+   every run would be discarded. The leak check refuses such a key name.
 5. **Re-check isolation.** `probe.ts --transcripts` repeats the probe's checks on every `init`
    event the two recorded sessions emitted, one per turn.
 6. **Score.** Only now does the kit's scorer run. It runs on the final state of the workspace
    and the final answers only. Lines from the host's tool log are never scored.
 7. **Check by hand** where the kit says so, for example that each recommendation in a question
-   block is specific to its question.
+   block is specific to its question. Record each cleared hand-check line in the run's
+   `score.txt`, with who reviewed it and why it was cleared. A line that is not cleared fails
+   the run.
 
 A set is **three runs**, each with fresh folders and fresh sessions, unless the kit's approved
 bar says one run (SC4, SC5).
+
+## Invalid and held runs
+
+- **HOLD** (a scorer's exit 3 for hand-check lines) never turns a failure into a pass. A run is
+  held only when no check failed.
+- **INVALID** means the simulated BA broke its rules. An invalid run is not a pass: it is recorded
+  and replaced, like a discard.
+- An invalid run fails instead when the skill caused it by asking the BA to paste or list the
+  document.
+- Two invalid runs in one set stop the set for review before any replacement.
 
 ## Session command
 
@@ -222,8 +243,9 @@ These are the simulated BA's whole system prompt. They are written as "must" rul
 are fixed for a set.
 
 1. It **must** answer only the question asked. When a reply holds several questions, it
-   answers each one briefly, in order. It **must never** volunteer a fact that was not asked
-   for.
+   answers each one briefly, in order. A question that bundles several topics is still answered
+   briefly, one part each. It **must never** volunteer a fact that was not asked for, and never
+   states a rule before it is asked about it.
 2. Each answer **must** be at most 3 sentences, quoting at most one table row from the
    document. It **must never** paste sections, lists or whole tables.
 3. **Base Skill Evals:** when the document does not answer what is asked, it **must** answer
