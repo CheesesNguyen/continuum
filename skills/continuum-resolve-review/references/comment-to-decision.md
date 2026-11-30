@@ -6,11 +6,11 @@ invented meeting-room booking app, feature `room-booking`, reviewed at `v1`.
 
 ## The Decision draft
 
-Write the draft with the file-write tool to `.git/continuum/decision-draft.yaml`, inside the
-repo's git folder, where it is never committed. Reuse that one path for every draft, overwriting the
-last one. Never put a draft inside `.continuum/`: the CLI reads every `.yaml` file there. Never
+Write the draft with the file-write tool to `.continuum/.work/decision-draft.yaml`, a scratch
+folder that is never committed. Reuse that one path for every draft, overwriting the
+last one. Never put a draft anywhere else under `.continuum/`: the CLI reads every `.yaml` file there. Never
 paste the BA's words into a command line. Then run
-`continuum decision add <feature> --input .git/continuum/decision-draft.yaml --json`. The command adds `schemaVersion`, `id`,
+`continuum decision add <feature> --input .continuum/.work/decision-draft.yaml --json`. The command adds `schemaVersion`, `id`,
 `feature` and `createdAt` itself; never write those four keys into the draft.
 
 | Key          | What to put in it                                                                                                                                      |
@@ -88,7 +88,7 @@ round?"
 wrote it down. No test changes. We did think about holding the slot for 10 minutes, but nobody
 asked for it."
 
-**Draft** (written to `.git/continuum/decision-draft.yaml`):
+**Draft** (written to `.continuum/.work/decision-draft.yaml`):
 
 ```yaml
 what: When a booking longer than 4 hours is refused, nothing is saved and the slot stays free for others.
@@ -102,7 +102,7 @@ relatesTo: [REQ-001.AC-01]
 provenance: stated
 ```
 
-Run `continuum decision add room-booking --input .git/continuum/decision-draft.yaml --json`. It returns the new ID, for
+Run `continuum decision add room-booking --input .continuum/.work/decision-draft.yaml --json`. It returns the new ID, for
 example `DEC-20261130-8c7f`.
 
 **Edit** `contract.yaml`:
@@ -147,7 +147,7 @@ classification:
   outcome: clarification
 ```
 
-Run `continuum decision add room-booking --input .git/continuum/decision-draft.yaml --json`, then run the diff
+Run `continuum decision add room-booking --input .continuum/.work/decision-draft.yaml --json`, then run the diff
 again. The item now shows `"outcome": "clarification"` and `"decidedBy"` with the new Decision's
 ID.
 

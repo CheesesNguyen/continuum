@@ -85,7 +85,7 @@ are in [references/comment-to-decision.md](references/comment-to-decision.md). I
    holds `what`, `raisedBy` (the comment's author or role), `decidedBy` (whoever the BA says
    decided), `why`, `relatesTo` (the item IDs the comment is anchored on and every item you edit),
    `rejected` when the BA names an option they turned down, and `provenance`. Write the draft to
-   `.git/continuum/decision-draft.yaml`, never inside `.continuum/`.
+   `.continuum/.work/decision-draft.yaml`, never anywhere else under `.continuum/`.
 2. Edit `contract.yaml` so that it says what the Decision says. Mark every item you edit with
    honest provenance: `stated` when the BA gave the content, `ai-inferred` when you wrote it.
 3. If the comment settles an Open Question already in the Contract, put its ID in the Decision's

@@ -45,9 +45,10 @@ Each step is `{ id, argv, skipIf?, ifFails? }`.
    `&&`, `;`, `|`, redirection, `cd`, `$(…)` or environment variable.
 4. **Write the message files with the file-write tool, never with the shell.** For each entry
    in `messageFiles` (`commit`, `pullRequest`), write `text` exactly, byte for byte, to `path`
-   exactly. Create the folder if needed. The path is relative to the repo root; in a linked
-   worktree it may start with `../`, which is expected. Never rewrite the path and never write
-   through a symlink.
+   exactly. The CLI creates `.continuum/.work/`, so do not create it. The path is relative to the
+   repo root. Never rewrite the path and never write through a symlink. If a command refuses
+   with `plan/unsafe-path`, which also covers `.continuum/.work` being a symlink or a file, tell
+   the BA a DEV must replace it with a real folder, and stop.
 5. **One command per call**, run from the repo root.
 6. **Never** add `-u`, `--force`, `--no-verify` or any other option, never run a git or gh
    command that is not in a plan, and never ask the BA to run one.

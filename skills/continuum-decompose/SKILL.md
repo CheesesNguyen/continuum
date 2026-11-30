@@ -45,14 +45,21 @@ drop an existing item; new IDs are the highest existing number of that kind plus
 
 ### 2. Write Requirements
 
-One Requirement per capability that can be tested on its own, not one per heading. For each:
+One Requirement per user-facing capability that can be tested on its own, not one per heading and
+not one per acceptance criterion. The common mistake is merging too much: a separate screen or
+step, a different actor, a distinct outcome or state change, a separate notification, an approval
+next to a rejection, or a create action next to a view action each signals its own Requirement.
+Merge two things only when one test proves both together. A Requirement with more than about six
+acceptance criteria, or with criteria spread over several screens or actors, probably needs a
+split. For each Requirement:
 
 - `kind: story` with `story.who`, `story.what` and `story.why`; or `kind: constraint` for a rule
   with no user, such as a response time, stated only through its acceptance criteria;
 - `priority` (`P1`, `P2` or `P3`);
 - `independentTest`: one sentence saying how a tester proves this Requirement alone.
 
-The splitting and merging rules are in [references/restructuring.md](references/restructuring.md).
+The splitting and merging rules, with a worked example, are in
+[references/restructuring.md](references/restructuring.md).
 
 ### 3. Write acceptance criteria as EARS parts
 
@@ -107,8 +114,9 @@ Priority and `independentTest` are the one exception: documents rarely give them
 
 ### 7. Review your own result
 
-Before you run the Gate, review the whole Contract for ambiguity, duplication, conflict and
-coverage gaps, using the checklist in [references/self-review.md](references/self-review.md). Fix
+Before you run the Gate, review the whole Contract. Start with the split check: for every
+Requirement, could a tester fail one half and pass the other? If yes, split it. Then review for
+ambiguity, duplication, conflict and coverage gaps, using the checklist in [references/self-review.md](references/self-review.md). Fix
 what you find. A point you cannot settle from the input becomes an Open Question.
 
 ### 8. Run the Gate and fix the findings

@@ -20,8 +20,9 @@ them to.
    - **Contract content** you may write: `contract.yaml` with the edit tool, and new Decisions
      only through `continuum decision add`.
    - **Working files** you may write: a plan's `messageFiles`, Decision drafts at
-     `.git/continuum/decision-draft.yaml`, conflict resolutions in the files a merge lists, and,
+     `.continuum/.work/decision-draft.yaml`, conflict resolutions in the files a merge lists, and,
      for Spec Kit only, `specs/<feature>/spec.md` and `.specify/feature.json`.
+   - `.continuum/.work/` is a scratch folder: it is never staged and never part of the Contract.
 2. **Every Step change goes through `continuum step`.** `continuum publish` moves the Step to
    Publish by itself; there is never a separate move to Publish.
 3. **Run the Readiness Gate at the end of every Slot:** `continuum check <feature> --json`.
@@ -112,8 +113,24 @@ back to the Slot skill) before anything else.
 in [references/slot-brief.md](references/slot-brief.md). Write a minimal
 `specs/<feature>/spec.md` and `.specify/feature.json`, check that both files exist, then say
 "Use the speckit-clarify skill on the current feature spec." Never run `speckit-specify`.
-Afterwards read the updated `spec.md` and reformat it into `contract.yaml`. Everything
-reformatted from an outside format is `ai-inferred`.
+Afterwards read the updated `spec.md` and reformat it into `contract.yaml`.
+
+**Provenance of a bound outside skill's output (ADR-0004).** When the Slot is filled by a
+team-bound skill that is not a Base Skill, you reformat its output into the Contract, and:
+
+- **Every item you write from it is `ai-inferred`:** each Requirement, acceptance criterion,
+  Field and Message, including any item whose attributes or parts came from it. Never `stated`,
+  even when the outside skill recorded a direct answer from the BA, because the wording and the
+  structure are yours.
+- **The BA confirms afterwards,** in the confirmation walk with `[C<n>]` blocks. Only then does
+  an item become `confirmed`.
+- **Check before going on.** Run `continuum check <feature> --json`. Every reformatted item must
+  appear in a `gate/provenance` finding (that finding lists each `ai-inferred` item by ID). If a
+  reformatted item is missing from those findings, it says `stated` or `confirmed`: set it to
+  `ai-inferred`, then check again.
+
+The Base Skills' rule is unchanged: they mark `stated` only what the input or the BA said
+directly in this conversation.
 
 ## Confirmation
 
@@ -127,8 +144,8 @@ When `continuum check <feature> --json` reports only `gate/provenance` and
    corrects it, write their own wording and set `provenance: stated`, because the words are now
    theirs.
 3. When the BA settles an Open Question, write a Decision draft with the file-write tool at
-   `.git/continuum/decision-draft.yaml`, with `resolves: [<the Open Question's ID>]` and the
-   BA's reason in `why`. Run `continuum decision add <feature> --input .git/continuum/decision-draft.yaml --json`,
+   `.continuum/.work/decision-draft.yaml`, with `resolves: [<the Open Question's ID>]` and the
+   BA's reason in `why`. Run `continuum decision add <feature> --input .continuum/.work/decision-draft.yaml --json`,
    then set the question's `resolvedBy` to the returned `id` in `contract.yaml`. When the BA
    cannot settle it, or gives no reason, leave it open and say the Gate will keep failing on it.
 4. Run `continuum check <feature> --json` again. When it exits 0, offer to publish.

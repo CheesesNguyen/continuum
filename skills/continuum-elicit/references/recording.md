@@ -50,11 +50,10 @@ Decision. A Decision without a reason is not a Decision.
 
 Steps:
 
-1. Write the draft with the file-write tool to `.git/continuum/decision-draft.yaml` (inside the
-   repo's git folder, where the CLI also keeps its message files; it is never committed). Reuse this
-   one path for every draft, overwriting the last one. Never put a draft inside `.continuum/`: the
-   CLI reads every `.yaml` there. Never paste the BA's words into a command line.
-2. Run `continuum decision add <feature> --input .git/continuum/decision-draft.yaml --json`. It adds the ID, `createdAt`,
+1. Write the draft with the file-write tool to `.continuum/.work/decision-draft.yaml` (the scratch folder where the CLI also keeps
+   its message files; it is never committed). Reuse this one path for every draft, overwriting the
+   last one. Never put a draft anywhere else under `.continuum/`: the CLI reads every `.yaml` there. Never paste the BA's words into a command line.
+2. Run `continuum decision add <feature> --input .continuum/.work/decision-draft.yaml --json`. It adds the ID, `createdAt`,
    `feature` and `schemaVersion`, and writes `decisions/DEC-YYYYMMDD-xxxx.yaml`.
 3. On exit 2, read the error's `rule` and fix the draft: `schema/invalid` (a key or value is wrong),
    `integrity/dangling-reference` (an ID in `resolves` or `relatesTo` does not exist yet; add the

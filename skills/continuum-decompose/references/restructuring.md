@@ -7,9 +7,63 @@ input gives is kept as given, and every gap the input has stays visible. The key
 
 ## Requirements
 
-- One Requirement per capability that can be tested on its own, not per heading. A "Find a room"
-  section with a capacity filter and a floor filter, each with its own inputs and checks, is two
-  Requirements.
+### How to split
+
+One Requirement per user-facing capability that a tester can check on its own. Headings do not
+decide this: one section often holds several capabilities, and one capability is sometimes spread
+over several sections.
+
+Each of these signals a capability of its own:
+
+- a separate screen, page, dialog or step in a flow;
+- a different actor (the person who asks and the person who approves);
+- a distinct outcome or state change (requested, approved, rejected, cancelled);
+- a separate notification or email;
+- an approval and a rejection: two outcomes, two Requirements;
+- a create action and a view or list action.
+
+Merge two things into one Requirement only when one test proves both halves together, so that
+neither can pass while the other fails. A Requirement with more than about six acceptance criteria,
+or with acceptance criteria spread over several screens or actors, has probably merged too much;
+look for the seam.
+
+The opposite error is just as wrong: never make one Requirement per acceptance criterion. The empty
+case, the too-long case and the success case of one form are one capability with several
+acceptance criteria.
+
+### Worked example: booking approval
+
+An invented input for a meeting-room booking app:
+
+> An employee requests a large room by choosing a room, a date and a time and adding a purpose.
+> The request waits for the office manager. The office manager sees the pending requests on an
+> Approvals page and approves or rejects each one; a rejection needs a reason. The employee is
+> emailed when the request is approved and when it is rejected, with the reason.
+
+**Right: five Requirements.**
+
+| Requirement | Actor | Why it stands alone |
+| --- | --- | --- |
+| Request a large room | employee | its own screen; outcome: a pending request |
+| See pending requests | office manager | its own page, another actor; a view, not an action |
+| Approve a request | office manager | its own outcome: approved |
+| Reject a request with a reason | office manager | its own outcome: rejected; its own rule (reason required) |
+| Email the employee about the outcome | system | a separate notification, tested in the inbox |
+
+Approving and rejecting are two Requirements because a tester can pass one and fail the other. The
+two emails may share one Requirement only if one test checks both; if the input gives each email its
+own text, write two Requirements.
+
+**Wrong: one "Booking approval" Requirement.** It holds about a dozen acceptance criteria across two
+screens and two actors. A tester cannot report "rejecting is broken" without failing the
+approvals too, and a DEV cannot finish part of it.
+
+**Wrong: one Requirement per acceptance criterion.** "Purpose is required", "purpose is at most 200
+characters" and "the request is saved as pending" become three Requirements. They are one form with
+one test of how it handles input, so they are three acceptance criteria of "Request a large room".
+
+### Other Requirement rules
+
 - The same widget or navigation described in several places is one Requirement.
 - A rule with no user ("the room list loads within two seconds") is `kind: constraint`, stated only
   through its acceptance criteria, with no `story`.

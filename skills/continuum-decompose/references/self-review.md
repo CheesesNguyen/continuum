@@ -4,6 +4,22 @@ Review the whole Contract before `continuum check`. The Gate checks form; this r
 the Gate cannot. Go through each list, fix what you can from the input, and turn what you cannot
 settle into an Open Question.
 
+## Split check
+
+For every Requirement, ask: could a tester fail one half of it and pass the other half? If yes,
+split it along that line, giving the new Requirement the next free ID and moving its acceptance
+criteria, Fields and Message links with it.
+
+- Look hardest at a Requirement with more than about six acceptance criteria, or with acceptance
+  criteria on several screens or for several actors.
+- An approval and a rejection, a create and a view, an action and the notification it sends are
+  usually separate Requirements.
+- Then check the other way: no Requirement holds just one acceptance criterion that is really a
+  case of a neighbour's capability (an empty-input case, a too-long case). Merge those back into
+  the capability they test.
+- Count the capabilities in the input (screens, actors, outcomes, notifications) and compare with
+  your Requirement count. Far fewer Requirements than capabilities means you merged too much.
+
 ## Ambiguity
 
 - Every acceptance criterion has one observable outcome a tester can pass or fail. Words like

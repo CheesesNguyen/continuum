@@ -11,9 +11,11 @@ Every Slot Brief contains:
 - **Inputs:** the BA's request or the pasted comments, word for word, and the files to read.
 - **Required output:** `.continuum/features/<feature>/contract.yaml` in the Contract format, and
   Decisions written only through `continuum decision add <feature> --input <draft> --json`.
-  Inferred content is `ai-inferred`; only what the BA said is `stated`.
+  Inferred content is `ai-inferred`; only what the BA said is `stated`. When the Slot skill is a
+  team-bound outside skill, everything reformatted from its output is `ai-inferred`, never
+  `stated` (see the Spec Kit procedure below).
 - **Where to write:** only `contract.yaml` and new Decisions. Never under `state/` or `versions/`.
-  Decision drafts go to `.git/continuum/decision-draft.yaml`, which is never staged.
+  Decision drafts go to `.continuum/.work/decision-draft.yaml`, which is never staged.
 - **Done when:** the Slot's own end condition, below. The Slot skill never changes Workflow
   state; it returns to you, and you run the Gate.
 
@@ -150,10 +152,23 @@ its input and reformat its output.
    the file, take them from the conversation instead, and still mark them `ai-inferred`.
 8. **Reformat into the Contract.** Each answer that settles a point becomes an edit to
    `contract.yaml` and, where it decides something, a Decision through `continuum decision add`.
-   Everything reformatted from `spec.md` is `ai-inferred`, even when the BA said it, because the
-   wording may have shifted. A point clarify left open becomes an Open Question.
-9. Run `continuum check <feature> --json` and continue the Elicit Step as usual. The
-   confirmation walk later turns each `ai-inferred` item into `confirmed` with the BA.
+   A point clarify left open becomes an Open Question.
+   - **Every item you write or change from clarify's output is `ai-inferred`:** each
+     Requirement, acceptance criterion, Field and Message, including one where only an attribute
+     or a part came from `spec.md`. Never write `stated` for it, even when clarify recorded the
+     BA's own answer word for word: the wording and the structure are yours, not the BA's.
+   - A Decision drafted from clarify's output is `ai-inferred` too.
+9. **Check the provenance.** Run `continuum check <feature> --json`. Each reformatted
+   Requirement, acceptance criterion, Field and Message must appear in a `gate/provenance`
+   finding, which lists every `ai-inferred` item by ID. Any reformatted item missing from those
+   findings says `stated` or `confirmed`: set it to `ai-inferred` and check again before going
+   on.
+10. Continue the Elicit Step as usual. Only the confirmation walk (`[C<n>]` blocks, after
+    Decompose) turns an `ai-inferred` item into `confirmed`, once the BA agrees with it.
+
+The same rule holds for any other team-bound outside skill in any Slot: everything reformatted
+from its output is `ai-inferred` until the BA confirms it. The Base Skills keep their own rule:
+`stated` only for what the input or the BA said directly in this conversation.
 
 The `specs/` and `.specify/` files are working input for clarify only. They are not part of the
 Contract and are not in the publish plan's file list.
