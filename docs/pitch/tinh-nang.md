@@ -1,7 +1,7 @@
 # Continuum: những gì đã làm được
 
 > Tài liệu sống để thuyết trình và pitch. Cập nhật sau mỗi đợt làm việc (xem mục 8).
-> Mốc hiện tại: 2026-11-30, SC1 đã đạt (3 lần chạy tính điểm, mục 3.14); repo đã có remote GitHub riêng tư, nhưng Actions đang tắt nên CI vẫn chưa từng chạy. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
+> Mốc hiện tại: 2026-11-30, Phase 2 (BA Workflow) đã lên kế hoạch và được duyệt ở GATE 1, 4 spike W0 đã xong (mục 6); chưa có code BA Workflow nào. SC1 đã đạt (mục 3.14); repo có remote GitHub riêng tư, nhưng Actions đang tắt nên CI vẫn chưa từng chạy. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
 
 ## 1. Một câu
 
@@ -306,14 +306,30 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 - **CI chưa từng chạy:** ma trận CI (kể cả bước build binary) mới là cấu hình. Repo đã có remote GitHub riêng tư, nhưng founder chọn tắt Actions nên chưa có lần chạy nào.
 
 **Các phase sau (một dòng mỗi phase):**
-- Phase 2 (tiếp theo): BA Workflow trên Claude Code, BA đi từ yêu cầu mơ hồ đến Contract qua Readiness Gate mà không gõ lệnh git.
+- Phase 2 (đã lên kế hoạch, chưa bắt đầu code): BA Workflow trên Claude Code, BA đi từ yêu cầu mơ hồ đến Contract qua Readiness Gate mà không gõ lệnh git. Chi tiết ngay bên dưới.
 - Phase 3: Adapter cho Kiro và Host Switch giữa hai agent.
 - Phase 4: review và Sign-off trên Confluence, Contract Ready, Handoff, Jira mirror, xuất docx.
 - Phase 5: DEV Workflow với Gate, Escalation và `continuum verify` trong CI.
 - Phase 6 và 7: Tester thiết kế test độc lập từ Contract, Defect chuyển đúng Role; Codex, Antigravity và kịch bản end-to-end V1.
 
+**Phase 2 đã lên kế hoạch (GATE 1 duyệt 2026-11-30).** Kế hoạch có 37 task chia thành các wave W0 đến W4; founder đã duyệt 34 quyết định. Wave W0 (4 spike) đã xong và cả 4 đều chạy được. Chưa có dòng code BA Workflow nào và chưa viết skill nào.
+
+Phase 2 sẽ làm gì:
+- **CLI không chạy git.** CLI chỉ tạo ra một "git plan" tất định, agent là bên thực hiện. BA không gõ git (ADR-0007).
+- **Ba Slot thay được:** Elicit (khai thác yêu cầu), Decompose (tách thành Requirement và AC), Resolve Review (xử lý góp ý). SC5 sẽ chứng minh thay một Slot bằng GitHub Spec Kit được.
+- **Elicit viết nháp trước, hỏi sau.** Hỏi tối đa khoảng 5 câu, mỗi câu kèm đề xuất, và ghi mỗi câu trả lời ngay.
+- **Mỗi Base Skill được đánh giá (Eval)** trên tài liệu BA thật, trong phiên cô lập, theo phương pháp chặt như SC1. Founder ký đáp án.
+- **Repo sandbox riêng tư** đóng vai remote thật cho bài test end-to-end.
+- **Thuật ngữ mới trong từ điển:** Start, Elicit, Decompose, Resolve Review, Publish, Update, Eval, Provenance.
+
+Kết quả 4 spike W0 (`SPIKES.md` trong kế hoạch Phase 2):
+- **Kích hoạt skill:** `continuum install` sẽ ghi một khối vào `AGENTS.md` có dòng chỉ đường. Có dòng này, câu BA nói tự nhiên ("tôi muốn bắt đầu một yêu cầu mới") kích hoạt skill 5/5 lần; không có thì 0 lần. `AGENTS.md` được nạp cả khi repo không có `CLAUDE.md` (10/10).
+- **Một binary:** skill nhúng được vào binary duy nhất, giống từng byte.
+- **`gh` push và PR** chạy được trong sandbox của Claude Code khi chỉnh cài đặt. Rà soát bảo mật thấy cách chỉnh đơn giản làm yếu cách ly mạng, nên bộ test thử cài đặt hẹp hơn trước. BA chỉ nhận các lựa chọn có tài liệu; Continuum không bao giờ tự ghi cài đặt của BA.
+- **Spec Kit clarify** chạy được từ một file spec tối thiểu, không cần phần còn lại của Spec Kit.
+
 **Chưa có, nói thẳng khi pitch:**
-- Chưa có BA Workflow trong AI agent nào; hôm nay BA chưa dùng được Continuum trong Claude Code hay Kiro.
+- Chưa có BA Workflow trong AI agent nào (Phase 2 mới có kế hoạch và spike, chưa có skill hay `continuum install`); hôm nay BA chưa dùng được Continuum trong Claude Code hay Kiro.
 - Chưa có DEV Workflow, Tester Workflow và Adapter cho host nào.
 - Chưa có Confluence, Jira; chưa có Sign-off thật.
 - Chưa có version nào đạt Contract Ready (cần Required Reviewer và Sign-off xác minh ở Phase 4).
@@ -329,7 +345,7 @@ Continuum không thêm đích đến nào. CLI không gọi LLM và không có s
 V1 nhắm tới Claude Code, Kiro, Codex và Antigravity, theo thứ tự xây Claude Code, Kiro, Codex, Antigravity. Lõi dùng chung chỉ dựa vào `SKILL.md`, `AGENTS.md`, lệnh shell và file trong repo. Hôm nay chưa có Adapter nào hoàn chỉnh.
 
 **BA không dùng git thì sao?**
-Mục tiêu của Phase 2 là BA làm việc trong agent và không gõ lệnh git nào; agent lo phần đó. Việc này chưa làm, nên đây là cam kết của lộ trình, chưa phải tính năng.
+Mục tiêu của Phase 2 là BA làm việc trong agent và không gõ lệnh git nào; agent lo phần đó. Thiết kế đã được duyệt (CLI chỉ tạo git plan, agent thực hiện) và spike cho thấy `gh` chạy được trong sandbox, nhưng việc này chưa làm, nên đây là cam kết của lộ trình, chưa phải tính năng.
 
 **Sao không dùng luôn Jira/Confluence?**
 Hai công cụ đó không kiểm tra được hình thức của yêu cầu hay đối chiếu code với từng AC. Continuum giữ nội dung Contract chỉ ở repo (ADR-0002); Confluence là nơi đọc, comment và Sign-off, còn Jira chỉ nhận thông báo một chiều. Không đồng bộ hai chiều.
@@ -347,3 +363,4 @@ Không. Với Ready: `status` tính lại Gate từ snapshot chứ không đọc
 - 2026-11-30 — Wave 5: lệnh `status` (Gate tính lại trên version mới nhất và draft, Contract Ready kèm lý do, mục còn mở, Step của từng Role); Contract Ready đòi Sign-off xác minh, có test chặn giả mạo, Clarification kế thừa Ready; lệnh `diff` phân loại Change / Clarification, có Decision phân loại và các chốt chống giả mạo (SC6: 30/30 mục và phần đã đổi khớp, kết quả khớp bản nháp, chờ BA); `publish` ghi Gate vào `state/ba.yaml`, publish không đổi thoát mã 0 (SC4: xoá HOME/XDG/TMP cho đầu ra giống hệt, cả trên binary native trong CI); `schema export` cho 9 định dạng (SC5: Ajv khớp Zod, binary Bun và Node giống từng byte). 1653 test pass, 1 bỏ qua có chủ đích, độ phủ 99,79% câu lệnh.
 - 2026-11-30 — Đóng Phase 1: `--help` cho cả 6 lệnh (root help có mã thoát 0 đến 4 và phong bì `--json`); `docs/formats.md` (9 định dạng, EARS, hash, mã luật, Change / Clarification, có test giữ khớp code); `docs/restructuring-rules.md` cho BA Base Skill ở Phase 2; quy trình kiểm tay SC1 với bộ kit riêng; Readiness Gate bắt được lỗ hổng thật (email nhắc MSG-003 thiếu tiêu đề và nội dung), nay là câu hỏi gửi BA; truy vết 9/12 yêu cầu Done, 3 Partial. 1683 test pass, 1 bỏ qua có chủ đích, độ phủ 99,79% câu lệnh, không hàm nào quá 50 dòng. Chưa có lần chạy CI nào vì repo chưa có remote.
 - 2026-11-30 — SC1 đạt: 3 phiên Claude Code mới, cô lập (Sonnet), mỗi phiên chỉ nhận Contract, Decision và một module; cả 3 lần bắt đủ 8/8 chỗ lệch kèm đúng ID Contract, không bịa ID, không báo nhầm mồi nhử, 5/5 câu hỏi về Contract đúng; founder ký rà soát đáp án; khoảng 1 phút và $0,3 mỗi lần. Hai vòng trước không được tính (sửa prompt và bộ chấm sau khi chạy; một lần dùng ID viết tắt), và một reviewer độc lập đã đóng 3 cách qua mặt bộ chấm trước vòng tính điểm. Phương pháp mới: operator agent chạy phiên headless cô lập (Method note trong `docs/validation/criterion-1.md`). Repo có remote GitHub riêng tư, Actions tắt nên CI vẫn chưa từng chạy. Bộ câu hỏi gửi BA nay có 18 câu (11 phân loại thay đổi, 7 mẫu câu tiếng Việt), chờ gửi. SC6 vẫn Partial; Phase 2 (BA Workflow) chưa bắt đầu.
+- 2026-11-30 — Phase 2 lên kế hoạch và 4 spike W0 xong (chưa có code BA Workflow): kế hoạch 37 task, các wave W0 đến W4, founder duyệt 34 quyết định ở GATE 1. Thiết kế chính: CLI không chạy git mà tạo git plan cho agent thực hiện (ADR-0007); Elicit viết nháp trước và hỏi tối đa khoảng 5 câu kèm đề xuất; ba Slot thay được (Elicit, Decompose, Resolve Review), SC5 sẽ thử thay bằng GitHub Spec Kit; mỗi Base Skill được đánh giá trên tài liệu BA thật trong phiên cô lập, founder ký đáp án; repo sandbox riêng tư làm remote thật cho bài test end-to-end. Spike: dòng chỉ đường trong khối `AGENTS.md` kích hoạt skill 5/5 lần (không có dòng đó là 0 lần; `AGENTS.md` được nạp 10/10 khi không có `CLAUDE.md`); skill nhúng được vào một binary giống từng byte; `gh` push và PR chạy trong sandbox khi chỉnh cài đặt, cách chỉnh đơn giản làm yếu cách ly mạng nên bộ test thử cài đặt hẹp hơn trước; Spec Kit clarify chạy từ spec tối thiểu. Từ điển thêm 8 thuật ngữ mới.
