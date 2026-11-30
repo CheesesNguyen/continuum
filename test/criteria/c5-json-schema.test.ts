@@ -425,6 +425,23 @@ describe("F4: the publish plan's pr step", () => {
   });
 });
 
+describe("F4: the sync plan's branch fallback writes no .git/config (D31)", () => {
+  test("its --no-track form validates under Zod and Ajv", () => {
+    const steps = (GIT_PLAN_BASE as { steps: { id: string; ifFails?: string[] }[] }).steps;
+
+    expect(steps.find((s) => s.id === "branch")?.ifFails).toEqual([
+      "git",
+      "switch",
+      "-c",
+      "ba/password-reset",
+      "--no-track",
+      "origin/HEAD",
+    ]);
+    expect(zodByName.get("GitPlan")?.safeParse(GIT_PLAN_BASE).success).toBe(true);
+    expect(validators.get("GitPlan")?.(GIT_PLAN_BASE)).toBe(true);
+  });
+});
+
 describe("F4: GitPlan", () => {
   test("the gh credential-helper constant is the only argv element Ajv accepts outside the class", () => {
     // Arrange

@@ -89,7 +89,9 @@ export function buildSyncPlan(feature: string): SyncPlan {
       {
         id: "branch",
         argv: ["git", "switch", branch],
-        ifFails: ["git", "switch", "-c", branch, REMOTE_HEAD],
+        // --no-track: no upstream, so nothing is written to `.git/config`, which the Claude Code
+        // sandbox denies (D31). Push names its remote and branch, so it needs no upstream.
+        ifFails: ["git", "switch", "-c", branch, "--no-track", REMOTE_HEAD],
       },
       // Never --ff-only: it fails once the branches diverge; a conflict stops the plan.
       { id: "merge", argv: ["git", "merge", "--no-edit", REMOTE_HEAD] },

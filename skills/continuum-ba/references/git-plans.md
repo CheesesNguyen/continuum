@@ -78,6 +78,24 @@ The `auth` step comes up again in the plan's own order; running it twice is harm
 Stop at the first failure. Tell the BA in one or two sentences, in the configured language,
 what did not happen and what it means for their work. Show raw git output only if the BA asks.
 
+**Never hand a failing step to the BA (D31).** When any plan step fails, never ask the BA to run
+that command, or any other git or gh command, in this session or in their own terminal, inside
+or outside the sandbox. A sandbox failure is not a reason to move the command elsewhere. Do
+this instead, every time:
+
+1. Explain it in business terms, with the table below.
+2. Triage it: `x509` or `OSStatus` in the output means the sandbox (see "Login and sandbox"); a
+   login failure means offer `! gh auth login`, the only `!` command you may ever suggest;
+   anything else means stop and hand it to a DEV, with the branch name `ba/<feature>`.
+3. Leave the work in the working folder. Never undo, delete or move the BA's edits.
+
+Wrong: telling the BA the `branch` step failed inside the sandbox and asking them to run a git
+command to create the branch themselves, in a terminal, then report back.
+
+Right: "I could not open your working copy for this requirement, so nothing changed. Your edits
+are safe in the folder. A DEV needs to look at this." Then give the branch name, for example
+ba/room-booking in plain text, outside the quoted sentence.
+
 | What failed                | Say, in substance                                                         |
 | -------------------------- | ------------------------------------------------------------------------- |
 | `fetch`                    | First apply "Login and sandbox"; otherwise: "I could not get the team's latest copy from GitHub, so nothing changed." |
@@ -93,9 +111,10 @@ In every case the Contract edits stay in the working folder. Nothing is lost.
 Continuum uses is a link, a folder or tracked by git, either in `.continuum/.work/` or in the
 git dir's `continuum/` folder (for `publish`, the message files), so the CLI refused and wrote
 nothing. Tell the BA, in substance: "A working file Continuum uses is set up in a way that is
-not safe, so I stopped; a DEV must clean up the folder the message names (remove the link, or
-take the tracked file out of git with `git rm --cached`)." Then stop. Never delete, move or
-replace anything in either folder yourself, and never run that git command yourself.
+not safe, so I stopped. Your edits are safe in the folder. A DEV must clean up the folder named
+in the message." Then stop. The DEV removes the link, or takes the tracked file out of git; never
+ask the BA to do either, never delete, move or replace anything in either folder yourself, and
+never run a git command for it.
 
 ## Login and sandbox
 
@@ -114,7 +133,7 @@ causes apart by the text:
   BA to type `! gh auth login` and follow its prompts. This is the only `!` command you may ever
   suggest. Then repeat the command that emitted the plan and run the new plan from the start.
 - **Any other `fetch` failure** (for example the remote cannot be reached): explain it with the
-  table above and stop.
+  table above, stop, and hand it to a DEV. Never ask the BA to fetch it themselves.
 - **Still failing after a login:** stop. Tell the BA the Contract edits are saved in the
   working folder but not sent yet, and give them the branch name `ba/<feature>` to pass to a
   DEV.
@@ -122,7 +141,9 @@ causes apart by the text:
 ## Merge conflicts
 
 A sync plan's `merge` step can stop on a conflict when someone edited the same Contract item on
-the team's main line. You never resolve it with git; the CLI gives you the plans.
+the team's main line. You never resolve it with git; the CLI gives you the plans. Every hand-over
+to a DEV below follows "Never hand a failing step to the BA": never ask the BA to merge, abort or
+run any git command themselves.
 
 1. Repeat the command that emitted the sync plan, with `--json`. It refuses with
    `sync/merge-in-progress` (exit 3). `data.conflicts` lists the feature's files that still hold
@@ -132,7 +153,7 @@ the team's main line. You never resolve it with git; the CLI gives you the plans
    merge, offer to carry out `data.abortPlan`, and stop. Resolve only
    `.continuum/config.yaml` and `contract.yaml` yourself. If `data.conflicts` lists
    any other file (a state, version or Decision file), never edit it: carry out
-   `data.abortPlan`, tell the BA a DEV must merge this by hand, and stop.
+   `data.abortPlan`, tell the BA a DEV must finish this merge, and stop.
 3. Read each listed file. Each conflict sits between a line starting `<<<<<<<` and one starting
    `>>>>>>>`, split by `=======`: the first half is the BA's copy, the second the team's copy.
    Find the item each conflict belongs to, the nearest `id:` above it, such as `REQ-002.AC-01`

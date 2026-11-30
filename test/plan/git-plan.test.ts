@@ -276,11 +276,20 @@ describe("sync plan (D25, H3)", () => {
         {
           id: "branch",
           argv: ["git", "switch", "ba/password-reset"],
-          ifFails: ["git", "switch", "-c", "ba/password-reset", "origin/HEAD"],
+          ifFails: ["git", "switch", "-c", "ba/password-reset", "--no-track", "origin/HEAD"],
         },
         { id: "merge", argv: ["git", "merge", "--no-edit", "origin/HEAD"] },
       ],
     });
+  });
+
+  test("creating the branch never records an upstream (--no-track: no .git/config write, D31)", () => {
+    const branch = buildSyncPlan("password-reset").steps.find((s) => s.id === "branch");
+
+    expect(branch?.ifFails).toContain("--no-track");
+    expect(branch?.ifFails?.indexOf("--no-track")).toBeLessThan(
+      branch?.ifFails?.indexOf("origin/HEAD") ?? -1,
+    );
   });
 
   test("never uses --ff-only or -u, and validates under the schema", () => {
@@ -382,7 +391,7 @@ describe("planText", () => {
     expect(text).toBe(
       [
         "  fetch: git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch origin",
-        "  branch: git switch ba/password-reset (if it fails: git switch -c ba/password-reset origin/HEAD)",
+        "  branch: git switch ba/password-reset (if it fails: git switch -c ba/password-reset --no-track origin/HEAD)",
         "  merge: git merge --no-edit origin/HEAD",
         "",
       ].join("\n"),

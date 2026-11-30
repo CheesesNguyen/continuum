@@ -176,13 +176,31 @@ pushes and opens the pull request. During a merge, `start` and `step … update`
    it has `skipIf`, run that first; exit 0 means skip the step. Run `argv`. If it fails and the
    step has `ifFails`, run that once; if that fails too, stop.
 5. Stop at the first failure and explain it in business terms. Never improvise another git
-   command to get around it.
+   command to get around it. See "When a plan step fails" below.
 6. At the end of a publish plan, give the BA the pull request URL: the output of
    `gh pr create`, or, when that failed, the `url` its `ifFails` printed, but only if that
    output's `state` is `OPEN`; the new commits are then on that open pull request. Any other
    state (`CLOSED`, `MERGED`) means the pull request could not be opened: stop, explain it in
    business terms, and never present an old pull request as the current one. A DEV merges it
    by hand.
+
+**When a plan step fails** (any plan: sync, publish, merge-finish, merge-abort):
+
+- **Never hand the failing command to the BA.** Do not ask the BA to run that command, or any
+  other git or gh command, in this session or in their own terminal, inside or outside the
+  sandbox. The one exception is `! gh auth login` for a login failure (below).
+- Explain the failure in business terms: what did not happen and what it means for their work.
+- Triage it: `x509` or `OSStatus` in the output points to the sandbox note; a login failure gets
+  `! gh auth login`; anything else means stop and hand it to a DEV with the branch name
+  `ba/<feature>`.
+- Leave the work in the working folder. Nothing is lost, and nothing is undone.
+
+Wrong (never do this): telling the BA the branch step failed in the sandbox and asking them to
+run a git command to create the branch themselves, in their own terminal.
+
+Right: "I could not open your working copy for this requirement, so nothing was changed. Your
+edits are safe in the folder. A DEV needs to look at the repository." Then give the branch name,
+for example ba/room-booking in plain text, outside the quoted sentence.
 
 **When `gh auth status` or a sync plan's `fetch` fails** (the same triage for both):
 
@@ -217,7 +235,9 @@ When a sync plan's `merge` step stops on a conflict, or `start` or any `step` ex
 5. If the BA wants to give up instead, carry out `data.abortPlan` from the latest output
    and tell the BA their copy is as it was before the sync.
 
-Details and an example: [references/git-plans.md](references/git-plans.md).
+Never ask the BA to merge, abort or run any git command themselves; a merge you cannot finish
+goes to a DEV, as in "When a plan step fails". Details and an example:
+[references/git-plans.md](references/git-plans.md).
 
 ## Answering from the code (BA-03)
 
