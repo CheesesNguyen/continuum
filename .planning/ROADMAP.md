@@ -9,7 +9,7 @@
 
 ## Phases
 
-- [ ] **Phase 1: Protocol & CLI Core** - Contract, Test Spec, Decision and Workflow-state formats plus a deterministic `continuum` CLI, validated against a real BA document
+- [ ] **Phase 1: Protocol & CLI Core** - Contract, Test Spec, Decision and Workflow-state formats plus a deterministic `continuum` CLI, validated against a real BA document — *close-out: SC2–SC5 done, SC6 partial, SC1 pending*
 - [ ] **Phase 2: BA Workflow on Claude Code** - BA produces a Contract inside Claude Code (reference Adapter) without touching git
 - [ ] **Phase 3: Kiro Adapter & Host Switch** - Second host proves the shared core is host-agnostic before more is built on it
 - [ ] **Phase 4: Review, Sign-off & Handoff** - Confluence review loop, verified Sign-off, Contract Ready and Handoff with Jira mirror
@@ -25,12 +25,12 @@
 **Depends on:** Nothing (first phase)
 **Requirements:** CTRT-01, CTRT-02, CTRT-03, CTRT-04, CTRT-05, CTRT-06, CTRT-07, CTRT-08, CTRT-09, CTRT-10, CTRT-11, CLI-01
 **Success Criteria** (what must be TRUE):
-1. A real BA document from the founder's organisation (the `directory-search` source, anonymised), restructured end-to-end by hand into the Contract format, can be meaningfully verified against by a coding agent (design-doc assignment #4)
-2. `continuum` validates a sample Contract and rejects one that fails the Readiness Gate with a clear reason per failing item
-3. Publishing creates an immutable Contract Version; editing content afterwards produces a new not-Ready version
-4. Workflow state round-trips through repo files only — deleting all host-side session data loses nothing
-5. All formats export as JSON Schema consumable by an external validator
-6. Two consecutive Contract Versions built from a real document pair (the `room-booking-series` source, two consecutive revisions, series rules slice) are classified Change vs Clarification by the CLI matching the BA-confirmed answer
+1. A real BA document from the founder's organisation (the `directory-search` source, anonymised), restructured end-to-end by hand into the Contract format, can be meaningfully verified against by a coding agent (design-doc assignment #4) — **Pending** (P1-21 manual check, waiting on the founder)
+2. `continuum` validates a sample Contract and rejects one that fails the Readiness Gate with a clear reason per failing item — **Done** (P1-12, P1-13, P1-21 automated part)
+3. Publishing creates an immutable Contract Version; editing content afterwards produces a new not-Ready version — **Done** (P1-14, P1-15)
+4. Workflow state round-trips through repo files only — deleting all host-side session data loses nothing — **Done** (P1-16)
+5. All formats export as JSON Schema consumable by an external validator — **Done** (P1-17)
+6. Two consecutive Contract Versions built from a real document pair (the `room-booking-series` source, two consecutive revisions, series rules slice) are classified Change vs Clarification by the CLI matching the BA-confirmed answer — **Partial** (P1-18..P1-20: matches the draft oracle; waiting on BA confirmation)
 
 ### Phase 2: BA Workflow on Claude Code
 **Goal:** A BA working in Claude Code goes from a vague request to a Contract that passes the Readiness Gate, never running git
@@ -110,7 +110,7 @@
 
 | Phase | Plans Complete | Status | Completed |
 |-------|---------------|--------|-----------|
-| 1. Protocol & CLI Core | 0/? | Not started | - |
+| 1. Protocol & CLI Core | P1-01..P1-20 done; P1-21 partial; P1-22 in review | Close-out (SC1 pending, SC6 partial) | - |
 | 2. BA Workflow on Claude Code | 0/? | Not started | - |
 | 3. Kiro Adapter & Host Switch | 0/? | Not started | - |
 | 4. Review, Sign-off & Handoff | 0/? | Not started | - |

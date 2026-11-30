@@ -6,14 +6,16 @@
 
 **Phase:** 1 of 7 — Protocol & CLI Core
 **Plan:** `phases/01-protocol-cli-core/PLAN.md` (22 tasks, approved 2026-11-29)
-**Status:** Executing — Wave 0
-**Progress:** ░░░░░░░░░░ 0%
+**Status:** Phase 1 close-out (P1-22). P1-01..P1-20 committed (`50757a4` … `509fe39`); P1-21 automated SC2 done, manual SC1 pending.
+**Progress:** █████████░ 21 of 22 tasks done or in review; success criteria SC2–SC5 done, SC6 partial, SC1 pending
+**Quality:** 1,683 tests (1 skipped), coverage 99.79% statements / 97.1% branches (threshold 80%); lint boundaries green; field reference in `docs/formats.md`
+**CI:** has never run. The repo has no git remote, so the binary matrix, the binary-vs-Node comparison and SC4 on the binary are unverified in CI. Local evidence only: the Node test suite, and one run of the three CI smoke steps on a local `bun-darwin-arm64` binary (Bun 1.3.11, 2026-11-30).
 
 ## Performance Metrics
 
 | Metric | Value |
 |--------|-------|
-| Plans completed | 0 |
+| Plans completed | 0 (Phase 1 plan in close-out) |
 | Plans failed | 0 |
 | Repair attempts | 0 |
 | Phases completed | 0/7 |
@@ -30,7 +32,32 @@ See PROJECT.md Key Decisions and docs/adr/. Roadmap-level:
 | Second host (Kiro) right after BA Workflow | Roadmap | Validate host-agnostic abstraction while the surface is small |
 | Claude Code is the reference Adapter for Phases 2, 4, 5, 6 | Roadmap | Fully verified hooks/subagents; other hosts follow |
 
+### Phase 1 decisions after GATE 1 (Waves 3–5 and review fixes)
+
+GATE 1 decisions are in `phases/01-protocol-cli-core/PLAN.md`. These came later and changed the plan or the formats:
+
+| Decision | Where | Why |
+|----------|-------|-----|
+| An unchanged `publish` exits 0 (`nothing to publish`, `unchanged: true` in JSON), not a refusal with exit 3 | Wave 5 (P1-16) | Re-running publish is safe and idempotent; an agent should not treat "nothing to do" as an error |
+| `publish` checks `state/` is writable before writing `vN`, then appends the Gate result to `state/ba.yaml`; `check` never writes | Wave 5 review MEDIUM-3 | A version must never be written without its Gate result |
+| `status` recomputes the Readiness Gate from each snapshot; the stored `readiness` summary is display-only | P1-15 | An agent can write that file |
+| `VerifiedSignoff` has no factory in `src/`; a guard test fails on any other use or cast | P1-15, review L3 | A repo Sign-off record can never make a version Contract Ready |
+| An `ai-inferred` classification Decision never applies (`classification/ai-inferred`, kind `gate`) | Wave 5 review (diff fixes) | An agent must not be able to downgrade a Change to a Clarification on its own |
+| `decision/created-at-date`: `createdAt` must be a real instant on the UTC day in the Decision's ID | Wave 5 review (diff fixes) | Classification Decisions are ordered by `createdAt`; a future or impossible date would reorder them |
+| Two classification Decisions with the same `createdAt` for one item are always an error (`classification/same-time`); the item stays a Change, and no later Decision hides the tie | P1-19, Wave 5 review (diff fixes) | The random ID suffix is not time order |
+| `classification/unknown-version` and `classification/item-not-in-diff` replace the dangling-reference check on `classification.items` | P1-19 | Items are checked against the diff of the two named versions |
+| Decision `resolves`/`relatesTo` may name items from any published version | P1-14 | Decisions are permanent history; removing an item from the draft must not break them |
+| The Contract Version hash covers `{ contract, decisions }`; Decisions are never deleted or edited once listed | P1-14 | An edited published Decision is detected |
+| Message kind `ui-text`; Field `limits` must fit the Field type; an empty Contract fails the Gate | P1-12, P1-13 | Found while restructuring the real documents |
+| Shared CLI helpers (`src/cli/load-feature.ts`, `src/render/plural.ts`) with byte-identical output | Wave 5 review MEDIUM-5 | Duplicated loading and refusal logic in three commands |
+
 ### Open TODOs
+
+- [ ] **SC1 manual check (P1-21)** — the founder runs a fresh Claude Code session three times on the seeded directory-search module and records the results privately. Pass bar: at least 80% of seeded drifts found with the correct ID, no invented IDs, 5/5 questions correct, plus a fidelity review of the private mapping — blocks closing Phase 1
+- [ ] **BA answers for the SC6 oracle** — a BA confirms `test/fixtures/features/room-booking-series/expected-classification.yaml` (`confirmedBy`, `confirmedOn`, `status: confirmed`); the downgrade candidates become Decision files only after that — blocks SC6
+- [ ] **Push to a private remote and get a green CI matrix** — CI (`.github/workflows/ci.yml`) has never run because the repo has no remote; until it runs, only the local Node suite and the local `bun-darwin-arm64` binary are verified
+- [ ] **Phase 2 format question: classifying the feature header** — `classification.items` accepts only Contract item IDs, so a Decision cannot downgrade or escalate an edit to `feature.title` or `feature.summary` (see docs/formats.md, Change vs Clarification)
+- [ ] **BA review of the Vietnamese EARS labels** in `src/render/ears.ts`, including the optional-pattern keyword "Đối với trường hợp có" (GATE 1 decision 7)
 
 - [ ] Verify Kiro `PreToolUse` block semantics (exit 2 vs any non-zero vs JSON) — needed by Phase 3
 - [ ] Verify Kiro CLI V3 Stop-hook continuation — needed by Phase 3
@@ -41,7 +68,7 @@ See PROJECT.md Key Decisions and docs/adr/. Roadmap-level:
 - [ ] Confirm Confluence page restrictions can be set to comment-only via REST — needed by Phase 4
 - [ ] Estimate token cost of the fresh-context Gate reviewer per phase on users' plans — needed by Phase 5
 - [x] Obtain real BA documents — received 2026-11-29, kept outside the repo in `~/Projects/SolidForge/continuum-private/` (raw, text, per-document analyses, denylist). Pilot: `directory-search` (end-to-end) + `room-booking-series` (two revisions, series slice, Change vs Clarification); three further documents reserved for Phase 2 Base Skill evals
-- [ ] BA confirms the Change / Clarification classification of the `room-booking-series` v1→v2 differences before it is used as a test oracle — needed by Phase 1
+- [ ] BA confirms the Change / Clarification classification of the `room-booking-series` v1→v2 differences before it is used as a test oracle — needed by Phase 1 (same item as "BA answers for the SC6 oracle" above)
 
 ### Open Questions (product)
 
@@ -55,10 +82,10 @@ None currently.
 
 ## Session Continuity
 
-**Last session:** 2026-11-29 — real BA documents analysed; Phase 1 decisions settled (ADR-0005 CLI, ADR-0006 YAML + EARS parts; Field, Message, Supporting material; CTRT-11)
-**Previous session:** 2026-11-25 — Host-agnostic pivot grilled and recorded (GLOSSARY.md, ADR-0001..0003); PROJECT/REQUIREMENTS/ROADMAP rewritten (7 phases, 45 requirements)
-**Next action:** Phase 1 Wave 0 (P1-01 scaffold) — plan approved at GATE 1, see `.planning/phases/01-protocol-cli-core/PLAN.md`
+**Last session:** 2026-11-30 — Wave 5 committed (`509fe39`); Phase 1 close-out (P1-22): audit, `--help` for every command, `docs/formats.md`, traceability in REQUIREMENTS.md
+**Previous session:** 2026-11-29 — real BA documents analysed; Phase 1 decisions settled (ADR-0005 CLI, ADR-0006 YAML + EARS parts; Field, Message, Supporting material; CTRT-11); GATE 1 approved
+**Next action:** review and commit P1-22; the founder runs the SC1 manual check (P1-21); collect BA answers for SC6 and the Vietnamese labels; then GATE 2 to close Phase 1 and plan Phase 2
 
 ---
 *State initialized: 2026-05-29*
-*Last updated: 2026-11-29*
+*Last updated: 2026-11-30*

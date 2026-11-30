@@ -213,3 +213,43 @@ Included but borderline: `--json` on every command; `init --feature`. Deferred: 
 5. **Repo stays private**; anonymised fixtures committed after the denylist check, re-reviewed before any publication. Formats may break compatibility until the end of Phase 2.
 6. **SC1 pass bar:** as in P1-21.
 7. **Vietnamese optional-pattern keyword:** "Đối với trường hợp có …", BA reviews during P1-09.
+
+## Close-out (P1-22, 2026-11-30)
+
+### What shipped compared with the plan
+
+| Planned | Shipped | Notes |
+|---|---|---|
+| Wave 0–2: scaffold, primitives, schemas, two fixtures (P1-01..P1-07, P1-10) | Yes | `50757a4`, `6d969fe`, `68735f5`, `62e99ab` |
+| Wave 3: `init`, structural `check`, EARS rendering, remaining schemas (P1-08, P1-09, P1-11) | Yes | `a52c5f3`, `08f5b8b`, `5f36a4e` |
+| Wave 4: Readiness Gate rules, `publish`, version immutability (P1-12..P1-14) | Yes | `c0dd566`, `c8fa024` |
+| Wave 5–6: `status` and Contract Ready, Workflow state, `schema export`, `diff`, classification Decisions, SC6 test (P1-15..P1-20) | Yes | `509fe39` (P1-19 and P1-20 moved forward from Wave 6 into Wave 5) |
+| P1-21 SC1 and SC2 on Fixture A | Partly | Automated SC2 shipped with P1-12/P1-13 (53 expected findings as-found, 0 resolved). Manual SC1 is pending |
+| P1-22 close-out | This section | Audit, `--help` for every command (`test/cli/help.test.ts`), `docs/formats.md` with a test that fails on an undocumented rule code or an invalid example, traceability in REQUIREMENTS.md, STATE.md, ROADMAP.md |
+
+Success criteria: SC2, SC3, SC4 and SC5 are done; SC6 is partial (`diff` matches all 30 rows of the draft oracle, and the outcome assertion is skipped until a BA confirms it); SC1 is pending. Restructuring rules for Phase 2 are recorded separately in `docs/restructuring-rules.md`.
+
+**Audit at close-out:** 67 test files and 1,683 tests pass with 1 skipped (the SC6 outcome check). Coverage is 99.79% statements, 97.1% branches and 100% functions, against an 80% threshold. Per directory (statements / branches): cli 100 / 96.7, cli/commands 99.0 / 96.0, diff 99.7 / 94.8, gate 100 / 98.5, gate/rules 100 / 99.3, ids 100 / 97.4, io 99.9 / 95.4, ready, render, schemas and version 100 / 100. The boundary lint test passes (18 tests). No `src/` file is over 400 lines (the largest, `src/gate/integrity.ts`, has 383). No function is over 50 lines. `registerCommands` in `src/cli/main.ts` grew to 93 lines with the new help strings, so it was split into one `register<Command>` function per command; the largest function in `main.ts` is now 30 lines (`buildProgram`), and help output is byte-identical. `src/` has no `console.`, `TODO` or `FIXME`; the only `console.` calls are in `scripts/build-binaries.ts`, where they are its output.
+
+**CI has never run.** The repo has no git remote, so `.github/workflows/ci.yml` has never executed: the six-target binary matrix, the binary-vs-Node `schema export` comparison and SC4 on the binary are unverified in CI. The evidence for this close-out is local: the Node test suite, and one run of the three CI smoke steps (`--version`, `schema export` byte comparison with `cmp`, SC4 with `CONTINUUM_BIN`) on a local `bun-darwin-arm64` binary (Bun 1.3.11, 2026-11-30), all passing.
+
+### Deviations and their reasons
+
+1. **An unchanged `publish` exits 0.** The plan said `publish` "refuses when unchanged". It now writes `nothing to publish: draft equals vN` (JSON: `unchanged: true`) and exits 0. Re-running publish is idempotent, and an agent should not treat "nothing to do" as a failure. Nothing is written, not even a state entry.
+2. **An `ai-inferred` classification Decision is ignored.** P1-19 applied every matching Decision. A Decision whose `provenance` is `ai-inferred` now never applies to `diff` or Contract Ready, and `check` reports it as `classification/ai-inferred` (kind `gate`). An agent must not be able to downgrade a Change to a Clarification by itself.
+3. **The `createdAt` date rule.** Classification Decisions are ordered by `createdAt`, so `decision/created-at-date` (kind `invalid`) requires `createdAt` to be a real instant on the UTC day in the Decision's ID. Without it, an impossible date, or one far in the future, could reorder downgrades and escalations.
+4. **A tie is always an error.** The plan already made two classification Decisions with the same `createdAt` for one item an error. The fix made the rule hold everywhere: the tied item counts as a Change with no `decidedBy`, `check` reports `classification/same-time` on every tied Decision, and a later Decision does not hide the tie.
+5. **Smaller changes:** `publish` checks that `state/` is writable before it writes `vN`; `status` recomputes the Gate and never trusts the stored `readiness`; Decision references may name items from any published version; the version hash covers `{ contract, decisions }`; Message kind `ui-text` was added; Field limits must fit the Field type; an empty Contract fails the Gate. See STATE.md for the full table.
+
+### Open follow-ups
+
+- **CI:** push to a private remote and get a green CI matrix (lint, typecheck, coverage, all six binary targets, the binary-vs-Node comparison, SC4 on the binary). Until then only the local Node suite and the local `bun-darwin-arm64` binary are verified.
+- **Phase 2 format question: the feature header in classification Decisions.** `diff` reports a header edit as the item `feature`, but `classification.items` accepts only Contract item IDs, so a title or summary edit keeps its default outcome (title-only Clarification, summary Change) and no Decision can reclassify it. This does not match the CTRT-08 wording (the BA may downgrade, any Required Reviewer may escalate). Decide in Phase 2 whether `items` should accept `feature`.
+- **SC1 manual check (P1-21):** waiting on the founder. Three fresh Claude Code runs on the seeded directory-search module. Pass bar as in GATE 1 decision 6. Results stay private.
+- **SC6 oracle:** a BA confirms `expected-classification.yaml`. Then the skipped assertion runs, and any mismatch is either a bug or a reason to revise the default table (founder decides).
+- **Vietnamese labels:** BA review of the EARS wording, including the optional-pattern keyword (GATE 1 decision 7).
+- **Phase 4:** Required Reviewers in config, Sign-off verification on the Review Surface, and ordering of escalations and downgrades from the Review Surface instead of file timestamps.
+- **Phase 5:** `continuum verify` in CI as the real guard against a rewritten hash chain; pausing in-flight builds on a Change.
+- **Phase 6:** Test Spec readiness rules.
+- **Deferred, as planned:** `decision add` command, committed JSON Schemas with a drift check, package split, tracking of retired IDs, link checking of Supporting material, signing and installers.
+- **Code health:** resolved in P1-22. `registerCommands` in `src/cli/main.ts` was split into one `register<Command>` function per command; the largest function in `main.ts` is now 30 lines.

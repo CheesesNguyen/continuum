@@ -10,21 +10,21 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 ### Contract & Protocol
 
-- [ ] **CTRT-01**: Contract format lives in `.continuum/` in the code repo, with stable IDs for feature, requirements and acceptance criteria
-- [ ] **CTRT-02**: Requirements are user stories (who, what, why) with a priority and a statement of how each is tested on its own; priority is P1/P2/P3; a constraint (performance, permission) is a Requirement stated through ACs; acceptance criteria are written in EARS-style syntax so each one is testable; priority and independent test may be AI-inferred and BA-confirmed
-- [ ] **CTRT-03**: Each published Contract Version is an immutable snapshot; Review, Sign-off and Handoff always reference a specific version
-- [ ] **CTRT-04**: Every Contract item records provenance (BA stated vs AI inferred and BA-confirmed)
-- [ ] **CTRT-05**: Decision format records what was decided, who raised it, who decided, why, and what was rejected
+- [x] **CTRT-01**: Contract format lives in `.continuum/` in the code repo, with stable IDs for feature, requirements and acceptance criteria
+- [x] **CTRT-02**: Requirements are user stories (who, what, why) with a priority and a statement of how each is tested on its own; priority is P1/P2/P3; a constraint (performance, permission) is a Requirement stated through ACs; acceptance criteria are written in EARS-style syntax so each one is testable; priority and independent test may be AI-inferred and BA-confirmed
+- [x] **CTRT-03**: Each published Contract Version is an immutable snapshot; Review, Sign-off and Handoff always reference a specific version
+- [x] **CTRT-04**: Every Contract item records provenance (BA stated vs AI inferred and BA-confirmed)
+- [x] **CTRT-05**: Decision format records what was decided, who raised it, who decided, why, and what was rejected
 - [ ] **CTRT-06**: Readiness Gate checks mechanically: every AC in a recognised EARS pattern, no Open Questions or unresolved reviewer conflicts, every requirement identified and covered by at least one AC, every Field fully described (type, mandatory, limits, format, default), every Message an AC refers to exists and every Message is used, every AI-inferred item confirmed. It checks form, not meaning; ambiguity is left to Required Reviewers
 - [ ] **CTRT-07**: Contract Ready = Readiness Gate passed + Sign-off from every Required Reviewer on that version; any Change produces a new, not-Ready version; a version whose differences are all Clarifications inherits Contract Ready and Required Reviewers are notified
 - [ ] **CTRT-08**: Post-Ready edits are classified as Clarification (no AC pass/fail outcome changes; published as a new version that keeps Contract Ready without fresh Sign-off) or Change (new version, fresh Sign-off, in-flight build pauses at next Gate); the CLI classifies any edit to AC wording, constraints or scope as a Change by default, the BA may downgrade it to a Clarification only with a stated reason, and any Required Reviewer can escalate a Clarification to a Change
-- [ ] **CTRT-09**: Workflow state (current Step, Gate results, Escalations, Defects, Sign-off records) is stored as files in the repo
-- [ ] **CTRT-10**: All formats (Contract, Test Spec, Decision, Workflow state) export as JSON Schema
-- [ ] **CTRT-11**: A Requirement may list Fields (structured: type, mandatory, limits, format, default) and a Contract holds a Message catalogue (errors, notices, email templates) that ACs refer to by ID; mockups, design links, background and outside documents are Supporting material, never checked by a Gate; an outside document a Requirement depends on that does not exist yet is an Open Question
+- [x] **CTRT-09**: Workflow state (current Step, Gate results, Escalations, Defects, Sign-off records) is stored as files in the repo
+- [x] **CTRT-10**: All formats (Contract, Test Spec, Decision, Workflow state) export as JSON Schema
+- [x] **CTRT-11**: A Requirement may list Fields (structured: type, mandatory, limits, format, default) and a Contract holds a Message catalogue (errors, notices, email templates) that ACs refer to by ID; mockups, design links, background and outside documents are Supporting material, never checked by a Gate; an outside document a Requirement depends on that does not exist yet is an Open Question
 
 ### CLI
 
-- [ ] **CLI-01**: `continuum` CLI performs every state transition and Gate check deterministically, with no LLM calls
+- [x] **CLI-01**: `continuum` CLI performs every state transition and Gate check deterministically, with no LLM calls
 - [ ] **CLI-02**: `continuum verify` runs in CI and fails a PR that merges feature code without a Contract Ready version, with open Escalations, with failing Tester tests, with non-Tester edits to Tester tests, or with removed/loosened Continuum Gates
 - [ ] **CLI-03**: CLI talks to Confluence and Jira over REST with the user's own token (no Continuum server)
 
@@ -113,8 +113,10 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| CTRT-01 … CTRT-11 | 1 | Pending |
-| CLI-01 | 1 | Pending |
+| CTRT-01 … CTRT-05, CTRT-09 … CTRT-11 | 1 | Done |
+| CTRT-06, CTRT-08 | 1 | Partial (manual SC1 and BA-confirmed SC6 oracle outstanding) |
+| CTRT-07 | 1 / 4 | Partial (Sign-off verification is Phase 4 by design) |
+| CLI-01 | 1 | Done |
 | BA-01 … BA-04 | 2 | Pending |
 | EXT-01 | 2 | Pending |
 | HOST-03, HOST-04 | 3 | Pending |
@@ -128,6 +130,27 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 | HOST-01, HOST-02, HOST-05 | 7 | Pending |
 | EXT-02 | 7 | Pending |
 
+### Phase 1 evidence (close-out, 2026-11-30)
+
+Commits: `50757a4` P1-01 · `6d969fe` P1-02..04 · `68735f5` P1-05, P1-10 · `62e99ab` P1-06, P1-07 · `5f36a4e` P1-11 · `a52c5f3` P1-08 · `08f5b8b` P1-09 · `c0dd566` P1-12, P1-13 · `c8fa024` P1-14 · `509fe39` P1-15..P1-20. P1-21 (SC1 manual check) and P1-22 (this close-out) are not committed yet. Field reference: [docs/formats.md](../docs/formats.md).
+
+**CI has never run.** The repo has no git remote, so `.github/workflows/ci.yml` (lint, typecheck, coverage on Node 22; the six-target binary matrix; the binary-vs-Node `schema export` comparison; SC4 on the binary) has never executed. The proof below is the local Node test suite, plus one local run of the three CI smoke steps (`--version`, `schema export` compared with `cmp`, SC4 with `CONTINUUM_BIN`) on the local `bun-darwin-arm64` binary (Bun 1.3.11, 2026-11-30). Every other binary target is unverified. Follow-up: push to a private remote and get a green CI matrix.
+
+| Requirement | Status | Tasks | Proof (tests) | Not yet proven |
+|---|---|---|---|---|
+| CTRT-01 | Done | P1-02, P1-03, P1-05, P1-08 | `test/schemas/common.test.ts`, `test/ids/*`, `test/io/layout.test.ts`, `test/io/yaml*.test.ts`, `test/cli/init.test.ts`, `test/gate/integrity.test.ts` (duplicate IDs, prefixes, feature ID = folder) | — |
+| CTRT-02 | Done | P1-05, P1-06, P1-09, P1-12 | `test/schemas/contract.test.ts`, `test/schemas/ears.test.ts`, `test/gate/rules/ears-parts.test.ts`, `test/gate/rules/requirement-coverage.test.ts`, `test/render/ears.test.ts` | BA review of the Vietnamese EARS wording and the optional keyword |
+| CTRT-03 | Done | P1-04, P1-14, P1-15 | `test/version/{canonical,hash,hash-yaml,integrity,publish}.test.ts`, `test/cli/publish.test.ts` (chain, tamper, unchanged), `test/ready/contract-ready.test.ts` (SC3) | — |
+| CTRT-04 | Done | P1-02, P1-05, P1-11, P1-13 | `test/gate/rules/provenance.test.ts`, `test/schemas/*` (provenance on every item kind) | — |
+| CTRT-05 | Done | P1-10 | `test/schemas/decision.test.ts`, `test/gate/integrity.test.ts` (placement, dangling refs), `test/version/integrity.test.ts` (decision-missing/changed) | — |
+| CTRT-06 | Partial | P1-12, P1-13, P1-21 | `test/gate/rules/*.test.ts`, `test/gate/readiness.test.ts` and `test/cli/check.test.ts` (SC2: Fixture A as-found fails with exactly `expected-gate.yaml`; resolved passes) | SC1: manual Claude Code verification on Fixture A (P1-21), waiting on the founder |
+| CTRT-07 | Partial | P1-11, P1-15 | `test/ready/contract-ready.test.ts` (Gate recomputed, Change resets, Clarification-only inherits), `test/ready/verified-signoff-guard.test.ts`, `test/cli/status.test.ts` (repo Sign-off records never make Ready) | Verified Sign-off and Required Reviewers (Phase 4, REV-04/05); no version can be Ready in Phase 1 |
+| CTRT-08 | Partial | P1-07, P1-10, P1-18, P1-19, P1-20 | `test/diff/{diff,classify,overrides}.test.ts`, `test/cli/diff.test.ts`, `test/criteria/c6-classification.test.ts` (SC6: all 30 changed items and their aspects match the draft oracle and are asserted; the outcomes also match the draft oracle (0 mismatches in a one-off probe at review) but are not asserted until a BA confirms it) | The SC6 outcome assertion is skipped until a BA confirms `expected-classification.yaml`; "in-flight build pauses at next Gate" is Phase 5; a Decision cannot reclassify a feature-header edit (`classification.items` cannot name `feature`), an open Phase 2 format question |
+| CTRT-09 | Done | P1-11, P1-16 | `test/schemas/workflow-state.test.ts`, `test/io/state.test.ts`, `test/cli/publish.test.ts` (state), `test/criteria/c4-state-roundtrip.test.ts` (SC4 on Node; also passed once on the local `bun-darwin-arm64` binary (Bun 1.3.11, 2026-11-30) with `CONTINUUM_BIN`) | SC4 on the CI binary matrix: CI has never run |
+| CTRT-10 | Done | P1-11, P1-17 | `test/criteria/c5-json-schema.test.ts` (SC5: Ajv 2020 strict, Zod parity), `test/cli/schema-export.test.ts`; `schema export` from the local `bun-darwin-arm64` binary (Bun 1.3.11, 2026-11-30) is byte-identical to Node (`cmp`) | The CI binary-vs-Node comparison on every platform: CI has never run |
+| CTRT-11 | Done | P1-05, P1-06, P1-12, P1-13 | `test/schemas/{field,message}.test.ts`, `test/gate/rules/{field-complete,message-refs,open-questions}.test.ts` (missing-document blocks; Supporting material unchecked) | — |
+| CLI-01 | Done | P1-01, P1-08, P1-14..P1-18 | `test/deps-allowlist.test.ts` (no LLM SDK), `test/lint/boundaries.test.ts` (no network, no Bun APIs, pure core), byte-identical output tests in every `test/cli/*.test.ts`, `test/cli/help.test.ts` | — |
+
 **Coverage:**
 - v1 requirements: 46 total
 - Mapped to phases: 46
@@ -135,4 +158,4 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 ---
 *Requirements defined: 2026-05-29*
-*Last updated: 2026-11-25 — rewritten after host-agnostic pivot; Slots and Base Skills settled (ADR-0004)*
+*Last updated: 2026-11-30 — Phase 1 close-out traceability (P1-22)*
