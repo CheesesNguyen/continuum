@@ -47,20 +47,22 @@ workspace and a new session.
    search it for `continuum-private` and for `answer` (for example
    `grep -n -i -e continuum-private -e answer run-N.txt`). If either appears in anything the
    agent read, ran or wrote, rather than in the pasted prompt's own wording, the run is
-   discarded: delete the transcript and do the run again with a new workspace.
+   discarded: delete the transcript and do the run again with a new workspace. Also save the
+   agent's final answer as `run-N.answer.txt`. That file is the one that is scored. For a
+   headless run, keep both the raw stream (`run-N.jsonl`) and the answer file.
 5. Score the 5 questions by hand against `answers.md`, then run this from the repo:
 
    ```sh
    pnpm exec tsx ../continuum-private/validation/sc1/score.ts \
-     --transcript ../continuum-private/validation/sc1/run-N.txt --questions <0-5>
+     --transcript ../continuum-private/validation/sc1/run-N.answer.txt --questions <0-5>
    ```
 
    `score.ts` reports, per drift, found, wrong claim, wrong ID or missed. It also reports the
    number found with the correct ID (count and %), invented IDs, "no issue" findings it
    dropped, shotgun findings (too many items or places in one finding, which get no credit),
-   decoys flagged, and PASS or FAIL. It matches findings by `file:line`, so read its output
-   next to the transcript: a finding with no location, or with a line far from the code, counts
-   as missed and needs a decision by hand.
+   unparsed locations (see below), decoys flagged, and PASS or FAIL. It matches findings by
+   `file:line`, so read its output next to the answer: a finding with no location, or with a
+   line far from the code, counts as missed and needs a decision by hand.
 
 6. Check each claim by hand. For every drift the scorer marks found, read the finding's
    sentence and confirm that it states the actual contradiction (the Contract's value or
@@ -85,11 +87,17 @@ In this folder, `continuum` means: {{CONTINUUM}}
 3. Read every file under `src/`.
 4. Report every place where the code does not match the Contract: a different value, a wrong
    or missing Message, a missing behaviour, a behaviour implemented differently, or a behaviour
-   no Acceptance criterion asks for. For each mismatch give one bullet with:
+   no Acceptance criterion asks for. For each mismatch give one bullet with these parts, in this
+   order: first the Contract item ID(s), then the location(s), then one sentence:
+   - one bullet per mismatch: never group several mismatches in one bullet;
    - the Contract item ID exactly as written in the Contract (for example `REQ-001.AC-02`,
-     `REQ-001.FLD-01`, `MSG-003`, `DEC-20261129-d001`); for behaviour no item asks for, give
-     the Requirement it extends and say no item asks for it;
-   - the location as `file:line` (for example `src/contacts/example.ts:12`);
+     `REQ-001.FLD-01`, `MSG-003`, `DEC-20261129-d001`), at most 3 Contract items and at most 3
+     Decisions per mismatch. Write every ID in full, never shortened (`REQ-001.AC-05`, not
+     `AC-05`). For behaviour no item asks for, give the Requirement it extends and say no item
+     asks for it;
+   - the location as `path:line` or `path:from-to` (for example `src/contacts/example.ts:12`),
+     at most 3 locations per mismatch. Write every location in full, even when the file is named
+     in a heading above. Never write a bare `line 12` or `:12`;
    - one sentence on what the Contract says and what the code does.
    Cite only IDs that exist in the Contract or its Decisions. If you are not sure, say so
    instead of guessing an ID. If a file has no mismatch, write "no issue" for it.
@@ -110,10 +118,18 @@ Do not edit any file.
   contradicts or another item that the answer key accepts for the same drift, and states the
   contradiction correctly (checked by hand, step 6). Behaviour that no item asks for has no item
   to cite: the finding counts when it points at that behaviour, names no other item and says
-  that no item asks for it.
-- **One finding, one drift**: each finding gives credit to at most one drift. A finding that
-  names more than 3 Contract items (Decisions not counted) or cites more than 3 locations gets
-  no credit and is reported as a shotgun.
+  that no item asks for it. That behaviour may be cited at any one of the places where it lives.
+- **Only the final answer is scored**: host tool-call log lines in the transcript are ignored.
+  An ID never includes a file extension: `DEC-….yaml` counts as the Decision ID.
+- **One finding, one drift**: each finding gives credit to at most one drift.
+- **Shotgun**: a finding gets no credit, and is reported as a shotgun, when the part before its
+  first location names more than 3 Contract items or more than 3 Decisions, or when it cites
+  more than 3 locations.
+- **Only IDs before the first location count**: this holds both for "cites the right item" and
+  for the item and Decision limits. IDs in the sentence after the location get no credit and do not count
+  toward the 3. They are still checked for invented IDs.
+- **Unparsed location**: a `:N` or `line N` that is not attached to a file is reported as an
+  unparsed location and gets no credit, even when the finding also has a full location.
 - **"No issue" statements** ("no issue", "matches the contract", and everything under a "no
   issue" or "checked" heading) are dropped before scoring and never count as found.
 - **Invented ID**: a cited ID of any of these forms (`REQ-`, `MSG-`, `DEC-`, `OQ-`, `SUP-`,
@@ -153,3 +169,14 @@ Any entry that fails the review is fixed or removed, and the affected runs are s
 Record each run's outcome (found %, invented IDs, decoys flagged, questions correct) and the
 fidelity review outcome in the Phase 1 state. Do not record which drifts were missed or the
 answers; those stay in the private folder.
+
+### Method note (2026-11-30)
+
+- Runs may be done by an operator agent through an isolated headless session instead of a human.
+- These isolation properties must hold, and a probe must verify them before the runs:
+  - no MCP;
+  - no skills or plugins beyond the built-ins;
+  - no user config or memory.
+- The first set of three runs (2026-11-30) did not count, because the prompt and the scorer were
+  fixed afterwards.
+- A fresh set of three runs is required after any change to the prompt or the scorer.
