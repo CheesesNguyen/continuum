@@ -7,6 +7,7 @@ import { createItemIdFactory, defaultRandomHex4 } from "../../ids/item-id.ts";
 import { assembleDecision, draftLocator, writeDecision } from "../../io/decision-write.ts";
 import type { LoadedFeature } from "../../io/repo.ts";
 import { classify, fileError, unreadable } from "../../io/listing.ts";
+import { workInputProblem } from "../../io/work-dir.ts";
 import { loadYaml } from "../../io/yaml.ts";
 import { DecisionDraft } from "../../schemas/decision.ts";
 import type { CliContext } from "../context.ts";
@@ -108,6 +109,24 @@ function reportWritten(
   context.writeOut(`recorded ${written.id}: ${escapeControls(written.file)}\n`);
 }
 
+/**
+ * Exit 3 (`plan/unsafe-path`) when `--input` names a file in `.continuum/.work/` that is a
+ * symlink or not a plain file, or the folder is unsafe (security: a planted link must never be
+ * read); undefined otherwise. Stdin and paths outside the work folder are not checked.
+ */
+async function refuseUnsafeInput(
+  root: string,
+  input: string,
+  output: { readonly context: CliContext; readonly isJson: boolean },
+): Promise<number | undefined> {
+  if (input === STDIN_INPUT) return undefined;
+  const problem = await workInputProblem(root, resolve(output.context.cwd, input));
+  if (problem === undefined) return undefined;
+  const message = `${escapeControls(problem)}; nothing recorded`;
+  writeUsageError(output.context, output.isJson, "plan/unsafe-path", message);
+  return EXIT_USAGE;
+}
+
 export async function runDecisionAdd(
   featureId: string,
   options: DecisionAddOptions,
@@ -119,6 +138,8 @@ export async function runDecisionAdd(
   const { repo, feature } = loaded;
   const refused = refuseInvalid(repo, isJson, context, NOT_RECORDED);
   if (refused !== undefined) return refused;
+  const unsafe = await refuseUnsafeInput(repo.root, options.input, { context, isJson });
+  if (unsafe !== undefined) return unsafe;
   const read = await readInput(options.input, context);
   if (read.kind === "failed") return refuse([read.finding], isJson, context);
   const parsed = loadYaml(read.text, DecisionDraft, read.label);

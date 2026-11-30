@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, readFile } from "node:fs/promises";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { absoluteGitDir, commonGitDir } from "./git-dir.ts";
 import { compareText, errorCode } from "./listing.ts";
 
@@ -94,11 +94,11 @@ function readEntry(
 }
 
 /**
- * The paths with a stage 1–3 entry in index file `bytes`, each once and sorted; undefined when
- * the bytes are not an index this reader understands (signature, version, size, truncation).
- * `hashBytes` is 20 (SHA-1) or 32 (SHA-256). Pure.
+ * Every entry of index file `bytes`, in index order; undefined when the bytes are not an index
+ * this reader understands (signature, version, size, truncation). `hashBytes` is 20 (SHA-1) or
+ * 32 (SHA-256). Pure.
  */
-export function parseUnmergedPaths(bytes: Buffer, hashBytes: number): string[] | undefined {
+function parseEntries(bytes: Buffer, hashBytes: number): Entry[] | undefined {
   if (bytes.length < HEADER_BYTES || bytes.toString("latin1", 0, 4) !== SIGNATURE) {
     return undefined;
   }
@@ -107,15 +107,23 @@ export function parseUnmergedPaths(bytes: Buffer, hashBytes: number): string[] |
   const smallestEntry = STAT_BYTES + hashBytes + FLAGS_BYTES + 1;
   if (!SUPPORTED_VERSIONS.has(version) || count * smallestEntry > bytes.length) return undefined;
   const cursor: Cursor = { bytes, offset: HEADER_BYTES };
-  const unmerged = new Set<string>();
+  const entries: Entry[] = [];
   let previous = "";
   for (let i = 0; i < count; i += 1) {
     const entry = readEntry(cursor, version, hashBytes, previous);
     if (entry === undefined) return undefined;
-    if (entry.stage !== 0) unmerged.add(entry.name);
+    entries.push(entry);
     previous = entry.name;
   }
-  return [...unmerged].sort(compareText);
+  return entries;
+}
+
+/** The paths with a stage 1–3 entry in index file `bytes`, each once and sorted. Pure. */
+export function parseUnmergedPaths(bytes: Buffer, hashBytes: number): string[] | undefined {
+  const entries = parseEntries(bytes, hashBytes);
+  if (entries === undefined) return undefined;
+  const unmerged = entries.filter((entry) => entry.stage !== 0).map((entry) => entry.name);
+  return [...new Set(unmerged)].sort(compareText);
 }
 
 /** The `#\t<path>` lines under `# Conflicts:` in a MERGE_MSG text, sorted. Pure. */
@@ -150,16 +158,66 @@ async function hashBytesOf(gitDir: string): Promise<number> {
     : SHA1_BYTES;
 }
 
+/** The index entries of the repo serving `root`, or undefined when there is none or it is unreadable. */
+async function indexEntries(gitDir: string): Promise<Entry[] | undefined> {
+  const index = await readOrUndefined(join(gitDir, INDEX_FILE));
+  return index === undefined ? undefined : parseEntries(index, await hashBytesOf(gitDir));
+}
+
+/**
+ * The tracked paths (any stage) under `prefix` of the Continuum root `root`, relative to `root`
+ * and sorted. Index paths are relative to the work tree, which may be above `root` (a
+ * Continuum root inside a larger repo). No index, or an unreadable one: none. File reads only.
+ */
+export async function trackedPathsUnder(root: string, prefix: string): Promise<string[]> {
+  const gitDir = await absoluteGitDir(root);
+  const entries = await indexEntries(gitDir);
+  if (entries === undefined) return [];
+  const above = toPosix(relative(await workTreeOf(root, gitDir), resolve(root)));
+  const full = above === "" ? prefix : `${above}/${prefix}`;
+  const names = entries.map((e) => e.name).filter((name) => name.startsWith(full));
+  return [...new Set(names.map((name) => name.slice(full.length - prefix.length)))].sort(
+    compareText,
+  );
+}
+
+/**
+ * The work tree a git dir serves: its parent for a plain `.git` folder; for a linked worktree
+ * (whose git dir lives elsewhere), the Continuum root's nearest folder holding a `.git` file.
+ */
+async function workTreeOf(root: string, gitDir: string): Promise<string> {
+  let dir = resolve(root);
+  for (;;) {
+    if (join(dir, ".git") === gitDir || (await isFile(join(dir, ".git")))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) return resolve(root);
+    dir = parent;
+  }
+}
+
+async function isFile(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isFile();
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    throw error;
+  }
+}
+
+const toPosix = (path: string): string => path.split(sep).join("/");
+
 /**
  * The paths the current merge left unmerged, repo-relative and sorted: from the index when it
  * parses, else from MERGE_MSG's `# Conflicts:` lines, else none. File reads only.
  */
 export async function unmergedPaths(root: string): Promise<string[]> {
   const gitDir = await absoluteGitDir(root);
-  const index = await readOrUndefined(join(gitDir, INDEX_FILE));
-  const parsed =
-    index === undefined ? undefined : parseUnmergedPaths(index, await hashBytesOf(gitDir));
-  if (parsed !== undefined) return parsed;
+  const entries = await indexEntries(gitDir);
+  if (entries !== undefined) {
+    const unmerged = entries.filter((entry) => entry.stage !== 0).map((entry) => entry.name);
+    return [...new Set(unmerged)].sort(compareText);
+  }
   const message = await readOrUndefined(join(gitDir, MERGE_MSG_FILE));
   return message === undefined ? [] : parseMergeMessage(message.toString("utf8"));
 }

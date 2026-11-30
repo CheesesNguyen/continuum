@@ -32,11 +32,16 @@ export const GitPlanStep = z.strictObject({
 });
 export type GitPlanStep = z.infer<typeof GitPlanStep>;
 
-/** A file the skill writes with its file tool (never a shell) before it runs the steps. */
+/**
+ * A message file a step reads (`commit -F`, `pr create --body-file`). The CLI writes it itself
+ * before it emits the plan, never through a link, so `written` is always true; `text` is kept
+ * for display. The skill never writes these files.
+ */
 export const MessageFile = z.strictObject({
-  /** Relative to the repo root, inside the git dir. */
+  /** Relative to the repo root, in `.continuum/.work/` (D36). */
   path: z.string().regex(new RegExp(SAFE_ARGUMENT_SOURCE)),
   text: NonEmptyText,
+  written: z.literal(true),
 });
 export type MessageFile = z.infer<typeof MessageFile>;
 

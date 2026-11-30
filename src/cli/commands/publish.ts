@@ -10,7 +10,7 @@ import {
   recordGateResult,
   writeBaState,
 } from "../../io/state.ts";
-import { ensureWorkDir } from "../../io/work-dir.ts";
+import { writeWorkFile } from "../../io/work-dir.ts";
 import { stringifyYaml } from "../../io/yaml.ts";
 import type { PublishPlanInput } from "../../plan/git-plan.ts";
 import { buildPublishPlan, planText } from "../../plan/git-plan.ts";
@@ -246,10 +246,22 @@ function planInput(
 }
 
 /**
+ * Writes the plan's message files (security: the CLI, never the skill, and never through a
+ * link), after checking `.continuum/.work/`. Returns why it was refused, or undefined.
+ */
+async function writeMessageFiles(root: string, plan: PublishPlan): Promise<string | undefined> {
+  for (const file of [plan.messageFiles.commit, plan.messageFiles.pullRequest]) {
+    const problem = await writeWorkFile(root, file.path, file.text);
+    if (problem !== undefined) return problem;
+  }
+  return undefined;
+}
+
+/**
  * The publish plan, or exit 3 after writing the error, with no plan: `plan/unsafe-argument`
- * when an argument fails the character test, `plan/unsafe-path` when `.continuum/.work/`, where
- * the message files go (D36), is a symlink or not a folder. The folder and its self-ignoring
- * `.gitignore` are created here, before the plan is handed out.
+ * when an argument fails the character test, `plan/unsafe-path` when `.continuum/.work/` (D36) is
+ * a symlink or not a folder, a work file there is not a plain file, or git tracks anything in
+ * it. The folder, its self-ignoring `.gitignore` and both message files are written here.
  */
 async function planOrRefuse(
   root: string,
@@ -263,9 +275,9 @@ async function planOrRefuse(
     writeUsageError(output.context, output.isJson, "plan/unsafe-argument", message);
     return EXIT_USAGE;
   }
-  const work = await ensureWorkDir(root);
-  if (work.kind === "ready") return plan;
-  const message = `${escapeControls(work.message)}; nothing was published`;
+  const problem = await writeMessageFiles(root, plan);
+  if (problem === undefined) return plan;
+  const message = `${escapeControls(problem)}; nothing was published`;
   writeUsageError(output.context, output.isJson, "plan/unsafe-path", message);
   return EXIT_USAGE;
 }

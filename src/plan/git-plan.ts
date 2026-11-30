@@ -14,8 +14,9 @@ import { prBody } from "./pr-body.ts";
 
 // The publish plan and the sync plan (F4, D3, D25, ADR-0007). Pure functions of the repo files:
 // the CLI never runs git; the BA Workflow Skill runs these steps with git and gh. Free text
-// (commit message, PR body) travels only in `messageFiles`, which the skill writes with its
-// file tool; argv holds only names that pass the character test (H7).
+// (commit message, PR body) travels only in files the CLI writes itself before it emits the
+// plan, listed in `messageFiles` with `written: true`; argv holds only names that pass the
+// character test (H7).
 
 /**
  * The one argv element allowed outside the character class (H1): with an empty
@@ -177,11 +178,13 @@ export function buildPublishPlan(
     branch,
     files,
     messageFiles: {
+      // The CLI writes both before it emits the plan (security: never the skill, never via a link).
       commit: {
         path: paths.commit,
         text: `docs: publish ${feature} Contract ${version.version}\n`,
+        written: true,
       },
-      pullRequest: { path: paths.body, text: prBody(input) },
+      pullRequest: { path: paths.body, text: prBody(input), written: true },
     },
     steps: publishSteps(branch, `${feature}/${version.version}`, files, paths),
   };
@@ -205,7 +208,9 @@ function stepText(step: GitPlanStep): string {
 export function planText(plan: GitPlan): string {
   const writes =
     plan.kind === "publish"
-      ? [plan.messageFiles.commit, plan.messageFiles.pullRequest].map((f) => `  write ${f.path}\n`)
+      ? [plan.messageFiles.commit, plan.messageFiles.pullRequest].map(
+          (f) => `  written by continuum: ${f.path}\n`,
+        )
       : [];
   return [...writes, ...plan.steps.map(stepText)].join("");
 }

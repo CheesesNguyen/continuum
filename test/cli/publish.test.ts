@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -787,7 +787,10 @@ describe("continuum publish — git plan (F4)", () => {
       kind: string;
       version: string;
       files: string[];
-      messageFiles: { commit: { path: string }; pullRequest: { path: string; text: string } };
+      messageFiles: {
+        commit: { path: string; text: string; written: boolean };
+        pullRequest: { path: string; text: string; written: boolean };
+      };
       steps: { id: string; argv: string[]; skipIf?: string[]; ifFails?: string[] }[];
     };
   }
@@ -1071,5 +1074,115 @@ describe("continuum publish — plan refusals reached through the plan builder",
     const envelope = JSON.parse(result.stdout) as { errors: { rule: string; message: string }[] };
     expect(envelope.errors.map((e) => e.rule)).toEqual(["plan/unsafe-argument"]);
     expect(await versionFiles(root)).toEqual([]);
+  });
+});
+
+describe("continuum publish — the CLI writes the message files itself (security)", () => {
+  interface Plan {
+    messageFiles: Record<
+      "commit" | "pullRequest",
+      { path: string; text: string; written: boolean }
+    >;
+  }
+  const planOf = (stdout: string) => (JSON.parse(stdout) as { data: { plan: Plan } }).data.plan;
+
+  test("both files exist with exactly the plan's text, and are marked written", async () => {
+    // Arrange
+    const root = await alphaRepo();
+
+    // Act
+    const plan = planOf((await publish(root, ["--json"])).stdout);
+
+    // Assert
+    for (const file of Object.values(plan.messageFiles)) {
+      expect(file.written).toBe(true);
+      expect(await text(root, file.path)).toBe(file.text);
+    }
+  });
+
+  test("an old plain message file is replaced; an unchanged publish rewrites both", async () => {
+    const root = await alphaRepo({ ".continuum/.work/pr-body.md": "stale\n" });
+    await publish(root);
+
+    const plan = planOf((await publish(root, ["--json"])).stdout);
+
+    expect(await text(root, ".continuum/.work/pr-body.md")).toBe(
+      plan.messageFiles.pullRequest.text,
+    );
+  });
+
+  test.runIf(process.platform !== "win32")(
+    "a symlinked pr-body.md (not committed) is refused: nothing published, the target untouched",
+    async () => {
+      // Arrange
+      const secrets = await mkdtemp(join(tmpdir(), "continuum-secret-"));
+      await writeFile(join(secrets, "id_rsa"), "SECRET\n");
+      const root = await alphaRepo({ ".continuum/.work/.gitignore": "*\n" });
+      await symlink(join(secrets, "id_rsa"), join(root, ".continuum", ".work", "pr-body.md"));
+
+      // Act
+      const result = await publish(root, ["--json"]);
+
+      // Assert
+      expect(result.exitCode).toBe(3);
+      const envelope = JSON.parse(result.stdout) as {
+        data: unknown;
+        errors: { rule: string; message: string }[];
+      };
+      expect(envelope.data).toBeNull();
+      expect(envelope.errors.map((e) => e.rule)).toEqual(["plan/unsafe-path"]);
+      expect(envelope.errors[0]?.message).toContain(
+        ".continuum/.work/pr-body.md is not a plain file",
+      );
+      expect(await versionFiles(root)).toEqual([]);
+      expect(await readFile(join(secrets, "id_rsa"), "utf8")).toBe("SECRET\n");
+      await rm(secrets, { recursive: true, force: true });
+    },
+  );
+
+  test("a folder where commit-message.txt should be is refused", async () => {
+    const root = await alphaRepo({ ".continuum/.work/commit-message.txt/x": "x\n" });
+
+    const result = await publish(root, ["--json"]);
+
+    expect(result.exitCode).toBe(3);
+    const envelope = JSON.parse(result.stdout) as { errors: { rule: string; message: string }[] };
+    expect(envelope.errors[0]?.message).toContain(
+      ".continuum/.work/commit-message.txt is not a plain file",
+    );
+  });
+
+  test.runIf(process.platform !== "win32")(
+    "a symlinked .gitignore in the work folder is refused",
+    async () => {
+      const root = await alphaRepo();
+      await mkdir(join(root, ".continuum", ".work"), { recursive: true });
+      await symlink("/dev/null", join(root, ".continuum", ".work", ".gitignore"));
+
+      const result = await publish(root, ["--json"]);
+
+      expect(result.exitCode).toBe(3);
+      expect(
+        (JSON.parse(result.stdout) as { errors: { message: string }[] }).errors[0]?.message,
+      ).toContain(".continuum/.work/.gitignore is not a plain file");
+    },
+  );
+
+  test("a work-folder .gitignore with other content is rewritten to *", async () => {
+    const root = await alphaRepo({ ".continuum/.work/.gitignore": "!pr-body.md\n" });
+
+    await publish(root);
+
+    expect(await text(root, ".continuum/.work/.gitignore")).toBe("*\n");
+  });
+
+  test("text output names the message files as written by continuum", async () => {
+    const root = await alphaRepo();
+
+    const result = await publish(root);
+
+    expect(result.stdout).toContain(
+      "  written by continuum: .continuum/.work/commit-message.txt\n",
+    );
   });
 });

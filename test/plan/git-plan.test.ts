@@ -163,8 +163,10 @@ describe("publish plan", () => {
     expect(plan.messageFiles.commit).toEqual({
       path: ".continuum/.work/commit-message.txt",
       text: "docs: publish password-reset Contract v2\n",
+      written: true,
     });
     expect(plan.messageFiles.pullRequest.path).toBe(".continuum/.work/pr-body.md");
+    expect(plan.messageFiles.pullRequest.written).toBe(true);
     const elements = elementsOf(plan);
     expect(elements).not.toContain(plan.messageFiles.commit.text);
     expect(elements).not.toContain(plan.messageFiles.pullRequest.text);
@@ -396,7 +398,7 @@ describe("planText", () => {
     expect(text).toContain(
       "  commit: git commit -F .continuum/.work/commit-message.txt (skip if: git diff --cached --quiet)\n",
     );
-    expect(text).toContain("  write .continuum/.work/pr-body.md\n");
+    expect(text).toContain("  written by continuum: .continuum/.work/pr-body.md\n");
   });
 });
 

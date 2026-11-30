@@ -1,4 +1,5 @@
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import type { CliContext } from "../../src/cli/context.ts";
@@ -266,5 +267,79 @@ describe("decision add: refusals write nothing", () => {
     expect(result.exitCode).toBe(2);
     expect(result.stdout).toContain(`${DRAFT_PATH}:1:1 schema/invalid`);
     expect(result.stdout).toContain("nothing recorded");
+  });
+});
+
+describe("decision add: drafts in .continuum/.work/ (security)", () => {
+  const WORK_DRAFT = ".continuum/.work/decision-draft.yaml";
+
+  test("a plain draft in the work folder is read as usual", async () => {
+    const root = await syntheticRepo({ [WORK_DRAFT]: DRAFT });
+
+    const result = await decisionAdd(root, [SYNTHETIC_FEATURE, "--input", WORK_DRAFT, "--json"]);
+
+    expect(result.exitCode).toBe(0);
+  });
+
+  test.runIf(process.platform !== "win32")(
+    "a symlinked decision-draft.yaml is refused (plan/unsafe-path) and never read",
+    async () => {
+      // Arrange: the link points at a valid draft outside the repo
+      const outside = await mkdtemp(join(tmpdir(), "continuum-outside-"));
+      await writeFile(join(outside, "draft.yaml"), DRAFT);
+      const root = await syntheticRepo();
+      await mkdir(join(root, ".continuum", ".work"), { recursive: true });
+      await symlink(join(outside, "draft.yaml"), join(root, WORK_DRAFT));
+      const before = await listing(root);
+
+      // Act
+      const result = await decisionAdd(root, [SYNTHETIC_FEATURE, "--input", WORK_DRAFT, "--json"]);
+
+      // Assert
+      expect(result.exitCode).toBe(3);
+      const envelope = envelopeOf(result.stdout);
+      expect(envelope.errors.map((e) => e.rule)).toEqual(["plan/unsafe-path"]);
+      expect(await listing(root)).toEqual(before);
+      await rm(outside, { recursive: true, force: true });
+    },
+  );
+
+  test("any path that resolves into the work folder is checked, ./ or not", async () => {
+    const root = await syntheticRepo();
+    await mkdir(join(root, ".continuum", ".work", "decision-draft.yaml"), { recursive: true });
+
+    const result = await decisionAdd(root, [
+      SYNTHETIC_FEATURE,
+      "--input",
+      "./.continuum/.work/../.work/decision-draft.yaml",
+      "--json",
+    ]);
+
+    expect(result.exitCode).toBe(3);
+    expect(envelopeOf(result.stdout).errors[0]?.rule).toBe("plan/unsafe-path");
+  });
+
+  test.runIf(process.platform !== "win32")(
+    "a symlinked work folder is refused for a draft inside it",
+    async () => {
+      const outside = await mkdtemp(join(tmpdir(), "continuum-outside-"));
+      await writeFile(join(outside, "decision-draft.yaml"), DRAFT);
+      const root = await syntheticRepo();
+      await symlink(outside, join(root, ".continuum", ".work"));
+
+      const result = await decisionAdd(root, [SYNTHETIC_FEATURE, "--input", WORK_DRAFT, "--json"]);
+
+      expect(result.exitCode).toBe(3);
+      expect(envelopeOf(result.stdout).errors[0]?.rule).toBe("plan/unsafe-path");
+      await rm(outside, { recursive: true, force: true });
+    },
+  );
+
+  test("a draft outside the work folder is not subject to the check", async () => {
+    const root = await syntheticRepo({ "drafts/d.yaml": DRAFT });
+
+    const result = await decisionAdd(root, [SYNTHETIC_FEATURE, "--input", "drafts/d.yaml"]);
+
+    expect(result.exitCode).toBe(0);
   });
 });

@@ -389,6 +389,23 @@ describe("F4: GitPlan merge kinds (H6)", () => {
   });
 });
 
+describe("F4: messageFiles are written by the CLI (security)", () => {
+  test.each([
+    ["written: false", ["messageFiles", "pullRequest", "written"], false],
+    ["no written key", ["messageFiles", "commit", "written"], undefined],
+  ] as const)("a message file with %s is rejected by Zod and Ajv", (_what, path, value) => {
+    const broken = withValue(GIT_PLAN_PUBLISH, path, value);
+    if (value === undefined) {
+      delete (broken as { messageFiles: { commit: Record<string, unknown> } }).messageFiles.commit[
+        "written"
+      ];
+    }
+
+    expect(zodByName.get("GitPlan")?.safeParse(broken).success).toBe(false);
+    expect(validators.get("GitPlan")?.(broken)).toBe(false);
+  });
+});
+
 describe("F4: the publish plan's pr step", () => {
   const plan = (GIT_PLAN_PUBLISH as { steps: { id: string; ifFails?: string[] }[] }).steps;
 
