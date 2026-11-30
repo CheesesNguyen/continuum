@@ -1,13 +1,13 @@
 # Continuum
 
-A set of standard, opinionated workflows for BA and DEV that run inside whatever coding agent a person already uses. BA workflows produce a Contract; DEV workflows verify work against that Contract at every Gate.
+A set of standard, opinionated workflows for BA, DEV and Tester that run inside whatever coding agent a person already uses. BA workflows produce a Contract; DEV workflows verify work against that Contract at every Gate.
 
 ## Language
 
 ### Where work happens
 
 **Host Agent**:
-The AI agent a person already works in (e.g. Kiro, Claude Code, Antigravity). Continuum runs inside it and never replaces it.
+The AI agent a person already works in (e.g. Claude Code, Kiro, Codex, Antigravity). Continuum runs inside it and never replaces it.
 _Avoid_: platform, coding agent (when meaning any host), tool
 
 **Adapter**:
@@ -52,6 +52,34 @@ _Avoid_: built-in skill, core skill
 What the Workflow Skill hands to whichever skill fills a Slot: the inputs, the required output format and where to put it. A skill that spans several Steps cannot fill a Slot.
 _Avoid_: prompt, context, instructions
 
+**Start**:
+The BA Workflow Step that begins work on a Contract from a starting request. It has no Slot.
+_Avoid_: kickoff, init
+
+**Elicit**:
+The Slot that turns a starting request into a draft Contract by asking the BA questions, each with a recommended answer, and recording every answer at once.
+_Avoid_: interview, discovery, clarify (which is a kind of Decision)
+
+**Decompose**:
+The Slot that splits the work into Requirements and acceptance criteria, then reviews its own result before the Gate.
+_Avoid_: breakdown, analysis
+
+**Resolve Review**:
+The Slot that turns each review comment on a Contract Version into a Decision.
+_Avoid_: address feedback, comment handling
+
+**Publish**:
+The Step that records a new Contract Version and hands it on for review: it snapshots the Contract and opens the change for review as a proposed change. It has no Slot.
+_Avoid_: release, submit, push
+
+**Update**:
+The Step that begins a new draft after a Contract Version, so the Contract can be published again. It has no Slot.
+_Avoid_: revision, reopen, Change (which is the alteration itself)
+
+**Eval**:
+A repeatable check that a Base Skill does its Slot's job on real BA material.
+_Avoid_: benchmark, test (which is Gate evidence and must be deterministic)
+
 **Gate**:
 A checkpoint at the end of a Step where the result is checked against the Contract before the Workflow may continue. Gates judge outputs, never methods.
 _Avoid_: checkpoint, approval, review
@@ -76,7 +104,7 @@ _Avoid_: update, revision, clarification
 
 **Contract**:
 The structured artifact a BA Workflow produces and a DEV Workflow verifies against.
-_Avoid_: spec, requirements doc, artifact (unqualified)
+_Avoid_: spec, requirements doc, epic, artifact (unqualified)
 
 **Contract Version**:
 An immutable published snapshot of a Contract. Review, Sign-off and Handoff always refer to a specific Contract Version.
@@ -109,6 +137,10 @@ _Avoid_: acceptance scenario, Given/When/Then (a Test Spec form), rule
 **Open Question**:
 A point in a Contract that the BA could not settle and the AI could not reasonably infer — including an outside document a Requirement depends on that does not exist yet; it blocks the Readiness Gate until a Decision resolves it.
 _Avoid_: TBD, NEEDS CLARIFICATION, assumption (an inferred item is not a question)
+
+**Provenance**:
+Where a Contract item came from: stated by the BA, AI-inferred, or confirmed by the BA. An AI-inferred item blocks the Readiness Gate until the BA confirms it.
+_Avoid_: source, origin, status
 
 ### How people outside the repo take part
 
