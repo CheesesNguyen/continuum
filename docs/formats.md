@@ -1,0 +1,579 @@
+# Continuum formats reference
+
+**Status:** v1-draft, Phase 1 close-out (2026-11-30). Formats may still break compatibility until the end of Phase 2 (GATE 1 decision 5).
+**For:** Phase 2 Base Skill and Workflow Skill authors, and Host Agents that read or write `.continuum/`.
+**Terms:** as defined in [GLOSSARY.md](../GLOSSARY.md). **Decisions behind the formats:** [ADR-0005](adr/0005-cli-is-typescript-and-zod-shipped-as-one-binary.md), [ADR-0006](adr/0006-contract-is-yaml-and-acs-are-stored-as-ears-parts.md).
+
+The source of truth is the Zod schemas in `src/schemas/`. `continuum schema export` prints the same formats as JSON Schema (Draft 2020-12). Schemas are structural only: they accept an incomplete draft. Completeness and cross-file rules are checked by `continuum check` (integrity rules and the Readiness Gate), and every finding has a stable rule code (see [Rule codes](#rule-codes)).
+
+Every example below is synthetic and generic. It comes from `test/fixtures/synthetic/`, not from any BA document.
+
+## Contents
+
+- [Layout under `.continuum/`](#layout-under-continuum)
+- [Common conventions](#common-conventions)
+- [ID patterns](#id-patterns)
+- [Formats](#formats)
+- [EARS parts per pattern](#ears-parts-per-pattern)
+- [Content hash `c14n-v1` and the version chain](#content-hash-c14n-v1-and-the-version-chain)
+- [Change vs Clarification](#change-vs-clarification)
+- [Contract Ready](#contract-ready)
+- [Rule codes](#rule-codes)
+- [Exit codes and the `--json` envelope](#exit-codes-and-the---json-envelope)
+
+## Layout under `.continuum/`
+
+Everything for one feature lives in one folder (GATE 1 decision 3). The folder name is the feature ID.
+
+```
+.continuum/
+  config.yaml                              Config: repo-wide settings (required)
+  features/
+    <feature-id>/
+      contract.yaml                        Contract: the BA's working draft (required)
+      versions/v<N>.yaml                   ContractVersion: published, immutable snapshots
+      decisions/DEC-YYYYMMDD-xxxx.yaml     Decision: one per file
+      escalations/ESC-YYYYMMDD-xxxx.yaml   Escalation: one per file
+      defects/DEF-YYYYMMDD-xxxx.yaml       Defect: one per file
+      signoffs/<reviewerId>--v<N>.yaml     SignoffRecord: unverified mirror of one Sign-off
+      state/<role>.yaml                    WorkflowState: ba.yaml, dev.yaml or tester.yaml
+      test-spec.yaml                       TestSpec: optional, schema only in Phase 1
+```
+
+- The repo root is the nearest folder above the current folder that holds `.continuum/`. The search stops at the nearest folder that holds `.git`, so an outer repository's `.continuum/` is never used.
+- Only files ending in `.yaml` are read. A `.yml` or `.YAML` file in a feature folder is reported (`file/ignored`), never silently skipped. Files with other extensions are ignored.
+- Symlinks are never followed: a symlinked file or folder is reported (`file/ignored`). No command writes through a symlink or outside the repo.
+- Every file name must match its content: `versions/v3.yaml` holds `version: v3`, `decisions/DEC-….yaml` holds that `id`, and so on (`integrity/file-name`, `version/file-name`, `signoff/file-name`).
+- Only `publish` writes `versions/` and `state/ba.yaml`. `init` writes `config.yaml` and a Contract skeleton. `check`, `status` and `diff` never write.
+
+## Common conventions
+
+- **YAML 1.2, core schema.** No YAML 1.1 booleans (`yes`/`no` are strings), no timestamps (dates stay strings), no merge keys, no custom tags, unique keys (also after Unicode NFC normalisation), at most 100 aliases, at most 64 levels of nesting, one document per file. Integers must be safe integers and numbers must be finite.
+- **Strict objects.** An unknown key is a `schema/invalid` error. This is what keeps host-specific keys out of the protocol files.
+- **`schemaVersion: 1`** is required at the top of every file and inside a Contract Version's `contract`.
+- **Text** (`NonEmptyText`) must contain at least one visible character. Whitespace-only or zero-width-only text is rejected. Text is never trimmed by the CLI.
+- **Two spellings of "empty" mean the same thing:** an absent optional list and `[]`, and an absent `resolvedBy` and `resolvedBy: null`. `diff` never reports switching between them as a difference.
+- **Provenance** is `stated` (written by a person), `ai-inferred` (inferred by AI, not yet confirmed) or `confirmed` (AI-inferred, then confirmed by the BA). If any part of an item was inferred, the whole item is `ai-inferred`.
+- **Times** (`UtcDateTime`) are `YYYY-MM-DDTHH:MM:SS[.fff]Z`, always UTC, written as strings.
+- **The literal `none`** in a Field attribute means the BA stated there is nothing to describe. A missing key means the attribute is not described yet.
+
+## ID patterns
+
+| Kind | Pattern | Example | Notes |
+|---|---|---|---|
+| Feature | kebab-case, at most 64 characters | `password-reset` | Equals the folder name and `feature.id` |
+| Requirement | `REQ-NNN` | `REQ-001` | Sequential inside one Contract |
+| Acceptance criterion | `REQ-NNN.AC-NN` | `REQ-001.AC-02` | Starts with its Requirement's ID |
+| Field | `REQ-NNN.FLD-NN` | `REQ-001.FLD-01` | Starts with its Requirement's ID |
+| Message | `MSG-NNN` | `MSG-012` | |
+| Open Question | `OQ-NNN` | `OQ-004` | |
+| Supporting material | `SUP-NNN` | `SUP-002` | |
+| Test case | `TC-NNN` | `TC-003` | Inside a Test Spec |
+| Decision | `DEC-YYYYMMDD-xxxx` | `DEC-20261129-7f3a` | UTC date plus 4 lowercase hex digits |
+| Escalation | `ESC-YYYYMMDD-xxxx` | `ESC-20261129-a1b2` | Same scheme |
+| Defect | `DEF-YYYYMMDD-xxxx` | `DEF-20261129-c3d4` | Same scheme |
+| Contract Version | `v<N>` | `v2` | `v1`, `v2`, … with no gaps |
+| Reviewer | kebab-case, at most 64 characters | `business-owner` | Used in Sign-off record file names |
+| Content hash | `sha256:` plus 64 lowercase hex digits | `sha256:5e0f…0d1f` | See [c14n-v1](#content-hash-c14n-v1-and-the-version-chain) |
+
+- Sequential numbers are zero-padded to the kind's width (`NNN` = 3 digits, `NN` = 2 digits) and grow past it without a leading zero (`REQ-1000`). They are never zero and have at most 9 digits.
+- The next sequential ID is the highest existing number plus one. Gaps left by deleted items are kept, not refilled.
+- The date in a `DEC`/`ESC`/`DEF` ID must be a real calendar date (`integrity/item-id-date`). The random suffix carries no ordering.
+- An ID must be unique inside its Contract (`integrity/duplicate-id`).
+
+## Formats
+
+There is one section per entry in `src/schemas/registry.ts`, in registry order. "Required" and "optional" refer to the schema only. What the Readiness Gate additionally needs is listed under each format.
+
+### Contract
+
+**File:** `contract.yaml`. **Purpose:** the BA's working draft of a Contract. It is edited only in the repo (ADR-0002) and published with `continuum publish`.
+
+| Key | Required | Content |
+|---|---|---|
+| `schemaVersion` | yes | `1` |
+| `feature` | yes | `id` (feature ID), `title` (text); optional `summary` (Markdown) |
+| `requirements` | yes | List of Requirements (may be empty in a draft) |
+| `messages` | yes | The Message catalogue |
+| `supportingMaterial` | yes | List of Supporting material |
+| `openQuestions` | yes | List of Open Questions |
+
+**Requirement:** `id`, `kind` (`story` or `constraint`), `provenance` and `acceptanceCriteria` (a list) are required. `story` (`who`, `what`, `why`, each optional), `title`, `priority` (`P1`, `P2` or `P3`), `independentTest` and `fields` are optional. The Readiness Gate needs at least one AC, a `priority`, an `independentTest`, and, for `kind: story`, all three story parts. A constraint (for example a response-time limit) is stated through its ACs, with no story.
+
+**Acceptance criterion:** `id`, `pattern` and `provenance` are required. `trigger`, `state`, `condition`, `feature`, `response` and `messages` (a list of Message IDs) are optional in the schema. Which parts each pattern needs is in [EARS parts per pattern](#ears-parts-per-pattern). Links to Messages are always listed explicitly in `messages`; they are never parsed out of the text.
+
+**Field:** `id`, `name`, `type` and `provenance` are required. `type` is one of `text`, `number`, `integer`, `decimal`, `boolean`, `date`, `datetime`, `time`, `email`, `phone`, `enum`, `file`, `reference` or `list`. The Readiness Gate needs all five attributes: `type`, `mandatory` (boolean), `limits`, `format` and `default`. `limits`, `format` and `default` may be the literal `none`. `limits` is `none` or an object with any of `minLength` and `maxLength` (for text, email and phone), `min` and `max` (for number, integer, decimal, date, datetime and time), `maxItems` (list), `maxSizeMb` (file) and `allowed` (enum and list). `limits: {}` describes nothing and fails the Gate. A `limits` key that does not fit the Field's type also fails the Gate. Behaviour around a Field, such as what happens when it is left empty, belongs in an AC.
+
+**Message:** `id`, `kind` and `provenance` are required. `kind` is `error`, `notice`, `email` or `ui-text` (interface text a test checks, such as a placeholder, tooltip or button label). `text`, `to`, `cc`, `subject` and `body` (Markdown) are optional in the schema. The Readiness Gate needs `text` for `error`, `notice` and `ui-text`, and `subject` and `body` for `email`. Every Message must be referred to by at least one AC. Parameters are written as `{name}` inside the text and kept verbatim.
+
+**Supporting material:** `id`, `kind` (`link`, `image`, `document` or `note`) and `title` are required. `ref` (a URL or repo-relative path), `version` and `note` are optional. It carries no provenance and is never checked by a Gate.
+
+**Open Question:** `id`, `kind` (`question`, `missing-document` or `reviewer-conflict`) and `question` are required. `relatesTo` (Contract item IDs), `raisedBy` and `resolvedBy` (a Decision ID, or `null`) are optional. It blocks the Readiness Gate until `resolvedBy` names an existing Decision that lists it in `resolves` and is not `ai-inferred`. A `reviewer-conflict` question also needs that Decision to name `decidedBy`. An outside document a Requirement depends on that does not exist yet is a `missing-document` Open Question.
+
+```yaml
+schemaVersion: 1
+feature:
+  id: password-reset
+  title: Password reset
+requirements:
+  - id: REQ-001
+    kind: story
+    story: { who: a registered user, what: reset my password by email, why: regain access }
+    priority: P1
+    independentTest: Request a reset for a known account and log in with the new password
+    provenance: confirmed
+    fields:
+      - id: REQ-001.FLD-01
+        name: Email
+        type: email
+        mandatory: true
+        limits: { maxLength: 255 }
+        format: none
+        default: none
+        provenance: stated
+    acceptanceCriteria:
+      - id: REQ-001.AC-01
+        pattern: unwanted
+        condition: the email address matches no account
+        response: show MSG-001 and send no email
+        messages: [MSG-001]
+        provenance: stated
+messages:
+  - id: MSG-001
+    kind: error
+    text: We could not find an account with that email address.
+    provenance: stated
+supportingMaterial:
+  - { id: SUP-001, kind: link, title: Reset screen mockups, ref: "https://example.com/mockups" }
+openQuestions:
+  - id: OQ-001
+    kind: question
+    question: Should a used reset link stay valid until it expires?
+    relatesTo: [REQ-001]
+    resolvedBy: null
+```
+
+### Decision
+
+**File:** `decisions/DEC-YYYYMMDD-xxxx.yaml`. **Purpose:** a recorded resolution of a question or review comment. It states what was decided, who raised it, who decided, why, and what was rejected. Decisions are part of the Contract. Once a version lists a Decision, that Decision is never deleted or edited (`version/decision-missing`, `version/decision-changed`): a new resolution is a new Decision.
+
+| Key | Required | Content |
+|---|---|---|
+| `schemaVersion`, `id`, `feature` | yes | `feature` equals the folder (`integrity/wrong-feature`) |
+| `what`, `raisedBy`, `decidedBy`, `why` | yes | Text |
+| `createdAt` | yes | UTC time on the same UTC day as the ID's date (`decision/created-at-date`) |
+| `provenance` | yes | An `ai-inferred` Decision resolves nothing and classifies nothing |
+| `rejected` | no | List of `{ option, why }` |
+| `resolves` | no | Open Question IDs |
+| `relatesTo` | no | Contract item IDs |
+| `classification` | no | `{ from, to, items, outcome }`; see [Change vs Clarification](#change-vs-clarification) |
+
+`resolves` and `relatesTo` may name an item in `contract.yaml` or in any published version, because Decisions are permanent history. A decision whose reason was never recorded is not a Decision: it stays an Open Question. Decisions made up for test fixtures start their `why` with `[fixture-only]`.
+
+```yaml
+schemaVersion: 1
+id: DEC-20261129-7f3a
+feature: password-reset
+what: A used reset link stops working at once, not when it expires.
+raisedBy: Tester
+decidedBy: BA
+why: Single-use links are what the AC already meant; no pass/fail outcome changes.
+rejected:
+  - option: Keep a used link valid until it expires
+    why: A leaked link could then be replayed.
+resolves: [OQ-001]
+relatesTo: [REQ-002, REQ-002.AC-01]
+createdAt: 2026-11-29T10:15:00Z
+provenance: confirmed
+classification:
+  from: v1
+  to: v2
+  items: [REQ-002.AC-01]
+  outcome: clarification
+```
+
+### Escalation
+
+**File:** `escalations/ESC-YYYYMMDD-xxxx.yaml`. **Purpose:** a Gate outcome that stopped a Workflow and routed a question to the Role that owns it.
+
+Required: `schemaVersion`, `id`, `feature`, `raisedBy`, `ownerRole` (`BA`, `DEV` or `Tester`), `question`, `origin` (`step`, plus an optional `gate`), `contractVersion` (`v<N>`), `status` (`open`, `answered` or `closed`) and `createdAt`. Optional: `relatesTo` (Contract item IDs), `answer` and `resolvedBy` (the Decision the answer became). `status` counts the Escalations with `status: open`.
+
+```yaml
+schemaVersion: 1
+id: ESC-20261129-a1b2
+feature: password-reset
+raisedBy: DEV
+ownerRole: BA
+question: Should a used reset link stay valid until it expires?
+origin:
+  step: implement
+  gate: implementation-check
+relatesTo: [REQ-002.AC-01]
+contractVersion: v1
+status: answered
+answer: No. A used link stops working at once.
+resolvedBy: DEC-20261129-7f3a
+createdAt: 2026-11-29T09:40:00Z
+```
+
+### Defect
+
+**File:** `defects/DEF-YYYYMMDD-xxxx.yaml`. **Purpose:** a failed test case found when verifying finished work, always linked to the acceptance criterion it checks.
+
+All keys are required: `schemaVersion`, `id`, `feature`, `contractVersion`, `acId` (must exist in `contract.yaml`), `testCaseId`, `classification` (`code-fault` routes to DEV, `requirement-gap` to BA, `wrong-test` to Tester), `summary`, `observed`, `expected`, `status` (`open`, `fixed`, `rejected` or `closed`) and `createdAt`.
+
+```yaml
+schemaVersion: 1
+id: DEF-20261129-c3d4
+feature: password-reset
+contractVersion: v2
+acId: REQ-002.AC-01
+testCaseId: TC-003
+classification: code-fault
+summary: An expired reset link is still accepted.
+observed: A link created 31 minutes earlier opened the new-password screen.
+expected: The link is rejected because it is older than 30 minutes.
+status: open
+createdAt: 2026-11-29T14:05:00Z
+```
+
+### TestSpec
+
+**File:** `test-spec.yaml`. **Purpose:** the Tester's test cases derived from one Contract Version, written without reference to the implementation. Phase 1 has the schema and the reference check only. Test Spec readiness rules arrive in Phase 6.
+
+Required: `schemaVersion`, `feature`, `contractVersion` and `cases`. Each case requires `id` (`TC-NNN`), `acs` (at least one AC ID, each existing in `contract.yaml`), `kind` (`happy`, `boundary` or `error`), `title`, `steps` (at least one), `expected` (at least one) and `provenance`. `preconditions` and `automated` (boolean) are optional.
+
+```yaml
+schemaVersion: 1
+feature: password-reset
+contractVersion: v2
+cases:
+  - id: TC-003
+    acs: [REQ-002.AC-01]
+    kind: boundary
+    title: A link older than 30 minutes is rejected
+    preconditions:
+      - A reset link was created 31 minutes ago
+    steps:
+      - Open the reset link
+    expected:
+      - The link is rejected
+    automated: false
+    provenance: stated
+```
+
+### SignoffRecord
+
+**File:** `signoffs/<reviewerId>--v<N>.yaml`. **Purpose:** a repo mirror of one Required Reviewer's Sign-off of one Contract Version. A Sign-off counts only when it is confirmed on the Review Surface (Phase 4). This file can never make a Contract Version Contract Ready, so `verification` is always the literal `unverified`.
+
+All keys are required: `schemaVersion`, `feature`, `reviewerId`, `reviewer` (display name), `contractVersion`, `contentHash` (must equal that version's hash: `signoff/hash-mismatch`), `recordedAt` and `verification: unverified`.
+
+```yaml
+schemaVersion: 1
+feature: password-reset
+reviewerId: business-owner
+reviewer: Business owner
+contractVersion: v2
+contentHash: sha256:5e0f3a1c9b7d2e4f6a8c0b1d3e5f7a9c2b4d6e8f0a1c3e5b7d9f2a4c6e8b0d1f
+recordedAt: 2026-11-29T16:00:00Z
+verification: unverified
+```
+
+### WorkflowState
+
+**File:** `state/<role>.yaml`, where the file name is the Role in lower case (`ba.yaml`, `dev.yaml`, `tester.yaml`). **Purpose:** where one Role's Workflow stands on a feature. It holds references only (Step and Gate names, a Contract Version) and no host-specific keys, so a Host Switch loses nothing (CTRT-09).
+
+Required: `schemaVersion`, `role`, `feature`, `workflow`, `currentStep` and `gateResults`. `contractVersion` is optional. Each Gate result requires `gate`, `step`, `outcome` (`passed` or `failed`), `at` and `findings` (a count), and may name a `contractVersion`. Results are kept in the order the Gates ran. In Phase 1 only `publish` writes state: it appends a `{ gate: readiness, step: publish, … }` result to `state/ba.yaml`, creating the file with `workflow: ba` and `currentStep: publish` when it is missing.
+
+```yaml
+schemaVersion: 1
+role: DEV
+feature: password-reset
+workflow: dev-implement
+currentStep: implement
+contractVersion: v2
+gateResults:
+  - gate: plan-check
+    step: plan
+    contractVersion: v2
+    outcome: passed
+    at: 2026-11-29T11:00:00Z
+    findings: 0
+```
+
+### ContractVersion
+
+**File:** `versions/v<N>.yaml`, written only by `continuum publish`. **Purpose:** an immutable published snapshot of a Contract. Review, Sign-off and Handoff always refer to one.
+
+| Key | Content | In `contentHash` |
+|---|---|---|
+| `schemaVersion`, `version` | `1`; `v<N>` equal to the file name | no |
+| `contentHash` | `sha256:…` over `{ contract, decisions }` | is the hash |
+| `algorithm` | `c14n-v1` | no |
+| `previous` | `null` for v1, else `{ version: v<N-1>, contentHash }` | no |
+| `publishedAt` | UTC time, to the second; informational | no |
+| `readiness` | `{ passed, findings }` at publish time; informational, never trusted | no |
+| `decisions` | Every Decision of the feature at publish time, as `{ id, contentHash }`, sorted by `id` | yes |
+| `contract` | The full Contract as published | yes |
+
+`status` recomputes the Readiness Gate from the snapshot's `contract` and listed Decisions. It never takes `readiness` as the answer, because an agent can write that file. Change or Clarification is never stored in a version: `diff` computes it from two versions and the classification Decisions, because a Required Reviewer can escalate after publish.
+
+```yaml
+schemaVersion: 1
+version: v2
+contentHash: sha256:5e0f3a1c9b7d2e4f6a8c0b1d3e5f7a9c2b4d6e8f0a1c3e5b7d9f2a4c6e8b0d1f
+algorithm: c14n-v1
+previous:
+  version: v1
+  contentHash: sha256:0a2b4c6d8e0f1a3b5c7d9e1f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b
+publishedAt: 2026-11-29T15:00:00Z
+readiness:
+  passed: true
+  findings: 0
+decisions:
+  - id: DEC-20261129-7f3a
+    contentHash: sha256:3c5e7a9b1d2f4a6c8e0b2d4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c
+contract:
+  schemaVersion: 1
+  feature:
+    id: password-reset
+    title: Password reset
+  requirements: [] # the full Contract as published; shortened here
+  messages: []
+  supportingMaterial: []
+  openQuestions: []
+```
+
+The hashes in this example are synthetic. A real file carries the hashes `publish` computed; any other value makes `check` report `version/hash-mismatch`.
+
+### Config
+
+**File:** `.continuum/config.yaml` (required). **Purpose:** repo-wide settings. Required: `schemaVersion` and `language` (`vi` or `en`), the language Contracts are written and rendered in. `init` writes `vi` unless `--language` says otherwise. Required Reviewers arrive here in Phase 4.
+
+```yaml
+schemaVersion: 1
+language: en
+```
+
+## EARS parts per pattern
+
+An acceptance criterion is stored as an EARS `pattern` plus named parts, never as one sentence (ADR-0006). The Readiness Gate rule `gate/ears-parts` needs exactly the parts below. A blank part counts as missing, and a part the pattern does not use is a failure.
+
+| `pattern` | Needs | Must not use | Rendered (en) | Rendered (vi) |
+|---|---|---|---|---|
+| `ubiquitous` | `response` | `trigger`, `state`, `condition`, `feature` | The system shall ‹response›. | Hệ thống phải ‹response›. |
+| `event` | `trigger`, `response` | `state`, `condition`, `feature` | When ‹trigger›, the system shall ‹response›. | Khi ‹trigger›, hệ thống phải ‹response›. |
+| `state` | `state`, `response` | `trigger`, `condition`, `feature` | While ‹state›, the system shall ‹response›. | Trong khi ‹state›, hệ thống phải ‹response›. |
+| `unwanted` | `condition`, `response` | `trigger`, `state`, `feature` | If ‹condition›, then the system shall ‹response›. | Nếu ‹condition› thì hệ thống phải ‹response›. |
+| `optional` | `feature`, `response` | `trigger`, `state`, `condition` | Where ‹feature›, the system shall ‹response›. | Đối với trường hợp có ‹feature›, hệ thống phải ‹response›. |
+| `complex` | `response` and at least two of `trigger`, `state`, `condition`, `feature` | — | Clauses in the order where, while, when, then "if … then" before the response | Same order |
+
+- `messages` is allowed on every pattern. Every ID it lists must exist in the Message catalogue (`gate/message-refs`).
+- `status --contract` renders the sentences. A missing part renders as `‹missing: trigger›` (`‹thiếu: …›` in Vietnamese), and rendering never fails.
+- The Vietnamese wording, and in particular the optional-pattern keyword "Đối với trường hợp có", is provisional until a BA reviews it (GATE 1 decision 7).
+
+## Content hash `c14n-v1` and the version chain
+
+**c14n-v1** turns a parsed value into canonical JSON text, so the hash changes when the meaning changes and not when the formatting does:
+
+1. Object keys are NFC-normalised and sorted by UTF-16 code units. Keys with an undefined value are dropped. Two keys that become equal after NFC are an error.
+2. Array order is kept, because order is content.
+3. Every string is normalised: NFC; CRLF, CR, U+2028 and U+2029 become LF; trailing Unicode whitespace on each line is removed; leading and trailing blank lines are removed.
+4. Numbers and strings are written as JSON (RFC 8785 style), and `-0` is written as `0`. Non-finite numbers, cycles, nesting deeper than 64 levels and non-plain objects are rejected.
+5. The hash is `sha256:` followed by the lowercase hex SHA-256 of the UTF-8 bytes of that text.
+
+Because hashing runs on parsed YAML, comments, quoting style, key order, flow or block style, NFC/NFD and line endings never change a hash. Any change to the algorithm needs a new algorithm ID, because recorded hashes depend on it.
+
+**What is hashed:**
+
+- A Decision's `contentHash` is c14n-v1 of the parsed Decision file.
+- A Contract Version's `contentHash` is c14n-v1 of `{ contract, decisions }`, where `decisions` is the sorted `{ id, contentHash }` list. This is how an edited published Decision is detected.
+- `publishedAt`, `readiness` and `previous` are not part of the hash.
+- `publish` compares the draft's hash with the latest version's hash. If they are equal, nothing is published.
+
+**What `check` verifies on the chain:**
+
+- each version's recomputed hash (`version/hash-mismatch`);
+- `previous` is `null` for v1, and otherwise names v(N-1) and carries v(N-1)'s hash (`version/chain`);
+- versions run from v1 with no gaps (`version/gap`);
+- the file name matches `version` (`version/file-name`);
+- every listed Decision still exists (`version/decision-missing`) and still has the hash it was published with (`version/decision-changed`).
+
+**The hash chain shows tampering but does not prevent it.** Anyone with write access to the repo can rewrite a version and recompute every hash after it, so that the chain is consistent again. The chain only makes an accidental or careless edit visible. The guards against deliberate rewriting are git history, CI running `continuum verify` (Phase 5), and Sign-offs bound to one version and hash and verified on the Review Surface (Phase 4).
+
+## Change vs Clarification
+
+`continuum diff <feature> [from] [to]` compares two Contracts item by item (CTRT-08). `from` defaults to the latest version and `to` defaults to `draft`, the working `contract.yaml`.
+
+**Matching.** Items are matched by ID, never by position. The Contract header counts as one item with the ID `feature`. A Requirement's ACs and Fields are their own items. Values are compared in c14n-v1 form, and the lists `messages` and `relatesTo` are compared as sets. So moving or reordering items, whitespace-only and NFC-only edits, and switching between the two spellings of "empty" produce **no entry at all**.
+
+**Default table: an allowlist.** An item is a Clarification only when it matches one of these rows. Everything else is a Change.
+
+| Item | Clarification when |
+|---|---|
+| Supporting material | Any edit: added, removed or modified |
+| Open Question | Added, or only `resolvedBy` changed to a Decision ID |
+| Requirement | Modified, and only `priority` and/or `independentTest` changed |
+| Feature header | Modified, and only `title` changed (`summary` is a Change; no Decision can reclassify a header edit, see below) |
+| Any item | Modified, and the only change is `provenance` going from `ai-inferred` to `confirmed` |
+
+Every other edit is a Change. That includes:
+
+- any added or removed Requirement, AC, Field or Message;
+- any AC part;
+- Message text, recipients, subject or body;
+- any Field attribute;
+- a Requirement's story, kind or title;
+- a removed or reworded Open Question;
+- a confirmation made together with any other edit, even an allowlisted one.
+
+**Overall outcome:** `none` when there is no difference, `change` when any item is a Change, `clarification` otherwise.
+
+**Classification Decisions.** A Decision with a `classification` block overrides the default table for the items it lists. The BA can use one to downgrade a Change to a Clarification, with a stated `why`. A Required Reviewer can use one to escalate a Clarification to a Change.
+
+- It applies only to the exact pair it names. `classification.from` and `.to` are published versions (`v<N>`), and `diff` must compare exactly that pair. A draft cannot be named.
+- Decisions apply in `createdAt` order and the latest wins, so a later escalation beats an earlier downgrade. Each item a Decision decides shows that Decision's ID (`decidedBy`).
+- `createdAt` must fall on the UTC day in the Decision's ID (`decision/created-at-date`). This stops a Decision from being dated into the future to win the ordering.
+- **A tie is always an error.** Two classification Decisions with the same `createdAt` instant that list the same item for the same pair cannot be ordered, because the random ID suffix is not time order. `classification/same-time` is an `invalid` finding, so `check`, `diff`, `status` and `publish` all exit 2 until one of the Decisions gets a different `createdAt`; `diff` shows no classification while the tie stands. A later Decision does not hide the tie. (Internally the tied item is treated as a Change, so a tie can never make anything a Clarification.)
+- **An `ai-inferred` classification Decision never applies.** It has no effect on `diff` or on Contract Ready until the BA confirms it, and `check` reports `classification/ai-inferred` (a `gate` finding, exit 1).
+- `classification.items` must name items that really differ between the two versions (`classification/item-not-in-diff`), and both versions must exist (`classification/unknown-version`).
+- **The feature header cannot be named.** `diff` reports an edit to `feature.title` or `feature.summary` as the item `feature`, but `classification.items` accepts only Contract item IDs, so `items: [feature]` is a `schema/invalid` finding. A header edit therefore always keeps its default outcome: a title-only edit is a Clarification and a summary edit is a Change, and no Decision can downgrade or escalate it. This is an open format question for Phase 2.
+- From Phase 4, the order of Required Reviewer escalations and BA downgrades will come from the Review Surface, not from these file timestamps.
+
+## Contract Ready
+
+A Contract Version is **Contract Ready** when both of these hold (CTRT-07):
+
+1. The Readiness Gate passes on the version. It is recomputed from the snapshot's `contract` and the Decisions the version lists. A listed Decision that is missing, or has changed since publish, makes it fail.
+2. Every Required Reviewer has a **verified** Sign-off of exactly that version and `contentHash`.
+
+**Inheritance.** A version that is not Ready on its own inherits Contract Ready from v(N-1) when three things hold: v(N-1) is Ready, the version's own Gate passes, and every difference from v(N-1) is a Clarification after classification Decisions. Any Change resets it, and the version needs fresh Sign-off.
+
+**In Phase 1 no version is ever Ready.** Required Reviewers cannot be configured yet, and a verified Sign-off can only come from the Review Surface. The CLI has a type for a verified Sign-off that nothing in `src/` creates, and a test guards that. Neither a `signoffs/*.yaml` file nor a `readiness: { passed: true }` written by an agent can make a version Ready. `status` lists the reasons, for example "no Required Reviewers configured" and "Sign-off verification on the Review Surface arrives in Phase 4". `publish` does not require the Gate to pass (GATE 1 decision 2), but Contract Ready does.
+
+## Rule codes
+
+Every finding and every command error carries a stable rule code `<group>/<name>`. Findings of kind `invalid` mean the files are malformed or inconsistent, and `check` exits 2. Findings of kind `gate` mean the files are valid but the Readiness Gate fails, and `check` exits 1. Usage and internal errors have no kind. `test/docs/formats.test.ts` fails when a rule code used in `src/` is missing here.
+
+### Integrity: files and structure
+
+| Code | Kind | Meaning | Fix |
+|---|---|---|---|
+| `yaml/syntax` | invalid | The file is not valid YAML, holds more than one document, or has an alias with no anchor | Fix the YAML at the reported line and column |
+| `yaml/duplicate-key` | invalid | A map has the same key twice, also after NFC normalisation | Remove or rename one of the keys |
+| `yaml/unsafe` | invalid | A custom tag, too many aliases, a self-referencing alias, nesting deeper than 64 levels, a non-finite number or an unsafe integer | Write plain data: no tags, few aliases, quote very large numbers |
+| `schema/invalid` | invalid | The value does not match its format: unknown key, missing key, bad enum, bad ID, empty text, unsupported `schemaVersion` | Correct the value at the reported path (see [Formats](#formats)) |
+| `file/missing` | invalid | A required file (`config.yaml`, a feature's `contract.yaml`) does not exist | Create it, for example with `continuum init` |
+| `file/unreadable` | invalid | A file or folder exists but cannot be read | Fix its permissions |
+| `file/ignored` | invalid | A symlink, or a YAML-like file not ending in `.yaml` | Replace the symlink with a real file; rename the file to `.yaml` |
+| `integrity/duplicate-id` | invalid | An item ID is used twice in one Contract | Give the second item the next free ID |
+| `integrity/id-prefix` | invalid | An AC or Field ID does not start with its Requirement's ID | Renumber it as `REQ-NNN.AC-NN` or `REQ-NNN.FLD-NN` under its Requirement |
+| `integrity/feature-id` | invalid | `feature.id` differs from the feature folder name | Make them equal |
+| `integrity/feature-folder-name` | invalid | The feature folder name is not a valid feature ID | Rename the folder to a kebab-case slug |
+| `integrity/file-name` | invalid | A Decision, Escalation, Defect or Workflow state file is not named after its content (`<id>.yaml`, `<role>.yaml`) | Rename the file |
+| `integrity/wrong-feature` | invalid | A file's `feature` differs from the folder it is stored in | Move the file or correct `feature` |
+| `integrity/item-id-date` | invalid | The date in a `DEC`/`ESC`/`DEF` ID does not exist (for example 20260231) | Use the real UTC date the item was created |
+| `integrity/dangling-reference` | invalid | `relatesTo`, `resolvedBy`, `resolves`, `acId` or `acs` names an item or Decision that does not exist | Correct the ID, or add the missing item or Decision |
+
+### Version: Contract Versions and Sign-off records
+
+| Code | Kind | Meaning | Fix |
+|---|---|---|---|
+| `version/file-name` | invalid | `versions/vN.yaml` holds a different `version` | Restore the file as published; never rename versions |
+| `version/hash-mismatch` | invalid | A version's recomputed hash differs from its `contentHash`: it was edited after publishing | Restore it from git history; publish edits as a new version |
+| `version/chain` | invalid | `previous` is wrong: not `null` on v1, does not name v(N-1), or carries a hash v(N-1) no longer has | Restore the replaced version from git history |
+| `version/gap` | invalid | Versions do not run from v1 with no gaps | Restore the missing version files |
+| `version/decision-missing` | invalid | A Decision listed in a published version was deleted | Restore it; Decisions are never deleted |
+| `version/decision-changed` | invalid | A Decision was edited after a version listed it | Restore it and record a new Decision instead |
+| `signoff/file-name` | invalid | A Sign-off record is not named `<reviewerId>--<contractVersion>.yaml` | Rename the file |
+| `signoff/unknown-version` | invalid | A Sign-off record names a version that does not exist | Correct `contractVersion` or remove the record |
+| `signoff/hash-mismatch` | invalid | A Sign-off record's `contentHash` is not the hash of the version it names | Record the Sign-off against the right version and hash |
+| `publish/conflict` | none (exit 3) | Another `publish` wrote the same version number at the same moment | Run `publish` again |
+
+### Classification
+
+| Code | Kind | Meaning | Fix |
+|---|---|---|---|
+| `classification/unknown-version` | invalid | `classification.from` or `.to` names a version with no `versions/` file | Name published versions only |
+| `classification/item-not-in-diff` | invalid | `classification.items` names an item that does not differ between the two versions | List only items `diff` reports for that pair |
+| `classification/same-time` | invalid | Two classification Decisions with the same `createdAt` list the same item for the same pair, so neither can be ordered | Give one of them a different `createdAt` |
+| `classification/ai-inferred` | gate | A classification Decision is `ai-inferred`, so it has no effect | Have the BA confirm it (`provenance: confirmed`) |
+
+### Decision
+
+| Code | Kind | Meaning | Fix |
+|---|---|---|---|
+| `decision/created-at-date` | invalid | `createdAt` is not a real date, or not on the UTC day in the Decision's ID | Use the real creation time, on the ID's day |
+
+### Gate: the Readiness Gate
+
+The Readiness Gate checks form, not meaning. It runs only on a feature whose files have no `invalid` finding, and reports one finding per failing item, with the item ID. The message starts with the item ID.
+
+| Code | Kind | Meaning | Fix |
+|---|---|---|---|
+| `gate/ears-parts` | gate | An AC lacks a part its pattern needs, or uses a part its pattern does not | Fill or remove parts as in [EARS parts per pattern](#ears-parts-per-pattern), or change the pattern |
+| `gate/requirement-coverage` | gate | The Contract has no Requirement, or a Requirement lacks an AC, `priority`, `independentTest` or (for a story) `who`/`what`/`why` | Add what the message lists |
+| `gate/field-complete` | gate | A Field lacks one of `type`, `mandatory`, `limits`, `format`, `default`, has `limits: {}`, or has a limit that does not fit its type | Describe the attribute, or write `none` |
+| `gate/message-refs` | gate | An AC refers to a Message that does not exist, no AC refers to a Message, or a Message lacks the keys its kind needs | Add or correct the Message, link it from an AC, or remove it |
+| `gate/open-questions` | gate | An Open Question is unresolved, or its `resolvedBy` Decision is missing, does not list it in `resolves`, is `ai-inferred`, or (for `reviewer-conflict`) names no `decidedBy` | Record a confirmed Decision that resolves it and set `resolvedBy` |
+| `gate/provenance` | gate | A Requirement, Field, AC or Message is still `ai-inferred` | Have the BA confirm it (`provenance: confirmed`) |
+
+### Usage and internal errors
+
+These are errors about the command, not findings in files. They carry no kind, file or position.
+
+| Code | Exit | Meaning | Fix |
+|---|---|---|---|
+| `usage/invalid-arguments` | 3 | Unknown command or option, missing argument, or a bad choice | See `continuum <command> --help` |
+| `usage/no-repo` | 3 | No `.continuum/` folder here or in any parent folder inside the git repository | Run `continuum init`, or run from inside the repo |
+| `usage/continuum-not-a-directory` | 3 | `.continuum` exists but is not a folder | Remove or rename it |
+| `usage/unknown-feature` | 3 | No folder `.continuum/features/<feature>/` | Check the feature ID |
+| `usage/unknown-version` | 3 | `diff` was given a version with no `versions/` file | Name a published version or `draft` |
+| `usage/no-version` | 3 | `diff` with no `from` on a feature with no published version | Run `publish` first, or name both sides |
+| `usage/unsafe-path` | 3 | `publish` would write through a symlink or outside the repo | Replace the symlink with a real folder |
+| `usage/unsafe-out` | 3 | `schema export --out` is outside the current folder or goes through a symlink | Choose a folder inside the current folder |
+| `internal/error` | 4 | A bug in continuum, not in your files | Report it with the command and its output |
+
+`init` has no `--json`. It writes its refusals (an existing file, an invalid feature ID, a symlink) as text on stderr and exits 3.
+
+## Exit codes and the `--json` envelope
+
+| Code | Meaning |
+|---|---|
+| 0 | Success. For `check`: no problem found. `status` and `diff` exit 0 whatever the Gate or the classification says. `publish` also exits 0 when the draft equals the latest version and nothing is published |
+| 1 | `check` only: the files are valid, but at least one `gate` finding exists |
+| 2 | A file the command reads is invalid or was changed after publishing (an `invalid` finding). `publish`, `status` and `diff` refuse to run and list the findings. With a feature argument, a command reads only `config.yaml` and that feature's files, so a broken file in another feature does not stop it; without one (`check`, `status`), it reads every feature |
+| 3 | Usage error or refusal: bad arguments, no `.continuum/`, unknown feature or version, a file `init` would overwrite, an unsafe path, a concurrent publish |
+| 4 | Internal error |
+
+**Text output.** Findings are written one per line as `file:line:col rule: message`, or `file rule: message` when there is no position. They are sorted by file, line, column, rule, item ID and message. Control and bidi characters from user files are shown escaped as `\u{XX}`. The output is byte-identical across runs.
+
+**`--json`.** `check`, `publish`, `status` and `diff` accept `--json`. They then write exactly one envelope on stdout, also for exit codes 2, 3 and 4:
+
+```json
+{
+  "ok": false,
+  "data": { "features": ["password-reset"] },
+  "errors": [
+    {
+      "rule": "gate/provenance",
+      "kind": "gate",
+      "itemId": "REQ-002",
+      "file": ".continuum/features/password-reset/contract.yaml",
+      "line": 44,
+      "column": 5,
+      "message": "REQ-002: still ai-inferred, needs BA confirmation"
+    }
+  ]
+}
+```
+
+- Keys always appear in this order, and absent keys (`kind`, `itemId`, `file`, `line`, `column`) are left out. A usage or internal error has only `rule` and `message`, with `data: null`.
+- `ok` is `true` only when the command succeeded with no errors. For `check`, any finding gives `ok: false`, so exit 1 and exit 2 both have `ok: false`.
+- `data` per command:
+  - `check`: `{ features: [<feature-id>, …] }`.
+  - `publish`: `{ feature, version, file, contentHash, readiness }`, or `{ feature, version, unchanged: true }` when nothing was published.
+  - `status`: `{ features: [{ feature, latestVersion, contentHash, draft, gate: { latest, draft }, contractReady: { ready, reasons }, open: { openQuestions, escalations, defects }, steps: { BA, DEV, Tester }, contract? }] }`. `draft` is `unpublished`, `same` or `changed`.
+  - `diff`: `{ items: [{ itemId, change, aspects, outcome, decidedBy? }], overall }`. `change` is `added`, `removed` or `modified`; `outcome` is `change` or `clarification`; `overall` is `none`, `change` or `clarification`.
+- `schema export` without `--out` always writes the schemas object itself, keyed by format name, with or without `--json`, so the output can be compared byte for byte. With `--out <dir>` and `--json` it writes `{ ok, data: { written: [<path>, …] }, errors }`.
+- The envelope is pretty-printed with two spaces, ends with a newline, and escapes control and bidi characters.
