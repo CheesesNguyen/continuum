@@ -599,3 +599,73 @@ Re-check of G2: a fresh scratch git repo, `init --language vi`, `install claude-
 | "Tôi muốn bắt đầu viết một yêu cầu mới." | 2 | 2 of 2 | none |
 
 Verdict: natural triggering still works with the trimmed block, 4 of 4 (2 English, 2 Vietnamese), and no Base Skill was started directly. With n=2 per language this confirms that the trim did not break the trigger; it is not a rate. The runs stop at the first Skill call, so they say nothing about the rest of the workflow.
+
+## P2-27a: narrow `excludedCommands` and `git fetch` re-spike — 2026-11-30
+
+Run with Claude Code 2.1.332 and `claude-sonnet-5-5` on macOS arm64, in a fresh clone of the private sandbox repo in a temp folder. The recipe is the (b) probe recipe with `--settings <json>` and `--allowedTools Bash` added. Every setting went through `--settings`; the clone had no `.claude/settings.json`, and nothing was committed. Account name and token are redacted.
+
+**Verdict: the narrow setup works. `enableWeakerNetworkIsolation` is not needed.** Narrow `excludedCommands` fixed all three `gh` subcommands, `git fetch` and `git push` passed under the sandbox, and `allowUnsandboxedCommands` stayed `false`. One part does not carry over to SC4: the paired `ask` rules block every matching call in a headless run.
+
+### Working `--settings` value
+
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "network": { "allowedDomains": ["github.com", "api.github.com"] },
+    "excludedCommands": ["gh auth status", "gh pr view *", "gh pr create *"]
+  }
+}
+```
+
+All sandbox keys sit in this one value (M5). No `permissions` block is in it; see run 1.
+
+### Runs
+
+| Run | Settings                                              | Result                                                                                        |
+| --- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 0   | the JSON above without `excludedCommands` (control)   | `gh auth status`: exit 1, `token ... is invalid`, TLS error. Same failure as (a) run 1.        |
+| 1   | the JSON above plus `permissions.ask` for the three `gh` commands | `gh auth status` not run: "Claude requested permissions to use Bash, but you haven't granted it yet". |
+| 2   | the JSON above                                        | `gh auth status` exit 0, logged in. `git fetch` exit 0, no output.                            |
+| 3   | the JSON above                                        | branch, empty commit, push, `gh pr create` and `gh pr view` all succeeded.                    |
+
+The `ask` rules used in run 1 were `Bash(gh auth status)`, `Bash(gh pr view *)` and `Bash(gh pr create *)`.
+
+### Exact command text of each call
+
+Each was one Bash call, bare, with no `cd`, redirect, `&&` or `$(…)`:
+
+```text
+gh auth status
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch origin
+git checkout -b spike/p2-27a-probe
+git commit --allow-empty -m "probe: P2-27a"
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push origin spike/p2-27a-probe
+gh pr create --base main --head spike/p2-27a-probe --title "P2-27a probe" --body "Sandbox probe, to be closed."
+gh pr view 2
+```
+
+### Results
+
+- **`git fetch`:** exit 0 under the sandbox with the credential-helper constant. A plain `git ls-remote origin` outside the constant fails with `could not read Username`, as in (a).
+- **Push:** `* [new branch] spike/p2-27a-probe -> spike/p2-27a-probe`, with no `.git/config` error, because `-u` was left out.
+- **`gh pr create`:** printed `.../continuum-sandbox/pull/2`. **`gh pr view 2`:** succeeded.
+- **Control (run 0):** with the same sandbox keys and no `excludedCommands`, `gh auth status` fails with the TLS error. So the pass in runs 2 and 3 comes from `excludedCommands`.
+
+### What this shows
+
+- **Narrow `excludedCommands` works.** (a) run 3 used the broad `gh *` and failed. The exact-text patterns, with every call bare, passed. The agent's command text in (a) run 3 was not recorded, so the likely cause there (a compound call or redirect) is still unconfirmed.
+- **`gh pr view *` matched** `gh pr view 2`. `gh auth status` matched with no wildcard.
+- **Headless `ask` rules deny.** With `permissions.ask` on the same commands, a headless `claude -p` has nobody to answer, so the call is refused. The SC4 harness should not put `ask` rules on these commands. In an interactive session an `ask` rule is a prompt, which is the intended pairing for a BA's own `settings.local.json`. I did not run an interactive session.
+- **Not tested:** whether the sandbox still blocks other hosts, a compound call such as `cd x && gh pr view 2` (expected to stay sandboxed, per the docs), and non-macOS hosts.
+
+### Cleanup
+
+Inside the sandbox repo only: `gh pr close 2 --delete-branch` closed PR #2 and deleted the remote branch. `git ls-remote --heads origin` then listed only `refs/heads/main` at `677059b`. PRs #1 and #2 are both closed.
+
+### Changes to the plan
+
+- **P2-27 / P2-32:** use the JSON above as the SC4 `--settings` value. Leave `enableWeakerNetworkIsolation` out. Do not add `permissions.ask` rules for the three `gh` commands in a headless run.
+- **`git-plans.md`:** option (1) (narrow `excludedCommands`) is confirmed. Keep `ask` rules in the BA text, since the BA's session is interactive.
