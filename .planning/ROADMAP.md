@@ -9,7 +9,7 @@
 
 ## Phases
 
-- [ ] **Phase 1: Protocol & CLI Core** - Contract, Test Spec, Decision and Workflow-state formats plus a deterministic `continuum` CLI, validated against a real BA document — *close-out: SC2–SC5 done, SC6 partial, SC1 pending*
+- [ ] **Phase 1: Protocol & CLI Core** - Contract, Test Spec, Decision and Workflow-state formats plus a deterministic `continuum` CLI, validated against a real BA document — *close-out: SC1–SC5 done, SC6 partial*
 - [ ] **Phase 2: BA Workflow on Claude Code** - BA produces a Contract inside Claude Code (reference Adapter) without touching git
 - [ ] **Phase 3: Kiro Adapter & Host Switch** - Second host proves the shared core is host-agnostic before more is built on it
 - [ ] **Phase 4: Review, Sign-off & Handoff** - Confluence review loop, verified Sign-off, Contract Ready and Handoff with Jira mirror
@@ -25,7 +25,7 @@
 **Depends on:** Nothing (first phase)
 **Requirements:** CTRT-01, CTRT-02, CTRT-03, CTRT-04, CTRT-05, CTRT-06, CTRT-07, CTRT-08, CTRT-09, CTRT-10, CTRT-11, CLI-01
 **Success Criteria** (what must be TRUE):
-1. A real BA document from the founder's organisation (the `directory-search` source, anonymised), restructured end-to-end by hand into the Contract format, can be meaningfully verified against by a coding agent (design-doc assignment #4) — **Pending** (P1-21 manual check, waiting on the founder)
+1. A real BA document from the founder's organisation (the `directory-search` source, anonymised), restructured end-to-end by hand into the Contract format, can be meaningfully verified against by a coding agent (design-doc assignment #4) — **Done** (P1-21 manual check passed 2026-11-30: three isolated fresh sessions, 8/8 seeded drifts found by exact ID in every run, no invented IDs, 5/5 questions correct; see `docs/validation/criterion-1.md`)
 2. `continuum` validates a sample Contract and rejects one that fails the Readiness Gate with a clear reason per failing item — **Done** (P1-12, P1-13, P1-21 automated part)
 3. Publishing creates an immutable Contract Version; editing content afterwards produces a new not-Ready version — **Done** (P1-14, P1-15)
 4. Workflow state round-trips through repo files only — deleting all host-side session data loses nothing — **Done** (P1-16)
@@ -110,7 +110,7 @@
 
 | Phase | Plans Complete | Status | Completed |
 |-------|---------------|--------|-----------|
-| 1. Protocol & CLI Core | P1-01..P1-20 done; P1-21 partial; P1-22 in review | Close-out (SC1 pending, SC6 partial) | - |
+| 1. Protocol & CLI Core | P1-01..P1-21 done; P1-22 in review | Close-out (SC1–SC5 done, SC6 partial, CI not yet run) | - |
 | 2. BA Workflow on Claude Code | 0/? | Not started | - |
 | 3. Kiro Adapter & Host Switch | 0/? | Not started | - |
 | 4. Review, Sign-off & Handoff | 0/? | Not started | - |

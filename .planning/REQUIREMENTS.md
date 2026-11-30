@@ -15,7 +15,7 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 - [x] **CTRT-03**: Each published Contract Version is an immutable snapshot; Review, Sign-off and Handoff always reference a specific version
 - [x] **CTRT-04**: Every Contract item records provenance (BA stated vs AI inferred and BA-confirmed)
 - [x] **CTRT-05**: Decision format records what was decided, who raised it, who decided, why, and what was rejected
-- [ ] **CTRT-06**: Readiness Gate checks mechanically: every AC in a recognised EARS pattern, no Open Questions or unresolved reviewer conflicts, every requirement identified and covered by at least one AC, every Field fully described (type, mandatory, limits, format, default), every Message an AC refers to exists and every Message is used, every AI-inferred item confirmed. It checks form, not meaning; ambiguity is left to Required Reviewers
+- [x] **CTRT-06**: Readiness Gate checks mechanically: every AC in a recognised EARS pattern, no Open Questions or unresolved reviewer conflicts, every requirement identified and covered by at least one AC, every Field fully described (type, mandatory, limits, format, default), every Message an AC refers to exists and every Message is used, every AI-inferred item confirmed. It checks form, not meaning; ambiguity is left to Required Reviewers
 - [ ] **CTRT-07**: Contract Ready = Readiness Gate passed + Sign-off from every Required Reviewer on that version; any Change produces a new, not-Ready version; a version whose differences are all Clarifications inherits Contract Ready and Required Reviewers are notified
 - [ ] **CTRT-08**: Post-Ready edits are classified as Clarification (no AC pass/fail outcome changes; published as a new version that keeps Contract Ready without fresh Sign-off) or Change (new version, fresh Sign-off, in-flight build pauses at next Gate); the CLI classifies any edit to AC wording, constraints or scope as a Change by default, the BA may downgrade it to a Clarification only with a stated reason, and any Required Reviewer can escalate a Clarification to a Change
 - [x] **CTRT-09**: Workflow state (current Step, Gate results, Escalations, Defects, Sign-off records) is stored as files in the repo
@@ -113,8 +113,8 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| CTRT-01 … CTRT-05, CTRT-09 … CTRT-11 | 1 | Done |
-| CTRT-06, CTRT-08 | 1 | Partial (manual SC1 and BA-confirmed SC6 oracle outstanding) |
+| CTRT-01 … CTRT-06, CTRT-09 … CTRT-11 | 1 | Done |
+| CTRT-08 | 1 | Partial (BA-confirmed SC6 oracle outstanding) |
 | CTRT-07 | 1 / 4 | Partial (Sign-off verification is Phase 4 by design) |
 | CLI-01 | 1 | Done |
 | BA-01 … BA-04 | 2 | Pending |
@@ -132,9 +132,9 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 ### Phase 1 evidence (close-out, 2026-11-30)
 
-Commits: `50757a4` P1-01 · `6d969fe` P1-02..04 · `68735f5` P1-05, P1-10 · `62e99ab` P1-06, P1-07 · `5f36a4e` P1-11 · `a52c5f3` P1-08 · `08f5b8b` P1-09 · `c0dd566` P1-12, P1-13 · `c8fa024` P1-14 · `509fe39` P1-15..P1-20. P1-21 (SC1 manual check) and P1-22 (this close-out) are not committed yet. Field reference: [docs/formats.md](../docs/formats.md).
+Commits: `50757a4` P1-01 · `6d969fe` P1-02..04 · `68735f5` P1-05, P1-10 · `62e99ab` P1-06, P1-07 · `5f36a4e` P1-11 · `a52c5f3` P1-08 · `08f5b8b` P1-09 · `c0dd566` P1-12, P1-13 · `c8fa024` P1-14 · `509fe39` P1-15..P1-20. P1-21 (SC1 manual check, passed 2026-11-30) and P1-22 (this close-out) are not committed yet. Field reference: [docs/formats.md](../docs/formats.md).
 
-**CI has never run.** The repo has no git remote, so `.github/workflows/ci.yml` (lint, typecheck, coverage on Node 22; the six-target binary matrix; the binary-vs-Node `schema export` comparison; SC4 on the binary) has never executed. The proof below is the local Node test suite, plus one local run of the three CI smoke steps (`--version`, `schema export` compared with `cmp`, SC4 with `CONTINUUM_BIN`) on the local `bun-darwin-arm64` binary (Bun 1.3.11, 2026-11-30). Every other binary target is unverified. Follow-up: push to a private remote and get a green CI matrix.
+**CI has never run.** A private remote exists (`github.com/CheesesNguyen/continuum`, `master` pushed at `6665c2f`), but GitHub Actions is disabled on it by the founder's choice, so `.github/workflows/ci.yml` (lint, typecheck, coverage on Node 22; the six-target binary matrix; the binary-vs-Node `schema export` comparison; SC4 on the binary) has never executed. The proof below is the local Node test suite, plus one local run of the three CI smoke steps (`--version`, `schema export` compared with `cmp`, SC4 with `CONTINUUM_BIN`) on the local `bun-darwin-arm64` binary (Bun 1.3.11, 2026-11-30). Every other binary target is unverified. Follow-up: enable Actions on the private remote and get a green CI matrix (deferred by the founder).
 
 | Requirement | Status | Tasks | Proof (tests) | Not yet proven |
 |---|---|---|---|---|
@@ -143,7 +143,7 @@ Commits: `50757a4` P1-01 · `6d969fe` P1-02..04 · `68735f5` P1-05, P1-10 · `62
 | CTRT-03 | Done | P1-04, P1-14, P1-15 | `test/version/{canonical,hash,hash-yaml,integrity,publish}.test.ts`, `test/cli/publish.test.ts` (chain, tamper, unchanged), `test/ready/contract-ready.test.ts` (SC3) | — |
 | CTRT-04 | Done | P1-02, P1-05, P1-11, P1-13 | `test/gate/rules/provenance.test.ts`, `test/schemas/*` (provenance on every item kind) | — |
 | CTRT-05 | Done | P1-10 | `test/schemas/decision.test.ts`, `test/gate/integrity.test.ts` (placement, dangling refs), `test/version/integrity.test.ts` (decision-missing/changed) | — |
-| CTRT-06 | Partial | P1-12, P1-13, P1-21 | `test/gate/rules/*.test.ts`, `test/gate/readiness.test.ts` and `test/cli/check.test.ts` (SC2: Fixture A as-found fails with exactly `expected-gate.yaml`; resolved passes) | SC1: manual Claude Code verification on Fixture A (P1-21), waiting on the founder |
+| CTRT-06 | Done | P1-12, P1-13, P1-21 | `test/gate/rules/*.test.ts`, `test/gate/readiness.test.ts` and `test/cli/check.test.ts` (SC2: Fixture A as-found fails with exactly `expected-gate.yaml`; resolved passes) | SC1 passed 2026-11-30 (P1-21): three isolated fresh Claude Code sessions, 8/8 seeded drifts found by exact ID in every run, no invented IDs, 5/5 questions correct; see `docs/validation/criterion-1.md`, "How a run is scored" and "Method note (2026-11-30)". Nothing outstanding |
 | CTRT-07 | Partial | P1-11, P1-15 | `test/ready/contract-ready.test.ts` (Gate recomputed, Change resets, Clarification-only inherits), `test/ready/verified-signoff-guard.test.ts`, `test/cli/status.test.ts` (repo Sign-off records never make Ready) | Verified Sign-off and Required Reviewers (Phase 4, REV-04/05); no version can be Ready in Phase 1 |
 | CTRT-08 | Partial | P1-07, P1-10, P1-18, P1-19, P1-20 | `test/diff/{diff,classify,overrides}.test.ts`, `test/cli/diff.test.ts`, `test/criteria/c6-classification.test.ts` (SC6: all 30 changed items and their aspects match the draft oracle and are asserted; the outcomes also match the draft oracle (0 mismatches in a one-off probe at review) but are not asserted until a BA confirms it) | The SC6 outcome assertion is skipped until a BA confirms `expected-classification.yaml`; "in-flight build pauses at next Gate" is Phase 5; a Decision cannot reclassify a feature-header edit (`classification.items` cannot name `feature`), an open Phase 2 format question |
 | CTRT-09 | Done | P1-11, P1-16 | `test/schemas/workflow-state.test.ts`, `test/io/state.test.ts`, `test/cli/publish.test.ts` (state), `test/criteria/c4-state-roundtrip.test.ts` (SC4 on Node; also passed once on the local `bun-darwin-arm64` binary (Bun 1.3.11, 2026-11-30) with `CONTINUUM_BIN`) | SC4 on the CI binary matrix: CI has never run |

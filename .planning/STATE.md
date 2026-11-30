@@ -6,10 +6,10 @@
 
 **Phase:** 1 of 7 — Protocol & CLI Core
 **Plan:** `phases/01-protocol-cli-core/PLAN.md` (22 tasks, approved 2026-11-29)
-**Status:** Phase 1 close-out (P1-22). P1-01..P1-20 committed (`50757a4` … `509fe39`); P1-21 automated SC2 done, manual SC1 pending.
-**Progress:** █████████░ 21 of 22 tasks done or in review; success criteria SC2–SC5 done, SC6 partial, SC1 pending
+**Status:** Phase 1 close-out (P1-22). P1-01..P1-20 committed (`50757a4` … `509fe39`); P1-21 done: automated SC2 and manual SC1 (passed 2026-11-30). Phase 1 is closed except SC6 (waiting on BA answers) and CI.
+**Progress:** ██████████ 22 of 22 tasks done or in review; success criteria SC1–SC5 done, SC6 partial
 **Quality:** 1,683 tests (1 skipped), coverage 99.79% statements / 97.1% branches (threshold 80%); lint boundaries green; field reference in `docs/formats.md`
-**CI:** has never run. The repo has no git remote, so the binary matrix, the binary-vs-Node comparison and SC4 on the binary are unverified in CI. Local evidence only: the Node test suite, and one run of the three CI smoke steps on a local `bun-darwin-arm64` binary (Bun 1.3.11, 2026-11-30).
+**CI:** has never run. A private remote exists (`github.com/CheesesNguyen/continuum`, `master` pushed at `6665c2f`), but GitHub Actions is disabled on it by the founder's choice, so the binary matrix, the binary-vs-Node comparison and SC4 on the binary are unverified in CI. Local evidence only: the Node test suite, and one run of the three CI smoke steps on a local `bun-darwin-arm64` binary (Bun 1.3.11, 2026-11-30).
 
 ## Performance Metrics
 
@@ -53,9 +53,10 @@ GATE 1 decisions are in `phases/01-protocol-cli-core/PLAN.md`. These came later 
 
 ### Open TODOs
 
-- [ ] **SC1 manual check (P1-21)** — the founder runs a fresh Claude Code session three times on the seeded directory-search module and records the results privately. Pass bar: at least 80% of seeded drifts found with the correct ID, no invented IDs, 5/5 questions correct, plus a fidelity review of the private mapping — blocks closing Phase 1
-- [ ] **BA answers for the SC6 oracle** — a BA confirms `test/fixtures/features/room-booking-series/expected-classification.yaml` (`confirmedBy`, `confirmedOn`, `status: confirmed`); the downgrade candidates become Decision files only after that — blocks SC6
-- [ ] **Push to a private remote and get a green CI matrix** — CI (`.github/workflows/ci.yml`) has never run because the repo has no remote; until it runs, only the local Node suite and the local `bun-darwin-arm64` binary are verified
+- [x] **SC1 manual check (P1-21)** — passed 2026-11-30. Three isolated, fresh Claude Code sessions (Sonnet) each got only a Contract, its Decisions and a code module. In every run, the agent found 8/8 seeded drifts by their exact Contract IDs, invented no IDs, flagged no decoys and answered 5/5 Contract questions correctly. The founder signed the fidelity review of the answer key. Two earlier rounds did not count: the prompt and scorer were fixed after the first, and in the second one run used shorthand IDs, which the criterion forbids. An operator agent ran the sessions through an isolated headless session (the founder's decision), following `docs/validation/criterion-1.md`. The scoring rules changed along the way; see "How a run is scored" and "Method note (2026-11-30)" there
+- [ ] **BA answers for the SC6 oracle** — a BA confirms `test/fixtures/features/room-booking-series/expected-classification.yaml` (`confirmedBy`, `confirmedOn`, `status: confirmed`); the downgrade candidates become Decision files only after that. The BA question list (18 questions: the 11 classification questions plus 7 on the Vietnamese sentence patterns) is ready for the founder to send — blocks SC6
+- [x] **Private remote** — `github.com/CheesesNguyen/continuum` (private) exists, with `master` pushed at `6665c2f`
+- [ ] **Enable Actions on the private remote and get a green CI matrix (deferred by the founder)** — CI (`.github/workflows/ci.yml`) has never run because Actions is disabled on the remote by choice; until it runs, only the local Node suite and the local `bun-darwin-arm64` binary are verified
 - [ ] **Phase 2 format question: classifying the feature header** — `classification.items` accepts only Contract item IDs, so a Decision cannot downgrade or escalate an edit to `feature.title` or `feature.summary` (see docs/formats.md, Change vs Clarification)
 - [ ] **BA review of the Vietnamese EARS labels** in `src/render/ears.ts`, including the optional-pattern keyword "Đối với trường hợp có" (GATE 1 decision 7)
 
@@ -84,7 +85,7 @@ None currently.
 
 **Last session:** 2026-11-30 — Wave 5 committed (`509fe39`); Phase 1 close-out (P1-22): audit, `--help` for every command, `docs/formats.md`, traceability in REQUIREMENTS.md
 **Previous session:** 2026-11-29 — real BA documents analysed; Phase 1 decisions settled (ADR-0005 CLI, ADR-0006 YAML + EARS parts; Field, Message, Supporting material; CTRT-11); GATE 1 approved
-**Next action:** review and commit P1-22; the founder runs the SC1 manual check (P1-21); collect BA answers for SC6 and the Vietnamese labels; then GATE 2 to close Phase 1 and plan Phase 2
+**Next action:** send the BA question list, then the Phase 2 planning grill
 
 ---
 *State initialized: 2026-05-29*
