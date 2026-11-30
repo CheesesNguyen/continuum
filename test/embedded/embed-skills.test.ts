@@ -1,14 +1,13 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, test } from "vitest";
 import { collectSkillFiles, embedSkills, render } from "../../scripts/embed-skills.ts";
 import { FIXTURE_SKILLS_DIR } from "../adapters/fixture-skills.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const GENERATED = join(REPO_ROOT, "src", "embedded", "skills.generated.ts");
-const ENTRY_LINE = /^ {2}("(?:[^"\\]|\\.)*"): ("(?:[^"\\]|\\.)*"),$/;
 
 const temps: string[] = [];
 afterEach(() => {
@@ -27,18 +26,16 @@ function put(root: string, path: string, content: string | Uint8Array): void {
   writeFileSync(full, content);
 }
 
-/** Decodes the entries of a rendered module without evaluating it. */
-function entriesOf(source: string): [string, string][] {
-  return source.split("\n").flatMap((line) => {
-    const match = ENTRY_LINE.exec(line);
-    return match === null
-      ? []
-      : [[JSON.parse(match[1] ?? "") as string, JSON.parse(match[2] ?? "") as string]];
-  });
+/** Decodes a rendered module by importing it, so Prettier's quoting and wrapping do not matter. */
+async function entriesOf(source: string): Promise<[string, string][]> {
+  const file = join(tempDir(), "skills.generated.ts");
+  writeFileSync(file, source, "utf8");
+  const mod = (await import(pathToFileURL(file).href)) as { SKILLS: Record<string, string> };
+  return Object.entries(mod.SKILLS);
 }
 
 describe("render", () => {
-  test("sorts entries by path whatever the input order", () => {
+  test("sorts entries by path whatever the input order", async () => {
     // Arrange
     const files = [
       { path: "b/SKILL.md", text: "b" },
@@ -47,31 +44,33 @@ describe("render", () => {
     ];
 
     // Act
-    const keys = entriesOf(render(files)).map(([key]) => key);
+    const keys = (await entriesOf(await render(files))).map(([key]) => key);
 
     // Assert
     expect(keys).toEqual(["a/SKILL.md", "a/references/z.md", "b/SKILL.md"]);
   });
 
-  test("is byte-identical across runs and independent of input order", () => {
+  test("is byte-identical across runs and independent of input order", async () => {
     const files = collectSkillFiles(FIXTURE_SKILLS_DIR);
 
-    expect(render([...files].reverse())).toBe(render(files));
+    expect(await render([...files].reverse())).toBe(await render(files));
   });
 
-  test("round-trips awkward text byte for byte through JSON.stringify", () => {
+  test("round-trips awkward text byte for byte through the formatted module", async () => {
     // Arrange: backticks, ${…}, quotes, backslashes, Vietnamese, CRLF, emoji, no final newline
     const text = "a `b` ${c} \"d\" 'e' \\n \\\\ Tiếng Việt\r\n😀 end";
 
     // Act
-    const entries = entriesOf(render([{ path: "s/SKILL.md", text }]));
+    const entries = await entriesOf(await render([{ path: "s/SKILL.md", text }]));
 
     // Assert
     expect(entries).toEqual([["s/SKILL.md", text]]);
   });
 
-  test("renders an empty skills folder as an empty object", () => {
-    expect(render([])).toContain("export const SKILLS: Readonly<Record<string, string>> = {};");
+  test("renders an empty skills folder as an empty object", async () => {
+    expect(await render([])).toContain(
+      "export const SKILLS: Readonly<Record<string, string>> = {};",
+    );
   });
 });
 
@@ -81,8 +80,23 @@ describe("collectSkillFiles", () => {
 
     expect(files).toEqual([
       "continuum-ba/SKILL.md",
+      "continuum-ba/references/answering-from-code.md",
+      "continuum-ba/references/git-plans.md",
+      "continuum-ba/references/language.md",
+      "continuum-ba/references/slot-brief.md",
       "continuum-ba/references/steps.md",
+      "continuum-decompose/SKILL.md",
+      "continuum-decompose/references/contract-format.md",
+      "continuum-decompose/references/ears.md",
+      "continuum-decompose/references/restructuring.md",
+      "continuum-decompose/references/self-review.md",
       "continuum-elicit/SKILL.md",
+      "continuum-elicit/references/contract-format.md",
+      "continuum-elicit/references/recording.md",
+      "continuum-elicit/references/taxonomy.md",
+      "continuum-resolve-review/SKILL.md",
+      "continuum-resolve-review/references/comment-to-decision.md",
+      "continuum-resolve-review/references/decision-format.md",
     ]);
   });
 
@@ -110,35 +124,53 @@ describe("collectSkillFiles", () => {
 });
 
 describe("embedSkills", () => {
-  test("writes the rendered module, and writes nothing when a file is not UTF-8", () => {
+  test("writes the rendered module, and writes nothing when a file is not UTF-8", async () => {
     // Arrange
     const dir = tempDir();
     const out = join(dir, "out", "skills.generated.ts");
     put(dir, "skills/s/SKILL.md", "hello");
 
     // Act
-    embedSkills(join(dir, "skills"), out);
+    await embedSkills(join(dir, "skills"), out);
 
     // Assert
-    expect(readFileSync(out, "utf8")).toBe(render([{ path: "s/SKILL.md", text: "hello" }]));
+    expect(readFileSync(out, "utf8")).toBe(
+      await render([{ path: "s/SKILL.md", text: "hello" }], out),
+    );
     put(dir, "skills/t/SKILL.md", Uint8Array.from([0xc3, 0x28]));
     const before = readFileSync(out, "utf8");
-    expect(() => {
-      embedSkills(join(dir, "skills"), out);
-    }).toThrow();
+    await expect(embedSkills(join(dir, "skills"), out)).rejects.toThrow();
     expect(readFileSync(out, "utf8")).toBe(before);
   });
 });
 
 describe("skills.generated.ts", () => {
-  test("equals a fresh embed-skills run over skills/ (drift check)", () => {
+  test("equals a fresh embed-skills run over skills/ (drift check)", async () => {
     // Arrange
-    const fresh = render(collectSkillFiles(join(REPO_ROOT, "skills")));
+    const fresh = await render(collectSkillFiles(join(REPO_ROOT, "skills")));
 
     // Act
     const committed = readFileSync(GENERATED, "utf8");
 
     // Assert
     expect(committed).toBe(fresh);
+  });
+
+  test("decodes to every SKILL.md and reference file exactly", async () => {
+    // Arrange
+    const files = collectSkillFiles(join(REPO_ROOT, "skills"));
+
+    // Act
+    const decoded = Object.fromEntries(await entriesOf(readFileSync(GENERATED, "utf8")));
+
+    // Assert
+    expect(Object.keys(decoded)).toEqual(files.map((f) => f.path));
+    for (const file of files) expect(decoded[file.path]).toBe(file.text);
+  });
+
+  test("is Prettier-formatted: formatting it again changes nothing", async () => {
+    const text = readFileSync(GENERATED, "utf8");
+
+    expect(await render(collectSkillFiles(join(REPO_ROOT, "skills")))).toBe(text);
   });
 });

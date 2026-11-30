@@ -5,6 +5,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import * as prettier from "prettier";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SKILLS_DIR = join(REPO_ROOT, "skills");
@@ -58,8 +59,8 @@ export function collectSkillFiles(skillsDir: string): SkillFile[] {
     .sort((a, b) => compareText(a.path, b.path));
 }
 
-/** The module text: entries sorted by path, keys and contents written with `JSON.stringify`. */
-export function render(files: readonly SkillFile[]): string {
+/** The module source before Prettier: entries sorted by path, keys and contents from `JSON.stringify`. */
+function renderRaw(files: readonly SkillFile[]): string {
   const sorted = [...files].sort((a, b) => compareText(a.path, b.path));
   const type = "Readonly<Record<string, string>>";
   if (sorted.length === 0) return `${HEADER}\nexport const SKILLS: ${type} = {};\n`;
@@ -67,15 +68,24 @@ export function render(files: readonly SkillFile[]): string {
   return `${HEADER}\nexport const SKILLS: ${type} = {\n${entries.join("\n")}\n};\n`;
 }
 
+/**
+ * The module text, formatted with the repository's Prettier config as if it lived at `file`, so
+ * `prettier --check` accepts it. Prettier only changes quoting and layout, never string values.
+ */
+export async function render(files: readonly SkillFile[], file = OUT_FILE): Promise<string> {
+  const config = await prettier.resolveConfig(file);
+  return prettier.format(renderRaw(files), { ...config, filepath: file });
+}
+
 /** Reads `skillsDir` and writes the module to `outFile`; writes nothing when a file fails. */
-export function embedSkills(skillsDir: string, outFile: string): void {
-  const text = render(collectSkillFiles(skillsDir));
+export async function embedSkills(skillsDir: string, outFile: string): Promise<void> {
+  const text = await render(collectSkillFiles(skillsDir), outFile);
   mkdirSync(dirname(outFile), { recursive: true });
   writeFileSync(outFile, text, "utf8");
 }
 
 const entry = process.argv[1];
 if (entry !== undefined && import.meta.url === pathToFileURL(resolve(entry)).href) {
-  embedSkills(SKILLS_DIR, OUT_FILE);
+  await embedSkills(SKILLS_DIR, OUT_FILE);
   console.log("wrote src/embedded/skills.generated.ts");
 }

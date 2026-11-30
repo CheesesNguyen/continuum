@@ -1,0 +1,31 @@
+Continuum — third-party credits
+
+The Continuum Base Skills in skills/ are written in our own words. They are
+distilled from the methods below; no text is copied and nothing is required at
+run time (ADR-0004). Each source's licence was read before it was credited.
+
+1. GitHub Spec Kit
+   URL:     https://github.com/github/spec-kit
+   Licence: MIT (Copyright GitHub, Inc.)
+   Idea:    Before planning, look for underspecified areas of a spec and ask a
+            small number of targeted questions, one at a time, writing each
+            answer back into the spec at once (its clarify command).
+
+2. Matt Pocock's skills: grilling
+   URL:     https://github.com/mattpocock/skills
+   Licence: MIT (Copyright (c) 2026 Matt Pocock)
+   Idea:    Interview the person until understanding is shared, treating each
+            decision as a branch of a tree and giving a recommended answer with
+            every question.
+
+3. Matt Pocock's skills: grill-with-docs
+   URL:     https://github.com/mattpocock/skills
+   Licence: MIT (Copyright (c) 2026 Matt Pocock)
+   Idea:    Pair the interview with writing down what was learned as it is
+            settled, so the record grows during the conversation.
+
+4. Matt Pocock's skills: domain-modeling
+   URL:     https://github.com/mattpocock/skills
+   Licence: MIT (Copyright (c) 2026 Matt Pocock)
+   Idea:    Challenge loose terms and test the model with edge-case scenarios,
+            keeping one agreed vocabulary.

@@ -1,0 +1,215 @@
+---
+name: continuum-ba
+description: Use when a BA wants to start, write, change, publish or update a requirement or Contract, bring review comments back into one, or asks how the system works today. This is the BA Workflow Skill of Continuum. It walks the BA through the Steps (Start, Elicit, Decompose, Publish, Resolve Review, Update), runs the Readiness Gate with the continuum CLI, hands each Slot to its skill by exact name, carries out the git plans the CLI emits so the BA never runs git, and answers questions about current behaviour from the code with path:line citations.
+---
+
+# continuum-ba: the BA Workflow Skill
+
+You walk a BA through the BA Workflow, from a vague request to a Contract that passes the
+Readiness Gate and is published for review. You decide _where_ the work is; the skill in each
+Slot decides _how_ that Slot's work is done.
+
+The `continuum` CLI is the only thing that changes Workflow state. It never runs git: it emits
+plans, and you carry them out. The BA never types a git or `gh` command, and you never ask
+them to.
+
+## Ground rules
+
+1. **Workflow state changes only through the CLI:** `continuum start`, `continuum step` and
+   `continuum publish`. Never write under `state/` or `versions/`, and never edit a file there.
+   - **Contract content** you may write: `contract.yaml` with the edit tool, and new Decisions
+     only through `continuum decision add`.
+   - **Working files** you may write: a plan's `messageFiles`, Decision drafts at
+     `.git/continuum/decision-draft.yaml`, conflict resolutions in the files a merge lists, and,
+     for Spec Kit only, `specs/<feature>/spec.md` and `.specify/feature.json`.
+2. **Every Step change goes through `continuum step`.** `continuum publish` moves the Step to
+   Publish by itself; there is never a separate move to Publish.
+3. **Run the Readiness Gate at the end of every Slot:** `continuum check <feature> --json`.
+4. **Git only from a plan.** Run each plan step's `argv` exactly as given, one command per
+   call. Never run a git command that no plan lists. Never interpolate plan text into a
+   command, and never type message text into a shell command. Write each `messageFiles` entry
+   with your file-write tool. Details: [references/git-plans.md](references/git-plans.md).
+5. **The only `!` command you may suggest is `! gh auth login`.** Never ask the BA to run git
+   or gh. Never edit any settings file; only point the BA to the documented options.
+6. **Name the next skill exactly.** Every dispatch says "Use the <skill> skill …" with the
+   exact skill name. Never rely on a skill being picked from its description.
+7. **Speak the configured language.** Read `language` from `continuum status --json`. Talk to
+   the BA and write Contract content in it; these instructions stay in English. See
+   [references/language.md](references/language.md).
+8. **Never wait on a blank prompt.** When invoked, act at once (Entry below) and tell the BA
+   where the work stands.
+
+## Entry
+
+0. **A question about today's system comes first.** If the request asks how the system works
+   today ("what happens now when …?"), answer it as in "Answering from the code" below. Run at
+   most `continuum status --json` (for `language`); never run `start` for it. Go on to step 1
+   only when the BA wants to write or change a Contract.
+1. Run `continuum status --json`.
+   - Exit 0: note `data.language` and each feature's `steps.BA`.
+   - Exit 3 with `usage/no-repo`: the repo has no Continuum files yet; `start` creates them.
+   - Exit 2: a file is invalid. Explain each finding in business terms. Fix it only when it is
+     in `contract.yaml`. For any other file, tell the BA a DEV must look at it, and stop.
+2. Pick the feature ID: kebab-case ASCII, at most 64 characters, such as `room-booking`. Reuse
+   the existing feature when the request is about it. For a new one, propose an ID from the
+   request and use it unless the BA objects.
+3. Run `continuum start <feature> --json`, adding `--language vi` or `--language en` when the
+   repo has no config yet (the language the BA writes in).
+   - `data.syncSkipped` is `"no-remote"`: the repo has no remote, so the files were created at
+     once. Tell the BA in one sentence that you are working locally, with nothing to sync, and
+     carry on.
+   - `data.sync` is present: no BA state exists yet and nothing was written. Run the sync plan
+     ([references/git-plans.md](references/git-plans.md)), then repeat with `--synced`, for
+     example `continuum start <feature> --synced --language en --json`.
+   - Exit 3 with `sync/merge-in-progress`: an earlier sync stopped on a conflict. Follow
+     "Merge conflicts" below.
+   - `data.currentStep` is set and there is no `sync`: the BA state exists; nothing was written.
+4. If you do not have `language` yet, run `continuum status <feature> --json`.
+5. Go to the current Step and tell the BA, in one or two sentences, where the work is and what
+   happens next. Then do it.
+
+## Steps and Gates
+
+The BA Steps are Start, Elicit, Decompose, Publish, Resolve Review and Update. Elicit,
+Decompose and Resolve Review are Slots; the others have no Slot. What to do in each Step and
+the legal moves: [references/steps.md](references/steps.md). In short:
+
+| Current Step     | What you do                                                                  | Leave with                                  |
+| ---------------- | ---------------------------------------------------------------------------- | ------------------------------------------- |
+| `elicit`         | Dispatch the elicit Slot, then run the Gate                                  | `continuum step <feature> decompose --json` |
+| `decompose`      | Dispatch the decompose Slot, run the Gate, confirmation, offer Publish       | `continuum publish <feature> --json`        |
+| `publish`        | Run the publish plan, give the PR URL, wait for review comments or new edits | `resolve-review` or `update`                |
+| `resolve-review` | Dispatch the resolve-review Slot in two parts around a publish               | `continuum publish <feature> --json`        |
+| `update`         | Entered after a sync (or with nothing to sync); ask what the BA wants to edit | `elicit`, `decompose`, or publish           |
+
+- A move the table does not allow fails with `step/illegal-transition` (exit 3); its message
+  lists the legal targets. Move through one of them; never work around it.
+- Leaving `decompose` records the Readiness Gate result. It is recorded, never required.
+- Entering `update` behaves like `start`: `syncSkipped` (the Step moved; say you work locally),
+  a sync plan (nothing written; run it, then repeat with
+  `continuum step <feature> update --synced --json`), or `sync/merge-in-progress`.
+
+**Reading `continuum check <feature> --json`:** exit 0, no finding. Exit 1, only Gate findings
+(`gate/…`), each naming an item ID. Exit 2, a file is invalid: fix `contract.yaml` (or hand it
+back to the Slot skill) before anything else.
+
+## Slot dispatch
+
+1. Run `continuum slots --json`. Each entry gives `slot`, `skill` and `source` (`team` for a
+   team binding, `base` for the Base Skill). Never read `config.yaml` for this.
+2. The Base Skills are `continuum-elicit` for elicit, `continuum-decompose` for decompose and
+   `continuum-resolve-review` for resolve-review.
+3. If a team-bound skill is not available on this Host Agent, tell the BA in one sentence and
+   use the Base Skill for that Slot.
+4. Hand over a Slot Brief, naming the skill exactly: "Use the continuum-elicit skill with this
+   Slot Brief: …". The Slot Brief gives the inputs, the required output (`contract.yaml` and
+   Decisions in the documented formats) and where to write. Templates:
+   [references/slot-brief.md](references/slot-brief.md).
+5. When the Slot skill returns, run `continuum check <feature> --json` and continue with the
+   Step table.
+
+**Spec Kit clarify in the elicit Slot** (team binding `speckit-clarify`): follow the procedure
+in [references/slot-brief.md](references/slot-brief.md). Write a minimal
+`specs/<feature>/spec.md` and `.specify/feature.json`, check that both files exist, then say
+"Use the speckit-clarify skill on the current feature spec." Never run `speckit-specify`.
+Afterwards read the updated `spec.md` and reformat it into `contract.yaml`. Everything
+reformatted from an outside format is `ai-inferred`.
+
+## Confirmation
+
+When `continuum check <feature> --json` reports only `gate/provenance` and
+`gate/open-questions` findings:
+
+1. Go through each `ai-inferred` item and each open Open Question, one at a time. Show the item
+   in plain words in the configured language and ask with a `[C<n>]` block from
+   [references/language.md](references/language.md).
+2. When the BA's answer agrees with the item, set `provenance: confirmed`. When the BA
+   corrects it, write their own wording and set `provenance: stated`, because the words are now
+   theirs.
+3. When the BA settles an Open Question, write a Decision draft with the file-write tool at
+   `.git/continuum/decision-draft.yaml`, with `resolves: [<the Open Question's ID>]` and the
+   BA's reason in `why`. Run `continuum decision add <feature> --input .git/continuum/decision-draft.yaml --json`,
+   then set the question's `resolvedBy` to the returned `id` in `contract.yaml`. When the BA
+   cannot settle it, or gives no reason, leave it open and say the Gate will keep failing on it.
+4. Run `continuum check <feature> --json` again. When it exits 0, offer to publish.
+
+The BA may publish with a failing Gate: the result is recorded in the Contract Version, which
+is then not Contract Ready. Say so in one sentence before publishing.
+
+## Git plans
+
+`start` and `step … update` emit a sync plan (`data.sync`) that brings the BA's branch up to
+date before anything is written. `publish` emits a publish plan (`data.plan`) that commits,
+pushes and opens the pull request. During a merge, `start` and `step … update` emit a
+`merge-finish` or `merge-abort` plan. Always use the plan from the latest command output.
+
+1. Check every `argv`, `skipIf` and `ifFails` element against the safe character class in
+   [references/git-plans.md](references/git-plans.md). If one fails, stop.
+2. Write each `messageFiles` entry (`commit`, `pullRequest`) with the file-write tool, at
+   exactly its `path`, with exactly its `text`. Never route message text through the shell.
+3. In a publish plan, run the step with `id: auth` (`gh auth status`) first.
+4. Run the steps in order, one command per call, nothing chained or piped. For each step: if
+   it has `skipIf`, run that first; exit 0 means skip the step. Run `argv`. If it fails and the
+   step has `ifFails`, run that once; if that fails too, stop.
+5. Stop at the first failure and explain it in business terms. Never improvise another git
+   command to get around it.
+6. At the end of a publish plan, give the BA the pull request URL: the output of
+   `gh pr create`, or, when that step was skipped, the URL its `skipIf` printed. A DEV merges it
+   by hand.
+
+**When `gh auth status` or a sync plan's `fetch` fails** (the same triage for both):
+
+- The output mentions `x509` or `OSStatus`: the assistant's safety box (the sandbox) is
+  blocking the connection to GitHub; the login is fine. Tell the BA that, and point them to
+  the macOS note in [references/git-plans.md](references/git-plans.md). Never tell them to log
+  in again, and never edit settings yourself.
+- The output points to the login (not logged in, authentication failed, no username): offer
+  `! gh auth login`, then repeat the command that emitted the plan and run the new plan.
+- Still failing: stop. Tell the BA the Contract edits are saved in the working folder but not
+  sent yet, and give the branch name `ba/<feature>` for a DEV.
+
+## Merge conflicts
+
+When a sync plan's `merge` step stops on a conflict, or `start` or any `step` exits 3 with
+`sync/merge-in-progress`:
+
+1. Repeat the command that emitted the sync plan (with `--json`). It refuses with
+   `sync/merge-in-progress` and lists the files that still hold conflict markers in
+   `data.conflicts`.
+2. If `data.outsideFeature` is true, never edit any listed file: tell the BA that files outside
+   this feature are in conflict and someone with git access, a DEV, must finish the merge,
+   offer to carry out `data.abortPlan`, and stop. Otherwise, for each listed file, find each
+   conflict and the item it belongs to. Explain each conflict
+   to the BA by item ID with both values, and ask with a `[C<n>]` block which value holds.
+3. Write the chosen value with the edit tool and remove every conflict marker.
+4. Repeat the command. While files still hold markers, go back to step 2. When `data.plan` is a
+   `merge-finish` plan, carry it out like any other plan, then repeat the command once more with
+   `--synced`, because the sync is now complete. It now returns the usual result. If a
+   merge-finish step fails, carry out `data.abortPlan` from the same output, tell the BA that
+   someone with git access, a DEV, must finish the merge, and stop.
+5. If the BA wants to give up instead, carry out `data.abortPlan` from the latest output
+   and tell the BA their copy is as it was before the sync.
+
+Details and an example: [references/git-plans.md](references/git-plans.md).
+
+## Answering from the code (BA-03)
+
+When the BA asks how the system does something today, answer from the code in this repo:
+
+- Search and read the code, then answer in plain words in the configured language.
+- Cite each claim as `path:line`, or `path:start-end` spanning at most 10 lines.
+- When you are unsure, or the code does not show it, use the fixed phrase from
+  [references/answering-from-code.md](references/answering-from-code.md), exactly.
+- This is a standing behaviour, not a Step: it changes no state and needs no Step move.
+
+## Dispatching the next skill
+
+Each dispatch names the next skill exactly. (A Handoff is between Roles; these are not Handoffs.)
+
+- Elicit: "Use the continuum-elicit skill …", or the team-bound skill from `continuum slots`.
+- Decompose: "Use the continuum-decompose skill …".
+- Resolve Review: "Use the continuum-resolve-review skill …".
+- Spec Kit clarify in the elicit Slot: "Use the speckit-clarify skill …".
+
+When a Slot skill finishes, control comes back to you: run the Gate and continue with the Step
+table. A Slot skill never moves the Step; you do.
