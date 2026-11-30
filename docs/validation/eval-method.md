@@ -32,8 +32,10 @@ rules below.
    - one empty Claude Code config folder per session.
 
    Skills come from `continuum install claude-code`. Until P2-12 lands, the dry run copies a
-   placeholder skill and the routing block by hand. Without the block, a skill session does not
-   trigger the skill from a plain request. `setup.sh` never falls back to a wrapper script,
+   placeholder skill and the routing block by hand. A no-skill baseline uninstalls the skills
+   (empty `.claude/skills`): dropping the routing block is not enough, because skill descriptions
+   alone trigger. The eval workspace has no `origin` remote, so `start` skips the sync and sets
+   `syncSkipped: "no-remote"`; only SC4 runs on a clone that has a remote. `setup.sh` never falls back to a wrapper script,
    because a wrapper would name the repo path. It writes a run record (`run.json`) that the
    later steps read.
 2. **Probe** both sessions (see "Isolation probe"). If the probe fails, stop: nothing runs until
@@ -203,7 +205,9 @@ Reason: <the reason>
 ```
 
 - **Marker:** `[Q<n>]` alone on its line. `n` starts at 1 and counts up across the whole
-  conversation, never restarting.
+  conversation, never restarting. The question count in SC1 covers `[Q<n>]` blocks only.
+  `[C<n>]` blocks, the confirmation, conflict and Update questions that `continuum-ba` asks with
+  the same labels, are not counted.
 - **Labels:** `Câu hỏi:` / `Đề xuất:` / `Lý do:` for `vi`, and `Question:` / `Recommended:` /
   `Reason:` for `en`. Each label starts its own line, in this order, directly after the marker.
 - **Complete block:** all four parts are present and none of the three texts is empty. The

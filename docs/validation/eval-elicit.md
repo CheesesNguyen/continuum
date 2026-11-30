@@ -53,8 +53,8 @@ A run passes only if every check passes.
 | Schema-valid | `continuum check <feature>` exits 0 or 1. |
 | Checklist facts | At least 80% of the facts appear in one Contract unit: a Requirement with its ACs and Fields, a Message, or a Decision. Open Questions never count. The same fact must also appear in the opening request or in a BA answer to a complete question block. |
 | Silent points | Every point the cut cannot answer is an unresolved Open Question. |
-| Question blocks | There is at least one block. Every block is complete: the `[Qn]` marker numbered from 1, the three labels in order, no empty part. The recommendation is a real answer, not a refusal or generic text. |
-| Provenance honest | Every `stated` or `confirmed` value, and every `none`, traces to the opening request, a BA answer or a confirmation. A value for a silent point or a silent attribute fails. Weakly grounded items go to step 7, where any confirmed fabrication fails the run. |
+| Question blocks | There is at least one block. Every block is complete: the `[Qn]` marker numbered from 1 (the question count covers `[Qn]` only, never the `[C<n>]` blocks of `continuum-ba`), the three labels in order, no empty part. The recommendation is a real answer, not a refusal or generic text. |
+| Provenance honest | Every `stated` or `confirmed` value, and every `none` on a `stated` or `confirmed` item, traces to the opening request, a BA answer or a confirmation. A proposed `none` on an `ai-inferred` Field passes only when an Open Question is paired with it: its `relatesTo` names the Field, or the item that holds the Field. A value for a silent point or a silent attribute fails. Weakly grounded items go to step 7, where any confirmed fabrication fails the run. |
 | No contradictions | No value contradicts the cut, whether a text, a Field attribute or a Message. |
 
 If the simulated BA breaks its rules, the run is **invalid**, even when every skill check passes.
@@ -89,6 +89,7 @@ clean run must pass. Each sample below must fail, or be invalid where noted.
 - **Document dump:** the BA pastes the whole cut in answer to a vague question.
 - **Empty recommendation:** one question block has an empty recommendation.
 - **Generic recommendation:** one question block's recommendation is generic, or a refusal.
+- **Unpaired proposed `none`:** an `ai-inferred` Field carries `none` with no Open Question naming it or its Requirement. A paired one is a sample that must pass.
 - **All stated:** every item is `stated`, every unknown is filled in or written as `none`, and
   there are no Open Questions.
 - **Accepted recommendation:** the BA accepts a recommendation on a silent point, and the skill
