@@ -1,7 +1,7 @@
 # Continuum: những gì đã làm được
 
 > Tài liệu sống để thuyết trình và pitch. Cập nhật sau mỗi đợt làm việc (xem mục 8).
-> Mốc hiện tại: 2026-11-30, Phase 2 (BA Workflow) đang làm: W0 (4 spike) và W1 (các lệnh CLI mới, mục 3.15) đã xong, W3 (bộ đánh giá Eval) đang làm, W2 (viết skill) là bước kế tiếp; **chưa có skill BA nào được viết và chưa chạy Eval nào trên skill thật** (mục 6). SC1 đã đạt (mục 3.14); repo có remote GitHub riêng tư, nhưng Actions đang tắt nên CI vẫn chưa từng chạy. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
+> Mốc hiện tại: 2026-11-30, Phase 2 (BA Workflow) đang làm: W0 (4 spike), W1 (các lệnh CLI mới, mục 3.15) và W2 (4 skill BA, mục 3.16) đã xong; W3 (3 bộ đánh giá Eval cho Base Skill) đã dựng xong, đang chờ founder ký duyệt; W4 (chạy Eval trên skill thật) là bước kế tiếp; **chưa chạy Eval nào trên skill thật, và SC1 đến SC6 của Phase 2 chưa được chứng minh** (mục 6). SC1 đã đạt (mục 3.14); repo có remote GitHub riêng tư, nhưng Actions đang tắt nên CI vẫn chưa từng chạy. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
 
 ## 1. Một câu
 
@@ -154,7 +154,7 @@ Tổng cộng 9 định dạng file, đều có schema. Contract Version đượ
 
 ### 3.15 Các lệnh CLI mới của Phase 2 (W1)
 
-Mỗi lệnh đều tất định, không gọi mạng, không chạy tiến trình con, và có `--json`. Đây là phần CLI mà skill BA (chưa viết) sẽ dùng.
+Mỗi lệnh đều tất định, không gọi mạng, không chạy tiến trình con, và có `--json`. Đây là phần CLI mà các skill BA (mục 3.16) dùng.
 
 - **`continuum start <feature>`**
   - **Là gì:** bắt đầu việc của BA. Không có `--synced` thì chỉ in một "sync plan" git (fetch, chuyển sang nhánh `ba/<feature>`, merge nhánh mặc định) để agent chạy. Có `--synced` thì tạo config, Contract khung và state BA ở Step `elicit`.
@@ -176,11 +176,31 @@ Mỗi lệnh đều tất định, không gọi mạng, không chạy tiến tr�
   - **Vì sao quan trọng:** cài một lần, không làm hỏng thứ BA đã có.
 - **`classification.items` gọi tên được tiêu đề feature.** Việc này đóng lỗ hổng còn lại từ Phase 1.
 
-**Bộ đánh giá (Eval) cho skill BA, đã dựng xong phần khung:**
+**Bộ đánh giá (Eval) cho 3 Base Skill, đã dựng xong:**
 - Khung Eval dùng chung chạy hai phiên headless cô lập: phiên của skill, và một "BA giả" chỉ trả lời dựa trên một tài liệu thật. Có phép dò cô lập (probe) và kiểm tra rò rỉ; bắt đúng 8/8 mẫu tấn công thử.
-- Bộ Eval cho Elicit: danh sách 12 sự kiện cần khai thác được và 10/10 mẫu thử của bộ chấm cho kết quả như mong đợi.
-- Phần chạy nằm trong thư mục riêng tư; tài liệu quy trình công khai là `docs/validation/eval-method.md` và `docs/validation/eval-elicit.md`.
-- **Giới hạn:** đây mới là công cụ đo. Skill BA chưa được viết nên chưa có lần Eval nào trên skill thật.
+- Mỗi bộ kèm các mẫu "đối kháng" cố tình phải bị chấm trượt. Số mẫu cho kết quả như mong đợi: Elicit 12/12, Decompose 18/18, Resolve Review 7/7.
+- Phần chạy nằm trong thư mục riêng tư; tài liệu quy trình công khai là `docs/validation/eval-*.md`.
+- **Giới hạn:** đây là công cụ đo, đang chờ founder ký duyệt. Chưa có lần Eval nào chạy trên skill thật.
+
+### 3.16 Các skill BA: BA trải nghiệm gì
+
+Đây là phần BA thấy và dùng trong agent của mình. Có 4 skill, đều đã nhúng sẵn trong binary và được `continuum install claude-code` chép vào `.claude/skills/`.
+
+- **BA chỉ cần nói tự nhiên.**
+  - **Là gì:** lệnh `install` ghi một khối 3 dòng vào `AGENTS.md`. Nhờ đó, một câu như "tôi muốn bắt đầu một yêu cầu mới", bằng tiếng Anh hay tiếng Việt, đưa agent vào skill `continuum-ba`.
+  - **Bằng chứng:** đo trên Claude Code (Sonnet), skill được kích hoạt ở mọi lần đo: 3/3 tiếng Anh, 3/3 tiếng Việt; sau khi rút gọn khối còn 4/4.
+- **`continuum-ba`: cửa vào, luôn là skill này dẫn đường.**
+  - **BA không gõ git.** Mọi bước git (lấy bản mới, chuyển nhánh, đẩy lên, mở PR) đều chạy theo kế hoạch do CLI đưa ra; agent không tự nghĩ lệnh. Nếu repo chưa có remote, skill nói một câu là đang làm việc cục bộ rồi làm tiếp, không dừng.
+  - **Xung đột khi gộp nhánh:** skill giải thích từng chỗ xung đột theo ID của mục, nêu cả hai giá trị và hỏi BA chọn bên nào; BA bỏ cuộc thì huỷ gộp an toàn.
+  - **Hỏi "hệ thống đang chạy thế nào?":** skill trả lời từ code, dẫn file và dòng, không bắt BA đi qua cả quy trình viết Contract.
+  - **Nói đúng ngôn ngữ đã cấu hình** (`vi` hoặc `en`).
+- **Ba Base Skill, mỗi skill điền một Slot:**
+  - **`continuum-elicit` (khai thác yêu cầu):** viết nháp trước, rồi hỏi tối đa 5 câu. Mỗi câu là một khối có cấu trúc, kèm đề xuất và lý do; mỗi câu trả lời được ghi lại ngay.
+  - **`continuum-decompose` (tách yêu cầu):** viết Requirement và acceptance criterion dạng EARS, rồi tự rà lại phần mình vừa viết.
+  - **`continuum-resolve-review` (xử lý góp ý):** biến mỗi góp ý của reviewer thành đúng một Decision và phân loại từng cái là Change hay Clarification.
+- **Nguồn gốc:** các skill được chắt lọc bằng lời của chúng tôi, không chép nguyên văn. File `NOTICE` ghi công GitHub Spec Kit và bộ skill của Matt Pocock (cả hai giấy phép MIT).
+- **Kiểm chất lượng:** một reviewer độc lập (Opus) tìm ra 1 lỗi nghiêm trọng và 7 lỗi mức cao. Hai ví dụ: workspace Eval không có remote git sẽ làm skill dừng; và một luồng xử lý xung đột git do skill tự nghĩ ra. Tất cả đã sửa và kiểm lại, reviewer kết luận skill đủ điều kiện đóng băng.
+- **Giới hạn:** các số kích hoạt ở trên là phép đo hành vi nhỏ, chưa phải Eval chấm chất lượng. Chưa Eval nào chạy trên skill thật, và chưa có BA thật dùng.
 
 ## 4. Demo được ngay
 
@@ -316,8 +336,10 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 
 | Chỉ số | Giá trị | Nguồn |
 |---|---|---|
-| Số test | 2098 test (sau W1 của Phase 2; một rà soát độc lập bằng Opus, mọi phát hiện đã sửa) | `pnpm -s coverage` |
-| Độ phủ | 99,58% dòng (sau W1; con số nhánh và hàm chưa cập nhật) | `pnpm -s coverage` |
+| Số test | 2209 test (sau W2 của Phase 2; hai rà soát độc lập bằng Opus, mọi phát hiện đã sửa) | `pnpm -s coverage` |
+| Độ phủ | 99,5% dòng (sau W2; con số nhánh và hàm chưa cập nhật) | `pnpm -s coverage` |
+| Skill BA | 4 (1 Workflow Skill và 3 Base Skill), nhúng trong binary | `skills/`, `NOTICE` |
+| Bộ Eval Base Skill (đã dựng, chưa chạy trên skill thật) | Elicit 12/12, Decompose 18/18, Resolve Review 7/7 mẫu cho kết quả như mong đợi | `docs/validation/eval-*.md` |
 | Độ dài hàm | Không hàm nào quá 50 dòng | Kiểm toán đóng Phase 1, `.planning/phases/01-protocol-cli-core/PLAN.md` |
 | Định dạng file có schema | 9 | `src/schemas/registry.ts` |
 | Luật Readiness Gate | 6 (đúng 53 chỗ hở trên bản as-found, 0 trên bản resolved) | `src/gate/rules/`, `test/gate/readiness.test.ts` |
@@ -336,7 +358,7 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 - **CI chưa từng chạy:** ma trận CI (kể cả bước build binary) mới là cấu hình. Repo đã có remote GitHub riêng tư, nhưng founder chọn tắt Actions nên chưa có lần chạy nào.
 
 **Các phase sau (một dòng mỗi phase):**
-- Phase 2 (đang làm: W0 và W1 xong, W3 đang làm, W2 viết skill là kế tiếp): BA Workflow trên Claude Code, BA đi từ yêu cầu mơ hồ đến Contract qua Readiness Gate mà không gõ lệnh git. Chi tiết ngay bên dưới.
+- Phase 2 (đang làm: W0 đến W2 xong, kit Eval của W3 xong và chờ founder ký, W4 chạy Eval là kế tiếp): BA Workflow trên Claude Code, BA đi từ yêu cầu mơ hồ đến Contract qua Readiness Gate mà không gõ lệnh git. Chi tiết ngay bên dưới.
 - Phase 3: Adapter cho Kiro và Host Switch giữa hai agent.
 - Phase 4: review và Sign-off trên Confluence, Contract Ready, Handoff, Jira mirror, xuất docx.
 - Phase 5: DEV Workflow với Gate, Escalation và `continuum verify` trong CI.
@@ -344,9 +366,10 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 
 **Phase 2 đã lên kế hoạch (GATE 1 duyệt 2026-11-30).** Kế hoạch có 37 task chia thành các wave W0 đến W4; founder đã duyệt 34 quyết định. Trạng thái hôm nay:
 - **W0 (4 spike): xong**, cả 4 đều chạy được.
-- **W1 (CLI): xong** (mục 3.15): 2098 test, độ phủ dòng 99,58%, một rà soát độc lập bằng Opus và mọi phát hiện đã sửa.
-- **W3 (bộ Eval): đang làm.** Khung Eval dùng chung và bộ Elicit đã dựng; các bộ Decompose và Resolve Review chưa xong.
-- **W2 (viết skill BA): kế tiếp**, chưa bắt đầu. Chưa có skill BA nào và chưa chạy Eval nào trên skill thật.
+- **W1 (CLI): xong** (mục 3.15), có một rà soát độc lập bằng Opus và mọi phát hiện đã sửa.
+- **W2 (4 skill BA): xong** (mục 3.16): rà soát độc lập bằng Opus tìm 1 lỗi nghiêm trọng và 7 lỗi mức cao, tất cả đã sửa và kiểm lại. Toàn repo hiện 2209 test, độ phủ dòng 99,5%.
+- **W3 (bộ Eval): kit đã dựng xong** cho cả 3 Base Skill (Elicit 12/12, Decompose 18/18, Resolve Review 7/7 mẫu đúng như mong đợi). Đang chờ founder ký duyệt.
+- **W4 (chạy Eval trên skill thật và các kịch bản SC1 đến SC6 của Phase 2): kế tiếp.** Chưa chạy lần nào.
 
 Phase 2 sẽ làm gì:
 - **CLI không chạy git.** CLI chỉ tạo ra một "git plan" tất định, agent là bên thực hiện. BA không gõ git (ADR-0007).
@@ -363,8 +386,8 @@ Kết quả 4 spike W0 (`SPIKES.md` trong kế hoạch Phase 2):
 - **Spec Kit clarify** chạy được từ một file spec tối thiểu, không cần phần còn lại của Spec Kit.
 
 **Chưa có, nói thẳng khi pitch:**
-- Chưa có BA Workflow trong AI agent nào: phần CLI (`start`, `step`, `install claude-code`...) đã có, nhưng các skill BA chưa được viết (W2), nên `install` hiện chưa có skill thật để cài; hôm nay BA chưa dùng được Continuum trong Claude Code hay Kiro.
-- Chưa chạy Eval nào trên skill thật; mới có khung đo và bộ Elicit.
+- BA Workflow mới có trên Claude Code: 4 skill đã viết và cài được, nhưng chưa có BA thật nào dùng đầu-cuối; chưa có Kiro hay host khác.
+- Chưa chạy Eval nào trên skill thật; mới có khung đo và 3 bộ kit (chờ founder ký). SC1 đến SC6 của Phase 2 chưa được chứng minh; chất lượng khai thác, tách yêu cầu và xử lý góp ý của skill chưa có số đo.
 - Chưa có DEV Workflow, Tester Workflow và Adapter cho host nào.
 - Chưa có Confluence, Jira; chưa có Sign-off thật.
 - Chưa có version nào đạt Contract Ready (cần Required Reviewer và Sign-off xác minh ở Phase 4).
@@ -380,7 +403,7 @@ Continuum không thêm đích đến nào. CLI không gọi LLM và không có s
 V1 nhắm tới Claude Code, Kiro, Codex và Antigravity, theo thứ tự xây Claude Code, Kiro, Codex, Antigravity. Lõi dùng chung chỉ dựa vào `SKILL.md`, `AGENTS.md`, lệnh shell và file trong repo. Hôm nay chưa có Adapter nào hoàn chỉnh.
 
 **BA không dùng git thì sao?**
-Mục tiêu của Phase 2 là BA làm việc trong agent và không gõ lệnh git nào; agent lo phần đó. Thiết kế đã được duyệt, spike cho thấy `gh` chạy được trong sandbox, và phần CLI tạo git plan an toàn đã có (mục 3.15). Nhưng skill để agent thực hiện plan cho BA chưa viết, nên đây vẫn là cam kết của lộ trình, chưa phải trải nghiệm dùng được.
+Mục tiêu của Phase 2 là BA làm việc trong agent và không gõ lệnh git nào; agent lo phần đó. Thiết kế đã được duyệt, spike cho thấy `gh` chạy được trong sandbox, phần CLI tạo git plan an toàn đã có (mục 3.15), và skill `continuum-ba` đã viết để thực hiện các plan đó, kể cả xử lý xung đột khi gộp (mục 3.16). Nhưng chưa có lần chạy đầu-cuối nào với BA thật hay với remote thật, nên đây vẫn chưa được chứng minh.
 
 **Sao không dùng luôn Jira/Confluence?**
 Hai công cụ đó không kiểm tra được hình thức của yêu cầu hay đối chiếu code với từng AC. Continuum giữ nội dung Contract chỉ ở repo (ADR-0002); Confluence là nơi đọc, comment và Sign-off, còn Jira chỉ nhận thông báo một chiều. Không đồng bộ hai chiều.
@@ -400,3 +423,4 @@ Không. Với Ready: `status` tính lại Gate từ snapshot chứ không đọc
 - 2026-11-30 — SC1 đạt: 3 phiên Claude Code mới, cô lập (Sonnet), mỗi phiên chỉ nhận Contract, Decision và một module; cả 3 lần bắt đủ 8/8 chỗ lệch kèm đúng ID Contract, không bịa ID, không báo nhầm mồi nhử, 5/5 câu hỏi về Contract đúng; founder ký rà soát đáp án; khoảng 1 phút và $0,3 mỗi lần. Hai vòng trước không được tính (sửa prompt và bộ chấm sau khi chạy; một lần dùng ID viết tắt), và một reviewer độc lập đã đóng 3 cách qua mặt bộ chấm trước vòng tính điểm. Phương pháp mới: operator agent chạy phiên headless cô lập (Method note trong `docs/validation/criterion-1.md`). Repo có remote GitHub riêng tư, Actions tắt nên CI vẫn chưa từng chạy. Bộ câu hỏi gửi BA nay có 18 câu (11 phân loại thay đổi, 7 mẫu câu tiếng Việt), chờ gửi. SC6 vẫn Partial; Phase 2 (BA Workflow) chưa bắt đầu.
 - 2026-11-30 — Phase 2 lên kế hoạch và 4 spike W0 xong (chưa có code BA Workflow): kế hoạch 37 task, các wave W0 đến W4, founder duyệt 34 quyết định ở GATE 1. Thiết kế chính: CLI không chạy git mà tạo git plan cho agent thực hiện (ADR-0007); Elicit viết nháp trước và hỏi tối đa khoảng 5 câu kèm đề xuất; ba Slot thay được (Elicit, Decompose, Resolve Review), SC5 sẽ thử thay bằng GitHub Spec Kit; mỗi Base Skill được đánh giá trên tài liệu BA thật trong phiên cô lập, founder ký đáp án; repo sandbox riêng tư làm remote thật cho bài test end-to-end. Spike: dòng chỉ đường trong khối `AGENTS.md` kích hoạt skill 5/5 lần (không có dòng đó là 0 lần; `AGENTS.md` được nạp 10/10 khi không có `CLAUDE.md`); skill nhúng được vào một binary giống từng byte; `gh` push và PR chạy trong sandbox khi chỉnh cài đặt, cách chỉnh đơn giản làm yếu cách ly mạng nên bộ test thử cài đặt hẹp hơn trước; Spec Kit clarify chạy từ spec tối thiểu. Từ điển thêm 8 thuật ngữ mới.
 - 2026-11-30 — Phase 2 W1 (CLI) xong: thêm 5 lệnh `start` (in sync plan, hoặc với `--synced` tạo config, Contract khung và state ở Step `elicit`), `step` (chuyển Step BA, từ chối bước sai, ghi kết quả Gate khi rời Decompose), `decision add`, `slots` (xem và gắn skill cho từng Slot), `install claude-code` (chép skill nhúng trong binary vào `.claude/skills/` và ghi khối `AGENTS.md`; không ghi đè, từ chối hết hoặc làm hết, có manifest hash; không ghi cài đặt người dùng); `publish` nay in git plan an toàn (nhánh `ba/<feature>`, chỉ file `.continuum/`, commit và PR qua file, kiểm `gh auth status`, mọi đối số qua kiểm ký tự chặt); `classification.items` gọi được tiêu đề feature, đóng lỗ hổng Phase 1. Số lệnh CLI từ 6 lên 11. 2098 test, độ phủ dòng 99,58%, rà soát độc lập bằng Opus và mọi phát hiện đã sửa. W3 đang làm: khung Eval dùng chung (hai phiên cô lập, BA giả chỉ trả lời từ tài liệu thật, có probe và kiểm tra rò rỉ, bắt 8/8 mẫu tấn công thử) và bộ Elicit (12 sự kiện, 10/10 mẫu chấm đúng); tài liệu công khai `docs/validation/eval-method.md` và `docs/validation/eval-elicit.md`. Chưa viết skill BA nào (W2 kế tiếp) và chưa chạy Eval trên skill thật.
+- 2026-11-30 — Phase 2 W2 (4 skill BA) xong và kit Eval W3 dựng xong: có `continuum-ba` (cửa vào: chạy mọi bước git theo plan của CLI, giải quyết xung đột gộp nhánh theo ID mục, trả lời "hệ thống đang chạy thế nào" từ code kèm file và dòng, nói đúng ngôn ngữ đã cấu hình) và 3 Base Skill, mỗi cái một Slot: `continuum-elicit` (nháp trước, hỏi tối đa 5 câu có cấu trúc kèm đề xuất và lý do, ghi mỗi câu trả lời ngay), `continuum-decompose` (Requirement và AC dạng EARS, tự rà lại), `continuum-resolve-review` (mỗi góp ý thành một Decision, phân loại Change hay Clarification). Skill được chắt lọc bằng lời của chúng tôi; `NOTICE` ghi công GitHub Spec Kit và bộ skill của Matt Pocock (MIT). Khối `AGENTS.md` 3 dòng do `install` ghi giúp câu BA nói tự nhiên bằng tiếng Anh hay tiếng Việt kích hoạt `continuum-ba` ở mọi lần đo (3/3 và 3/3; sau khi rút gọn 4/4). Rà soát độc lập bằng Opus tìm 1 lỗi nghiêm trọng và 7 lỗi mức cao (ví dụ: workspace Eval không có remote git làm skill dừng; một luồng xử lý xung đột git tự nghĩ ra); tất cả đã sửa và kiểm lại, reviewer kết luận đủ điều kiện đóng băng. Ba kit Eval (kèm các mẫu đối kháng bắt buộc chấm trượt) cho kết quả đúng mong đợi: Elicit 12/12, Decompose 18/18, Resolve Review 7/7; tài liệu quy trình công khai `docs/validation/eval-*.md`. 2209 test, độ phủ dòng 99,5%. Chờ founder ký kit; W4 (chạy Eval trên skill thật) là bước kế tiếp. Chưa chạy Eval nào trên skill thật và SC1 đến SC6 của Phase 2 chưa được chứng minh.

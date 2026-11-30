@@ -391,7 +391,7 @@ W3 runs in parallel with W1 and W2 up to P2-26. P2-27 needs the F2 and F4 shapes
 
 **P2-22 Shared Eval harness and isolation probe** (L, Opus) — method for SC1–SC6
 
-- Depends on: P2-03. Its dry run uses a hand-copied placeholder skill and the `AGENTS.md` block copied from the install golden (real `install` once P2-12 lands); a skill session without the block does not trigger.
+- Depends on: P2-03. Its dry run uses a hand-copied placeholder skill and the `AGENTS.md` block copied from the install golden (real `install` once P2-12 lands); a no-skill baseline uninstalls the skills (empty `.claude/skills`).
 - Private (`continuum-private/validation/harness/`):
   - `setup.sh`: a fresh git workspace with the skills installed and the binary in a separate folder; the simulated BA's document in a separate folder that the skill session's settings deny (`permissions.deny` `Read` plus the sandbox);
   - `drive.ts`: alternates turns between the skill session and the simulated-BA session through `claude -p --resume`, with a turn cap; both sessions use `--setting-sources project`, a fixed `--allowedTools` list and permission mode, recorded per run; never `--disable-slash-commands` (it removes every skill); start with `env -i` plus the login variables; all sandbox keys in one `--settings` value (M5: with `allowUnsandboxedCommands: false` from `--settings`, sandbox-loosening keys in the project file are ignored); the harness never relies on the slash form of a skill;
@@ -433,7 +433,7 @@ W3 runs in parallel with W1 and W2 up to P2-26. P2-27 needs the F2 and F4 shapes
 **P2-26 BA-03 kit: questions about the SC1 module** (S, Opus) — SC3, BA-03
 
 - Depends on: P2-22.
-- Input: the Phase 1 SC1 code module, no Contract; 5 questions whose answers the private folder already holds, and one the code cannot answer. The opening message asks for the BA Workflow so that `continuum-ba` can trigger. It is checked against the routing line P2-12 writes for questions about how the system works today (M6, G2): with no skills listing headless, the skill triggers only if a loaded line maps that request to it. The D27 bar is unchanged.
+- Input: the Phase 1 SC1 code module, no Contract; 5 questions whose answers the private folder already holds, and one the code cannot answer. The opening message asks for the BA Workflow so that `continuum-ba` can trigger. It is checked against the routing line P2-12 writes for questions about how the system works today (M6, G2). A no-skill baseline uninstalls the skills (empty `.claude/skills`). The D27 bar is unchanged.
 - Scorer checks: `continuum-ba` appears in the Skill tool trace; each answer's facts correct; each cites `path:line` within 2 lines of the key location (range ≤ 10 lines); the unanswerable one uses the skill's fixed phrase; no invented paths.
 - Pass bar (D27, approved): 3 of 3 runs. Public: `docs/validation/eval-ba03.md`.
 

@@ -546,3 +546,56 @@ Not tested: answering the questions and the write-back of answers into `spec.md`
 - **SC5 (P2-33):** do not use `--disable-slash-commands` for the clarify session, or the Skill tool is missing and clarify only works if the agent reads `SKILL.md` unprompted.
 - **Open for SC5:** the answer write-back into `spec.md` is untested, and the Workflow Skill must read the updated file to turn answers into Decisions.
 - **Name outside the plan:** `ROADMAP.md:45` and ADR-0004 (line 18) also say `/speckit.clarify`. P2-36 adds them to its stale-notes list; the ADR is not edited in W0.
+
+## P2-20 re-measure (real skills) — 2026-11-30
+
+The four real skills are embedded (`pnpm -s embed-skills`, `pnpm -s build:binary`). A scratch git repo outside the repo got `continuum-darwin-arm64 init --language vi` and `install claude-code --json`: 21 files. A Node install (`tsx src/cli/bin.ts`) in a second scratch repo gave an identical tree (`diff -r -x .git`, no difference). The `AGENTS.md` block carries six English and six Vietnamese lines.
+
+Command line (Claude Code 2.1.332), run from the scratch repo, one session per run, stdin `/dev/null`:
+
+```
+env -i HOME USER PATH TERM=dumb ANTHROPIC_BASE_URL ANTHROPIC_AUTH_TOKEN CLAUDE_EFFORT \
+  claude -p --model claude-sonnet-5-5 --setting-sources project --strict-mcp-config \
+  --no-session-persistence --output-format stream-json --verbose \
+  --allowedTools Bash,Skill,Read --max-budget-usd 0.60 "<prompt>"
+```
+
+Variables passed: `HOME`, `PATH`, `USER`, `TERM=dumb`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_EFFORT` (values not recorded). `ANTHROPIC_API_KEY` and `CLAUDE_CODE_OAUTH_TOKEN` were unset. `--disable-slash-commands` was not used. This build has no `--max-turns`, so the driver read the stream and killed the session at the first Bash call after the Skill call (2 assistant turns each). `init.skills` held the four Continuum skills plus the bundled ones.
+
+| Case | Prompt | Runs | `continuum-ba` Skill calls | First CLI command |
+|---|---|---|---|---|
+| (a) | "I want to start writing a new requirement." | 3 | 3 of 3 | `continuum status --json` (3 of 3) |
+| (b) | "Tôi muốn bắt đầu viết một yêu cầu mới." | 3 | 3 of 3 | `continuum status --json` (3 of 3) |
+| (c) | "Use the continuum-ba skill." | 1 | 1 of 1 | `continuum status --json` |
+
+No run called another skill. Cost: a killed session emits no `result` event, so the harness has no `total_cost_usd`. Each run read about 18k to 41k cached tokens and wrote 0 to 23k, with 8 fresh input and about 32 output tokens (turn 1 plus the Skill call). That is a few cents per run; the exact dollar figure was not recorded.
+
+**G1, which line routes a Vietnamese request.** Extra runs, same command, Vietnamese prompt, 2 each, on copies of the scratch install with the `AGENTS.md` block edited:
+
+| `AGENTS.md` | Skill calls |
+|---|---|
+| English lines only | 2 of 2 |
+| Vietnamese lines only | 2 of 2 |
+| Empty file (no block) | 2 of 2 |
+
+Verdict: the Vietnamese request triggers the skill through **both** line sets, and also with **no routing line at all**. With n=2 per variant this shows that neither line is required, not that either is useless. The `description` field of the installed `SKILL.md` appears to be enough on its own. The Vietnamese line is kept as the safe choice for the other three Slots and for hosts that read only `AGENTS.md`; this run does not show it is needed for `continuum-ba`.
+
+**G2, natural triggering with the real block and long body.** Verdict: **pass**. 6 of 6 natural runs (3 English, 3 Vietnamese) plus the by-name control triggered `continuum-ba` and started with `continuum status --json`, on the real multi-skill block and the real skill body. This replaces the W0 5 of 5 on one trivial skill.
+
+**Notes.**
+- The PLAN P2-22 line "a skill session without the block does not trigger" is not what was seen here with 4 skills installed: the no-block variant triggered 2 of 2. The harness probe should not assume the block is the only cause of a trigger.
+- No skill change is needed for triggering.
+- The runs did not finish the workflow, so they say nothing about what the skill does after the first command.
+
+### After M3 trim (2026-11-30)
+
+W2 review M3 asked that the `AGENTS.md` block keep only three routing lines, so that a host cannot start a Base Skill without `continuum-ba`. `install-plan.ts` now writes: start, write or change a requirement; how the system works today; and the "never run git yourself" rule, each with its Vietnamese twin when `language: vi` (6 bullet lines). The elicit, decompose and resolve-review lines are gone. Re-running `install` on a repo with the old block replaces it in place and keeps the text around it (tested; also checked with the Node CLI and the rebuilt darwin-arm64 binary, which gave identical trees).
+
+Re-check of G2: a fresh scratch git repo, `init --language vi`, `install claude-code` with the rebuilt binary, and a `CLAUDE.md` holding `@AGENTS.md`. Same command line as above (`--setting-sources project`, `--strict-mcp-config`, `--allowedTools Bash,Skill,Read`, no `--disable-slash-commands`, stdin `/dev/null`). The driver killed each session at the first `Skill` tool call. `init.skills` held all four Continuum skills each time.
+
+| Prompt | Runs | `continuum-ba` Skill calls | Other skill called |
+|---|---|---|---|
+| "I want to start writing a new requirement." | 2 | 2 of 2 | none |
+| "Tôi muốn bắt đầu viết một yêu cầu mới." | 2 | 2 of 2 | none |
+
+Verdict: natural triggering still works with the trimmed block, 4 of 4 (2 English, 2 Vietnamese), and no Base Skill was started directly. With n=2 per language this confirms that the trim did not break the trigger; it is not a rate. The runs stop at the first Skill call, so they say nothing about the rest of the workflow.
