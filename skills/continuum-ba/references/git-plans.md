@@ -19,7 +19,7 @@ lists.
 - **Publish plan**, in `data.plan` (`kind: publish`), from `continuum publish <feature> --json`,
   also when the draft was unchanged (`data.unchanged: true`), so a failed push can be retried.
   Steps: `branch` (with `ifFails`), `stage`, `commit` (with `skipIf`), `push`, `auth`, `pr`
-  (with `skipIf`). It also has `files`, the only files staged, all under `.continuum/`, and
+  (with `ifFails`). It also has `files`, the only files staged, all under `.continuum/`, and
   `messageFiles`.
 - **Merge plans**, in `data.plan`, from `start` or `step … update` when they refuse with
   `sync/merge-in-progress` (exit 3) because a merge is unfinished:
@@ -66,8 +66,11 @@ Each step is `{ id, argv, skipIf?, ifFails? }`.
    - Sync plan: repeat the command with `--synced`.
    - Merge-finish plan: repeat the command that refused, with `--synced`, because the sync is
      now complete. It gives its usual result.
-   - Publish plan: give the BA the pull request URL. It is the output of the `pr` step or, when
-     that step was skipped, the `url` its `skipIf` printed.
+   - Publish plan: give the BA the pull request URL. It is the output of the `pr` step's `argv`
+     or, when `argv` failed, the `url` its `ifFails` printed, but only if that output's `state`
+     is `OPEN`; the new commits are then on that open pull request. Any other state (`CLOSED`,
+     `MERGED`) means the pull request could not be opened: treat the step as failed, explain it
+     in business terms, and never give the BA an old pull request's URL.
 
 The `auth` step comes up again in the plan's own order; running it twice is harmless.
 

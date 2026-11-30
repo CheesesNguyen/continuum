@@ -835,7 +835,16 @@ describe("continuum publish — git plan (F4)", () => {
     expect(retry.plan.version).toBe("v1");
     expect(retry.plan).toEqual(first);
     expect(retry.plan.steps.find((s) => s.id === "commit")?.skipIf).toBeDefined();
-    expect(retry.plan.steps.find((s) => s.id === "pr")?.skipIf).toBeDefined();
+    expect(retry.plan.steps.find((s) => s.id === "pr")?.ifFails).toEqual([
+      "gh",
+      "pr",
+      "view",
+      "ba/alpha",
+      "--json",
+      "url",
+      "--json",
+      "state",
+    ]);
   });
 
   test("a hostile feature title never reaches argv", async () => {

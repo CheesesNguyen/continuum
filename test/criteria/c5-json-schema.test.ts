@@ -8,8 +8,10 @@ import { exportSchemas } from "../../src/cli/commands/schema-export.ts";
 import {
   buildMergeAbortPlan,
   buildMergeFinishPlan,
+  buildPublishPlan,
   buildSyncPlan,
 } from "../../src/plan/git-plan.ts";
+import type { ContractVersion } from "../../src/schemas/contract-version.ts";
 import { SCHEMA_REGISTRY } from "../../src/schemas/registry.ts";
 
 // SC5 / CTRT-10: every exported JSON Schema compiles under Ajv (strict) and agrees with Zod on
@@ -151,6 +153,24 @@ const extraKey: Negative = { what: "an unknown extra key", path: ["bogusKey"], v
 const CONFIG_BASE = { schemaVersion: 1, language: "en" };
 /** A real sync plan: plans are output only, so no fixture file holds one. */
 const GIT_PLAN_BASE: unknown = JSON.parse(JSON.stringify(buildSyncPlan("password-reset")));
+
+/** A real publish plan for the synthetic v2 (no previous version needed for the plan's shape). */
+function publishPlanFixture(): unknown {
+  const version = parse(
+    readFileSync(join(FIXTURES, "synthetic/versions/v2.yaml"), "utf8"),
+  ) as ContractVersion;
+  const plan = buildPublishPlan({
+    feature: "password-reset",
+    version,
+    previous: undefined,
+    decisions: [],
+    open: { escalations: 0, defects: 0 },
+    files: [".continuum/config.yaml", ".continuum/features/password-reset/contract.yaml"],
+    gitDir: ".git",
+  });
+  return JSON.parse(JSON.stringify(plan));
+}
+const GIT_PLAN_PUBLISH: unknown = publishPlanFixture();
 
 const FORMAT_CASES: readonly FormatCase[] = [
   {
@@ -364,6 +384,24 @@ describe("F4: GitPlan merge kinds (H6)", () => {
     ["files on a merge-abort plan", abort, ["files"], []],
   ] as const)("%s is rejected by Zod and Ajv", (_what, base, path, value) => {
     const broken = withValue(base, path, value);
+
+    expect(zodByName.get("GitPlan")?.safeParse(broken).success).toBe(false);
+    expect(validators.get("GitPlan")?.(broken)).toBe(false);
+  });
+});
+
+describe("F4: the publish plan's pr step", () => {
+  const plan = (GIT_PLAN_PUBLISH as { steps: { id: string; ifFails?: string[] }[] }).steps;
+
+  test("a real publish plan, with its pr fallback, is accepted by Zod and Ajv", () => {
+    expect(zodByName.get("GitPlan")?.safeParse(GIT_PLAN_PUBLISH).success).toBe(true);
+    expect(validators.get("GitPlan")?.(GIT_PLAN_PUBLISH)).toBe(true);
+    expect(plan.find((s) => s.id === "pr")?.ifFails).toContain("state");
+  });
+
+  test("a comma-joined --json field list is rejected by Zod and Ajv", () => {
+    const index = plan.findIndex((s) => s.id === "pr");
+    const broken = withValue(GIT_PLAN_PUBLISH, ["steps", index, "ifFails", 5], "url,state");
 
     expect(zodByName.get("GitPlan")?.safeParse(broken).success).toBe(false);
     expect(validators.get("GitPlan")?.(broken)).toBe(false);

@@ -545,7 +545,9 @@ The CLI writes every Step change but never runs git or `gh` (ADR-0007, D3). Wher
 | `commit` | `git commit -F <git dir>/continuum/commit-message.txt` | `skipIf`: `git diff --cached --quiet` (nothing new to commit on a retry) |
 | `push` | `git -c credential.helper= -c credential.helper=!gh auth git-credential push origin ba/<feature>` | — |
 | `auth` | `gh auth status` | — (before `pr`) |
-| `pr` | `gh pr create --head ba/<feature> --title <feature>/v<N> --body-file <git dir>/continuum/pr-body.md` | `skipIf`: `gh pr view ba/<feature> --json url` (the PR exists) |
+| `pr` | `gh pr create --head ba/<feature> --title <feature>/v<N> --body-file <git dir>/continuum/pr-body.md` | `ifFails`: `gh pr view ba/<feature> --json url --json state` |
+
+**The `pr` step always tries to create.** It has no `skipIf`, because `gh pr view <branch>` exits 0 for a closed or merged pull request too: as a guard it would stop every pull request after the first one is merged. `gh pr create` fails while an **open** pull request already exists for `ba/<feature>`; its `ifFails` then prints that pull request as JSON, `{"state":…,"url":…}`. The two fields are asked for with two `--json` flags, because a comma is outside the argv character class. The skill gives the BA the `url` only when `state` is `OPEN`. Any other state (`CLOSED`, `MERGED`), or a failed `ifFails`, means the pull request could not be opened: the plan stops there and the skill never reports an old pull request as the current one.
 
 **Sync plan.** BA-02's "pull" (D25). When `start` would create the BA state, or on `step <feature> update`, the command returns `data.sync` and **writes nothing**. The skill runs the plan, then repeats the command with `--synced`, which writes. The steps: `fetch` (`git -c credential.helper= -c credential.helper=!gh auth git-credential fetch origin`), `branch` (`git switch ba/<feature>`, `ifFails` `git switch -c ba/<feature> origin/HEAD`) and `merge` (`git merge --no-edit origin/HEAD`, never `--ff-only`, which fails once the branches diverge). A merge conflict stops the plan; the Workflow Skill explains it by item ID.
 

@@ -131,7 +131,6 @@ describe("publish plan", () => {
       { id: "auth", argv: ["gh", "auth", "status"] },
       {
         id: "pr",
-        skipIf: ["gh", "pr", "view", "ba/password-reset", "--json", "url"],
         argv: [
           "gh",
           "pr",
@@ -143,6 +142,7 @@ describe("publish plan", () => {
           "--body-file",
           ".git/continuum/pr-body.md",
         ],
+        ifFails: ["gh", "pr", "view", "ba/password-reset", "--json", "url", "--json", "state"],
       },
     ]);
   });
@@ -181,8 +181,32 @@ describe("publish plan", () => {
 
     expect(plan.version).toBe("v1");
     expect(plan.steps.find((s) => s.id === "commit")?.skipIf).toBeDefined();
-    expect(plan.steps.find((s) => s.id === "pr")?.skipIf).toBeDefined();
+    expect(plan.steps.find((s) => s.id === "pr")?.ifFails).toBeDefined();
     expect(plan.steps.find((s) => s.id === "pr")?.argv).toContain("password-reset/v1");
+  });
+
+  test("the pr step always tries to create, so a closed or merged PR never hides a new one", () => {
+    // `gh pr view <branch>` exits 0 for CLOSED and MERGED PRs too, so it cannot be a skipIf.
+    const pr = planOf().steps.find((s) => s.id === "pr");
+
+    expect(pr?.skipIf).toBeUndefined();
+    expect(pr?.argv.slice(0, 3)).toEqual(["gh", "pr", "create"]);
+  });
+
+  test("the pr fallback asks for the url and the state, each with its own --json (no comma)", () => {
+    const pr = planOf().steps.find((s) => s.id === "pr");
+
+    expect(pr?.ifFails).toEqual([
+      "gh",
+      "pr",
+      "view",
+      "ba/password-reset",
+      "--json",
+      "url",
+      "--json",
+      "state",
+    ]);
+    expect((pr?.ifFails ?? []).every((element) => SAFE.test(element))).toBe(true);
   });
 
   test("hostile titles and text never reach argv: every element is in the class or the helper", () => {

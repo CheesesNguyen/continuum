@@ -136,10 +136,14 @@ function publishSteps(branch: string, title: string, files: readonly string[], p
     },
     { id: "push", argv: [...WITH_GH_CREDENTIALS, "push", REMOTE, branch] },
     { id: "auth", argv: ["gh", "auth", "status"] },
+    // Always try to create: `gh pr view <branch>` exits 0 for a CLOSED or MERGED PR too, so as a
+    // skipIf it would hide the next PR. Create fails while an open PR exists for the branch; the
+    // fallback then prints that PR's `url` and `state` (two `--json` flags: a comma is outside
+    // the argv class). The skill reports the URL only when `state` is OPEN.
     {
       id: "pr",
-      skipIf: ["gh", "pr", "view", branch, "--json", "url"],
       argv: ["gh", "pr", "create", "--head", branch, "--title", title, "--body-file", paths.body],
+      ifFails: ["gh", "pr", "view", branch, "--json", "url", "--json", "state"],
     },
   ];
   return steps;

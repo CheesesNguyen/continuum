@@ -154,7 +154,10 @@ pushes and opens the pull request. During a merge, `start` and `step … update`
 5. Stop at the first failure and explain it in business terms. Never improvise another git
    command to get around it.
 6. At the end of a publish plan, give the BA the pull request URL: the output of
-   `gh pr create`, or, when that step was skipped, the URL its `skipIf` printed. A DEV merges it
+   `gh pr create`, or, when that failed, the `url` its `ifFails` printed, but only if that
+   output's `state` is `OPEN`; the new commits are then on that open pull request. Any other
+   state (`CLOSED`, `MERGED`) means the pull request could not be opened: stop, explain it in
+   business terms, and never present an old pull request as the current one. A DEV merges it
    by hand.
 
 **When `gh auth status` or a sync plan's `fetch` fails** (the same triage for both):

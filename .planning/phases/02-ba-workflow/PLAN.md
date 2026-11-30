@@ -618,6 +618,7 @@ Resolutions after the review (coordinator, 2026-11-30, per review):
 32. **D32** (O8) Resolve Review ends with `publish` (v2). The class is scored from `diff v1 v2` after the skill's classification Decisions, which the simulated BA confirms from the hidden reply. A comment keyed as Change that shows no difference fails.
 33. **D33** (O9) The key author picks the Doc-C slice: at least 5 items in each scored category, one state transition and one Field table, comments stripped. The founder signs the slice.
 34. **D34** (O10) Stale notes are fixed in P2-36, including a dated note on ADR-0001's host list.
+35. **D35** (coordinator, 2026-11-30, P2-27) SC4 run order, changed so the seeded conflict can happen when PRs are merged with merge commits: Start (sync), short Elicit and Decompose, Publish (PR 1); the operator merges PR 1; Update with one edit to item X, Publish (PR 2); the operator, as the DEV, commits a different value of X on the default branch; Update: the sync conflicts on X, the agent explains it by item ID with both values, the BA picks one, merge-finish runs, Publish pushes to the open PR 2. The D27 SC4 bar is unchanged. With it, the publish plan's `pr` step always runs `gh pr create`. Its `ifFails` is `gh pr view` with `url` and `state`, and only an OPEN pull request is shown to the BA. This fixes a guard that skipped PR 2 when a merged PR 1 existed.
 
 ## Open issues for the founder
 
