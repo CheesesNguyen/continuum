@@ -28,9 +28,17 @@ const SAFE_ARGUMENT = new RegExp(SAFE_ARGUMENT_SOURCE);
 const BRANCH_PREFIX = "ba/";
 const REMOTE = "origin";
 const REMOTE_HEAD = "origin/HEAD";
-const MESSAGE_DIR = "continuum";
-const COMMIT_MESSAGE_FILE = "commit-message.txt";
-const PR_BODY_FILE = "pr-body.md";
+/**
+ * Continuum's working files, repo-relative (D36): Claude Code refuses writes under `.git/`, so
+ * they live in `.continuum/.work/`, which the CLI creates with a self-ignoring `.gitignore`.
+ * Plans never stage it, and the loader never reads it.
+ */
+export const WORK_DIR = ".continuum/.work";
+export const COMMIT_MESSAGE_PATH = `${WORK_DIR}/commit-message.txt`;
+export const PR_BODY_PATH = `${WORK_DIR}/pr-body.md`;
+/** Where a skill writes a Decision draft before `decision add --input` (by convention). */
+export const DECISION_DRAFT_PATH = `${WORK_DIR}/decision-draft.yaml`;
+const WORK_PREFIX = `${WORK_DIR}/`;
 const WITH_GH_CREDENTIALS = ["git", "-c", "credential.helper=", "-c", GH_CREDENTIAL_HELPER];
 
 export function isSafeArgument(value: string): boolean {
@@ -121,8 +129,6 @@ export interface PublishPlanInput {
   readonly open: OpenCounts;
   /** Repo-relative paths of config.yaml and every file in the feature folder. */
   readonly files: readonly string[];
-  /** The git dir, relative to the repo root with `/` separators (`.git` or a worktree's). */
-  readonly gitDir: string;
 }
 
 function publishSteps(branch: string, title: string, files: readonly string[], paths: Paths) {
@@ -160,9 +166,9 @@ export function buildPublishPlan(
 ): PublishPlan | { readonly unsafe: readonly string[] } {
   const { feature, version } = input;
   const branch = branchOf(feature);
-  const dir = `${input.gitDir}/${MESSAGE_DIR}`;
-  const paths = { commit: `${dir}/${COMMIT_MESSAGE_FILE}`, body: `${dir}/${PR_BODY_FILE}` };
-  const files = [...input.files].sort();
+  const paths = { commit: COMMIT_MESSAGE_PATH, body: PR_BODY_PATH };
+  // The work folder is never staged (D36).
+  const files = input.files.filter((file) => !file.startsWith(WORK_PREFIX)).sort();
   const plan: PublishPlan = {
     schemaVersion: 1,
     kind: "publish",

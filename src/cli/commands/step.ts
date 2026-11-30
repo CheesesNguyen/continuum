@@ -23,6 +23,7 @@ import {
   isSyncSkipped,
   NO_REMOTE_TEXT,
   refuseMerge,
+  refuseUnsafeWorkDir,
   SYNC_SKIPPED_NO_REMOTE,
 } from "../sync-guard.ts";
 import { SYNC_FIRST } from "./start.ts";
@@ -96,6 +97,8 @@ function stateOf(feature: LoadedFeature, output: Output): WorkflowState | number
 }
 
 async function write(root: string, state: WorkflowState, data: StepData, output: Output) {
+  const unsafe = await refuseUnsafeWorkDir(root, output, "moved");
+  if (unsafe !== undefined) return unsafe;
   const next = moveStep(state, data.to, data.gateResult);
   try {
     await writeBaState(root, data.feature, next);

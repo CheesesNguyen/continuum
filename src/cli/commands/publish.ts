@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { checkReadiness } from "../../gate/readiness.ts";
 import { createFileExclusive, UnsafePathError } from "../../io/atomic-write.ts";
-import { checkMessageDir, findGitDir } from "../../io/git-dir.ts";
 import { repoRelative, versionsDir } from "../../io/layout.ts";
 import type { LoadedFeature } from "../../io/repo.ts";
 import {
@@ -11,6 +10,7 @@ import {
   recordGateResult,
   writeBaState,
 } from "../../io/state.ts";
+import { ensureWorkDir } from "../../io/work-dir.ts";
 import { stringifyYaml } from "../../io/yaml.ts";
 import type { PublishPlanInput } from "../../plan/git-plan.ts";
 import { buildPublishPlan, planText } from "../../plan/git-plan.ts";
@@ -223,12 +223,11 @@ function planFiles(feature: LoadedFeature, extra: readonly string[]): string[] {
 const OPEN_STATUS = "open";
 
 /** The plan input for publishing (or retrying) `version` of `feature`. */
-async function planInput(
-  root: string,
+function planInput(
   feature: LoadedFeature,
   version: ContractVersion,
   extra: readonly string[],
-): Promise<PublishPlanInput> {
+): PublishPlanInput {
   const number = versionNumber(version.version);
   const history = feature.versions.map((source) => source.value);
   const isOpen = (source: { readonly value: { readonly status: string } }) =>
@@ -243,14 +242,14 @@ async function planInput(
       defects: feature.defects.filter(isOpen).length,
     },
     files: planFiles(feature, extra),
-    gitDir: await findGitDir(root),
   };
 }
 
 /**
  * The publish plan, or exit 3 after writing the error, with no plan: `plan/unsafe-argument`
- * when an argument fails the character test, `plan/unsafe-path` when the message files would
- * go through a symlink or into something that is not a folder (M2).
+ * when an argument fails the character test, `plan/unsafe-path` when `.continuum/.work/`, where
+ * the message files go (D36), is a symlink or not a folder. The folder and its self-ignoring
+ * `.gitignore` are created here, before the plan is handed out.
  */
 async function planOrRefuse(
   root: string,
@@ -264,9 +263,9 @@ async function planOrRefuse(
     writeUsageError(output.context, output.isJson, "plan/unsafe-argument", message);
     return EXIT_USAGE;
   }
-  const problem = await checkMessageDir(root, input.gitDir);
-  if (problem === undefined) return plan;
-  const message = `${escapeControls(problem)}; nothing was written`;
+  const work = await ensureWorkDir(root);
+  if (work.kind === "ready") return plan;
+  const message = `${escapeControls(work.message)}; nothing was published`;
   writeUsageError(output.context, output.isJson, "plan/unsafe-path", message);
   return EXIT_USAGE;
 }
@@ -303,7 +302,7 @@ async function publishUnchanged(job: Publishing, unchanged: Unchanged): Promise<
   const { root, feature, state, output } = job;
   // The draft equals the latest version, so there is one.
   const latest = latestVersion(feature.versions.map((source) => source.value)) as ContractVersion;
-  const plan = await planOrRefuse(root, await planInput(root, feature, latest, []), output);
+  const plan = await planOrRefuse(root, planInput(feature, latest, []), output);
   if (typeof plan === "number") return plan;
   const from = state?.currentStep as BaStep | undefined;
   const move = state !== undefined && publishMove(from) === "move" ? from : undefined;
@@ -323,7 +322,7 @@ async function publishUnchanged(job: Publishing, unchanged: Unchanged): Promise<
 async function publishNew(job: Publishing, version: ContractVersion): Promise<number> {
   const { root, feature, state, output } = job;
   const extra = [`${feature.dir}/versions/${version.version}.yaml`, baStateFile(feature.id)];
-  const plan = await planOrRefuse(root, await planInput(root, feature, version, extra), output);
+  const plan = await planOrRefuse(root, planInput(feature, version, extra), output);
   if (typeof plan === "number") return plan;
   const unsafe = await checkStateDir(root, feature.id, output);
   if (unsafe !== undefined) return unsafe;

@@ -272,8 +272,11 @@ describe("continuum start — refusals", () => {
   );
 
   test("a write refused as unsafe is usage/unsafe-path (exit 3)", async () => {
-    // Arrange: a symlink swapped in after the check
-    const root = await repos.create();
+    // Arrange: a symlink swapped in after the check; the work folder already exists
+    const root = await repos.create({
+      [CONFIG]: CONFIG_YAML,
+      ".continuum/.work/.gitignore": "*\n",
+    });
     vi.spyOn(atomicWrite, "createFileExclusive").mockRejectedValueOnce(
       new atomicWrite.UnsafePathError("symlink", join(root, ".continuum")),
     );
@@ -300,7 +303,10 @@ describe("continuum start — refusals", () => {
   });
 
   test("an unexpected write failure is an internal error (exit 4)", async () => {
-    const root = await repos.create();
+    const root = await repos.create({
+      [CONFIG]: CONFIG_YAML,
+      ".continuum/.work/.gitignore": "*\n",
+    });
     vi.spyOn(atomicWrite, "createFileExclusive").mockRejectedValueOnce(new Error("EIO: simulated"));
 
     const result = await json(root, ["start", "alpha", "--synced"]);
@@ -600,4 +606,41 @@ describe("continuum start — a conflict outside the feature (N1)", () => {
 
     expect(second).toEqual(first);
   });
+});
+
+describe("continuum start — the work folder (D36)", () => {
+  test("creating the BA state also creates .continuum/.work/ with a self-ignoring .gitignore", async () => {
+    const root = await repos.create();
+
+    const result = await json(root, ["start", "alpha", "--synced"]);
+
+    expect(result.exitCode).toBe(0);
+    expect(await read(root, ".continuum/.work/.gitignore")).toBe("*\n");
+    expect(result.envelope.data).toMatchObject({ written: [CONFIG, CONTRACT, STATE] });
+  });
+
+  test("a sync plan writes nothing, so no work folder yet", async () => {
+    const root = await repos.create(WITH_ORIGIN);
+
+    await json(root, ["start", "alpha"]);
+
+    expect(await listAll(root)).toEqual([".git", ".git/config"]);
+  });
+
+  test.runIf(process.platform !== "win32")(
+    "a symlinked .continuum/.work is plan/unsafe-path before anything is written",
+    async () => {
+      const root = await repos.create({ [CONFIG]: CONFIG_YAML });
+      const outside = await mkdtemp(join(tmpdir(), "continuum-outside-"));
+      await symlink(outside, join(root, ".continuum", ".work"));
+
+      const result = await json(root, ["start", "alpha", "--synced"]);
+
+      expect(result.exitCode).toBe(3);
+      expect(result.envelope.errors.map((e) => e.rule)).toEqual(["plan/unsafe-path"]);
+      expect(await readdir(outside)).toEqual([]);
+      await expect(read(root, STATE)).rejects.toThrow();
+      await rm(outside, { recursive: true, force: true });
+    },
+  );
 });

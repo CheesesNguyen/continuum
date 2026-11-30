@@ -9,6 +9,7 @@ import { buildMergeAbortPlan, buildMergeFinishPlan, planText } from "../plan/git
 import type { MergeAbortPlan, MergeFinishPlan } from "../schemas/git-plan.ts";
 import type { CliContext } from "./context.ts";
 import { compareText } from "../io/listing.ts";
+import { ensureWorkDir } from "../io/work-dir.ts";
 import { EXIT_USAGE } from "./exit-codes.ts";
 import { escapeControls, jsonEnvelope, writeUsageError } from "./output.ts";
 
@@ -112,6 +113,22 @@ export async function refuseMerge(
     return EXIT_USAGE;
   }
   return reportMerge(output, { feature, conflicts: [], plan, abortPlan });
+}
+
+/**
+ * Creates `.continuum/.work/` (D36) before a command hands out a work path or a plan, or exits
+ * 3 with `plan/unsafe-path` (nothing written) when the folder is a symlink or not a folder.
+ */
+export async function refuseUnsafeWorkDir(
+  root: string,
+  output: Output,
+  what: string,
+): Promise<number | undefined> {
+  const work = await ensureWorkDir(root);
+  if (work.kind === "ready") return undefined;
+  const message = `${work.message}; nothing was ${what}`;
+  writeUsageError(output.context, output.isJson, "plan/unsafe-path", message);
+  return EXIT_USAGE;
 }
 
 /** Whether a sync is pointless because the repo has no `origin` remote (C1). */

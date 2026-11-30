@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,7 @@ import { checkReadiness } from "../../src/gate/readiness.ts";
 import * as atomicWrite from "../../src/io/atomic-write.ts";
 import { loadRepo } from "../../src/io/repo.ts";
 import * as state from "../../src/io/state.ts";
+import * as plan from "../../src/plan/git-plan.ts";
 import { loadYaml } from "../../src/io/yaml.ts";
 import { ContractVersion } from "../../src/schemas/contract-version.ts";
 import { WorkflowState } from "../../src/schemas/workflow-state.ts";
@@ -386,7 +387,8 @@ describe("continuum publish", () => {
   });
 
   test("maps an unsafe versions/ path to exit 3 and writes nothing", async () => {
-    const root = await alphaRepo();
+    // The work folder's .gitignore exists, so the next exclusive create is the version file.
+    const root = await alphaRepo({ ".continuum/.work/.gitignore": "*\n" });
     vi.spyOn(atomicWrite, "createFileExclusive").mockRejectedValueOnce(
       new atomicWrite.UnsafePathError("symlink", join(root, ALPHA, "versions")),
     );
@@ -398,7 +400,7 @@ describe("continuum publish", () => {
     expect(await versionFiles(root)).toEqual([]);
   });
   test("reports an unexpected write failure as an internal error (exit 4)", async () => {
-    const root = await alphaRepo();
+    const root = await alphaRepo({ ".continuum/.work/.gitignore": "*\n" });
     vi.spyOn(atomicWrite, "createFileExclusive").mockRejectedValueOnce(new Error("EIO: simulated"));
 
     const result = await publish(root);
@@ -809,7 +811,8 @@ describe("continuum publish — git plan (F4)", () => {
       `${ALPHA}/state/ba.yaml`,
       `${ALPHA}/versions/v1.yaml`,
     ]);
-    expect(plan.messageFiles.commit.path).toBe(".git/continuum/commit-message.txt");
+    expect(plan.messageFiles.commit.path).toBe(".continuum/.work/commit-message.txt");
+    expect(plan.messageFiles.pullRequest.path).toBe(".continuum/.work/pr-body.md");
   });
 
   test("a later publish names v2 and its PR body compares with v1", async () => {
@@ -861,50 +864,27 @@ describe("continuum publish — git plan (F4)", () => {
     expect([...new Set(elements.filter((e) => !SAFE.test(e)))]).toEqual([HELPER]);
   });
 
-  test("a linked worktree's .git file sets the message file paths", async () => {
-    const main = await repos.create({ ".git/worktrees/alpha/HEAD": "x\n" });
-    const root = await alphaRepo({
-      ".git": `gitdir: ${join(main, ".git", "worktrees", "alpha")}\n`,
-    });
-
-    const { plan } = dataOf((await publish(root, ["--json"])).stdout);
-
-    expect(plan.messageFiles.commit.path).toMatch(
-      /\/\.git\/worktrees\/alpha\/continuum\/commit-message\.txt$/,
-    );
-    expect(plan.messageFiles.commit.path.startsWith("/")).toBe(false);
-  });
-
-  test("a git dir outside the character class is plan/unsafe-argument (exit 3): no plan, nothing written", async () => {
-    // Arrange
-    const root = await alphaRepo({ ".git": "gitdir: ../my main/.git/worktrees/alpha\n" });
+  test("creates .continuum/.work/ with a self-ignoring .gitignore and never stages it (D36)", async () => {
+    // Arrange: a stray draft is already in the work folder
+    const root = await alphaRepo({ ".continuum/.work/decision-draft.yaml": "what: x\n" });
 
     // Act
     const result = await publish(root, ["--json"]);
 
     // Assert
-    expect(result.exitCode).toBe(3);
-    const envelope = JSON.parse(result.stdout) as {
-      data: unknown;
-      errors: { rule: string; message: string }[];
-    };
-    expect(envelope.data).toBeNull();
-    expect(envelope.errors.map((e) => e.rule)).toEqual(["plan/unsafe-argument"]);
-    expect(envelope.errors[0]?.message).toContain("my main");
-    expect(await versionFiles(root)).toEqual([]);
-    await expect(text(root, `${ALPHA}/state/ba.yaml`)).rejects.toThrow();
+    expect(result.exitCode).toBe(0);
+    expect(await text(root, ".continuum/.work/.gitignore")).toBe("*\n");
+    const { plan } = dataOf(result.stdout);
+    expect(plan.files.filter((file) => file.startsWith(".continuum/.work/"))).toEqual([]);
+    expect(await text(root, ".continuum/.work/decision-draft.yaml")).toBe("what: x\n");
   });
 
-  test("an unchanged publish with an unsafe git dir is refused too", async () => {
-    const root = await alphaRepo();
-    await publish(root);
-    await writeRepoFiles(root, { ".git": "gitdir: ../a b/.git\n" });
+  test("a worktree's .git file does not move the message files (D36)", async () => {
+    const root = await alphaRepo({ ".git": "gitdir: /repos/main/.git/worktrees/alpha\n" });
 
-    const result = await publish(root);
+    const { plan } = dataOf((await publish(root, ["--json"])).stdout);
 
-    expect(result.exitCode).toBe(3);
-    expect(result.stderr).toContain("nothing was written");
-    expect(result.stdout).toBe("");
+    expect(plan.messageFiles.commit.path).toBe(".continuum/.work/commit-message.txt");
   });
 
   test("a refusal (exit 2) has no plan", async () => {
@@ -1024,13 +1004,13 @@ describe("continuum publish — unchanged draft still moves the Step (M1, F1, D2
 });
 
 describe.runIf(process.platform !== "win32")(
-  "continuum publish — message files stay inside the git dir (M2)",
+  "continuum publish — the work folder is never reached through a symlink (D36, M2)",
   () => {
-    test("a symlinked .git/continuum is plan/unsafe-path (exit 3): no plan, nothing written", async () => {
+    test("a symlinked .continuum/.work is plan/unsafe-path (exit 3): no plan, nothing written", async () => {
       // Arrange
       const outside = await mkdtemp(join(tmpdir(), "continuum-outside-"));
-      const root = await alphaRepo({ ".git/HEAD": "ref: refs/heads/main\n" });
-      await symlink(outside, join(root, ".git", "continuum"));
+      const root = await alphaRepo();
+      await symlink(outside, join(root, ".continuum", ".work"));
 
       // Act
       const result = await publish(root, ["--json"]);
@@ -1043,38 +1023,14 @@ describe.runIf(process.platform !== "win32")(
       };
       expect(envelope.data).toBeNull();
       expect(envelope.errors.map((e) => e.rule)).toEqual(["plan/unsafe-path"]);
-      expect(envelope.errors[0]?.message).toContain(".git/continuum is a symlink");
+      expect(envelope.errors[0]?.message).toContain(".continuum/.work is a symlink");
       expect(await versionFiles(root)).toEqual([]);
+      expect(await readdir(outside)).toEqual([]);
       await rm(outside, { recursive: true, force: true });
     });
 
-    test("a linked worktree's .git file pointing elsewhere gives ../ paths into its real git dir", async () => {
-      // Arrange
-      const base = await repos.create();
-      const gitDir = join(base, "main", ".git", "worktrees", "wt");
-      await mkdir(gitDir, { recursive: true });
-      const root = await alphaRepo({ ".git": `gitdir: ${gitDir}\n` });
-
-      // Act
-      const result = await publish(root, ["--json"]);
-
-      // Assert
-      expect(result.exitCode).toBe(0);
-      const { plan } = (
-        JSON.parse(result.stdout) as {
-          data: { plan: { messageFiles: { commit: { path: string } } } };
-        }
-      ).data;
-      expect(plan.messageFiles.commit.path.startsWith("../")).toBe(true);
-      expect(
-        plan.messageFiles.commit.path.endsWith(
-          "main/.git/worktrees/wt/continuum/commit-message.txt",
-        ),
-      ).toBe(true);
-    });
-
-    test("a gitdir: naming a missing folder outside the repo is refused", async () => {
-      const root = await alphaRepo({ ".git": "gitdir: ../nowhere/.git/worktrees/a\n" });
+    test("a work 'folder' that is a file is plan/unsafe-path", async () => {
+      const root = await alphaRepo({ ".continuum/.work": "x\n" });
 
       const result = await publish(root, ["--json"]);
 
@@ -1082,20 +1038,38 @@ describe.runIf(process.platform !== "win32")(
       const envelope = JSON.parse(result.stdout) as { errors: { rule: string; message: string }[] };
       expect(envelope.errors.map((e) => e.rule)).toEqual(["plan/unsafe-path"]);
       expect(envelope.errors[0]?.message).toContain("is not a folder");
-      expect(await versionFiles(root)).toEqual([]);
     });
 
-    test("an unchanged publish checks the message folder too", async () => {
+    test("an unchanged publish checks the work folder too", async () => {
       const outside = await mkdtemp(join(tmpdir(), "continuum-outside-"));
-      const root = await alphaRepo({ ".git/HEAD": "x\n" });
+      const root = await alphaRepo();
       await publish(root);
-      await symlink(outside, join(root, ".git", "continuum"));
+      await rm(join(root, ".continuum", ".work"), { recursive: true });
+      await symlink(outside, join(root, ".continuum", ".work"));
 
       const result = await publish(root);
 
       expect(result.exitCode).toBe(3);
-      expect(result.stderr).toContain(".git/continuum is a symlink");
+      expect(result.stderr).toContain(".continuum/.work is a symlink");
+      expect(await readdir(outside)).toEqual([]);
       await rm(outside, { recursive: true, force: true });
     });
   },
 );
+
+describe("continuum publish — plan refusals reached through the plan builder", () => {
+  test("an argument failing the character test is plan/unsafe-argument: no plan, nothing written", async () => {
+    // Arrange: the builder reports an unsafe argument
+    const root = await alphaRepo();
+    vi.spyOn(plan, "buildPublishPlan").mockReturnValueOnce({ unsafe: ["a b"] });
+
+    // Act
+    const result = await publish(root, ["--json"]);
+
+    // Assert
+    expect(result.exitCode).toBe(3);
+    const envelope = JSON.parse(result.stdout) as { errors: { rule: string; message: string }[] };
+    expect(envelope.errors.map((e) => e.rule)).toEqual(["plan/unsafe-argument"]);
+    expect(await versionFiles(root)).toEqual([]);
+  });
+});

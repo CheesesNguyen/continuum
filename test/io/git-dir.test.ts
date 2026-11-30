@@ -1,8 +1,7 @@
-import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
-import { checkMessageDir, findGitDir } from "../../src/io/git-dir.ts";
+import { absoluteGitDir, commonGitDir, findGitDir } from "../../src/io/git-dir.ts";
 import { tempRepos } from "../helpers/temp-repo.ts";
 
 // Locating the git dir for the publish plan's message files (F4). A file read, not a process.
@@ -64,116 +63,23 @@ describe("findGitDir", () => {
   });
 });
 
-describe.runIf(process.platform !== "win32")("checkMessageDir (M2)", () => {
-  test("a plain .git folder, with or without continuum/, is safe", async () => {
-    const root = await repos.create();
-    await mkdir(join(root, ".git"));
+describe("absoluteGitDir and commonGitDir", () => {
+  test("a plain repo: both are <root>/.git", async () => {
+    const root = await repos.create({ ".git/HEAD": "x\n" });
 
-    expect(await checkMessageDir(root, ".git")).toBeUndefined();
-    await mkdir(join(root, ".git", "continuum"));
-    expect(await checkMessageDir(root, ".git")).toBeUndefined();
+    const gitDir = await absoluteGitDir(root);
+
+    expect(gitDir).toBe(join(root, ".git"));
+    expect(await commonGitDir(gitDir)).toBe(gitDir);
   });
 
-  test("a symlinked .git/continuum is refused", async () => {
-    // Arrange
-    const root = await repos.create();
-    const outside = await mkdtemp(join(tmpdir(), "continuum-outside-"));
-    await mkdir(join(root, ".git"));
-    await symlink(outside, join(root, ".git", "continuum"));
+  test("a linked worktree's commondir names the shared git dir; an empty one is ignored", async () => {
+    const root = await repos.create({
+      "main/.git/worktrees/wt/commondir": "../..\n",
+      "other/.git/commondir": "\n",
+    });
 
-    // Act
-    const problem = await checkMessageDir(root, ".git");
-
-    // Assert
-    expect(problem).toContain(".git/continuum is a symlink");
-  });
-
-  test("a symlinked .git is refused", async () => {
-    const root = await repos.create();
-    const outside = await mkdtemp(join(tmpdir(), "continuum-outside-"));
-    await symlink(outside, join(root, ".git"));
-
-    expect(await checkMessageDir(root, ".git")).toContain(".git is a symlink");
-  });
-
-  test("a linked worktree's git dir outside the repo is allowed", async () => {
-    // Arrange
-    const base = await repos.create();
-    await mkdir(join(base, "main", ".git", "worktrees", "wt"), { recursive: true });
-    const worktree = join(base, "wt");
-    await mkdir(worktree);
-    await writeFile(
-      join(worktree, ".git"),
-      `gitdir: ${join(base, "main", ".git", "worktrees", "wt")}\n`,
-    );
-
-    // Act
-    const gitDir = await findGitDir(worktree);
-
-    // Assert
-    expect(gitDir).toBe("../main/.git/worktrees/wt");
-    expect(await checkMessageDir(worktree, gitDir)).toBeUndefined();
-  });
-
-  test("a worktree git dir whose continuum/ is a symlink is refused", async () => {
-    const base = await repos.create();
-    const gitDirPath = join(base, "main", ".git", "worktrees", "wt");
-    await mkdir(gitDirPath, { recursive: true });
-    const outside = await mkdtemp(join(tmpdir(), "continuum-outside-"));
-    await symlink(outside, join(gitDirPath, "continuum"));
-    const worktree = join(base, "wt");
-    await mkdir(worktree);
-    await writeFile(join(worktree, ".git"), `gitdir: ${gitDirPath}\n`);
-
-    const problem = await checkMessageDir(worktree, await findGitDir(worktree));
-
-    expect(problem).toContain("continuum is a symlink");
-  });
-
-  test("a git dir that is itself a symlink (gitdir: names a link) is refused", async () => {
-    const base = await repos.create();
-    const real = join(base, "real-git");
-    await mkdir(real);
-    await symlink(real, join(base, "linked-git"));
-    const worktree = join(base, "wt");
-    await mkdir(worktree);
-    await writeFile(join(worktree, ".git"), `gitdir: ${join(base, "linked-git")}\n`);
-
-    const problem = await checkMessageDir(worktree, await findGitDir(worktree));
-
-    expect(problem).toContain("linked-git is a symlink");
-  });
-
-  test("a gitdir: naming a missing folder is refused", async () => {
-    const root = await repos.create();
-    await writeFile(join(root, ".git"), "gitdir: ../nowhere/.git\n");
-
-    expect(await checkMessageDir(root, await findGitDir(root))).toContain("is not a folder");
-  });
-
-  test("a .git/continuum that is a file is refused", async () => {
-    const root = await repos.create({ ".git/continuum": "not a folder\n" });
-
-    expect(await checkMessageDir(root, ".git")).toBe(".git/continuum is not a folder");
-  });
-
-  test("a gitdir: naming a missing folder is refused even with no continuum/", async () => {
-    // Arrange: the worktree's git dir is missing, so neither it nor continuum/ can be a link
-    const base = await repos.create();
-    const worktree = join(base, "wt");
-    await mkdir(worktree);
-    await writeFile(join(worktree, ".git"), `gitdir: ${join(base, "gone")}\n`);
-
-    // Act
-    const problem = await checkMessageDir(worktree, await findGitDir(worktree));
-
-    // Assert
-    expect(problem).toBe("git dir ../gone is not a folder");
-  });
-
-  test("no .git at all is safe: the plan names .git and its git steps fail", async () => {
-    const root = await repos.create();
-
-    expect(await checkMessageDir(root, ".git")).toBeUndefined();
+    expect(await commonGitDir(join(root, "main/.git/worktrees/wt"))).toBe(join(root, "main/.git"));
+    expect(await commonGitDir(join(root, "other/.git"))).toBe(join(root, "other/.git"));
   });
 });

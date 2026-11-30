@@ -19,6 +19,7 @@ import {
   isSyncSkipped,
   NO_REMOTE_TEXT,
   refuseMerge,
+  refuseUnsafeWorkDir,
   SYNC_SKIPPED_NO_REMOTE,
 } from "../sync-guard.ts";
 import { escapeControls, jsonEnvelope, repoProblem, writeUsageError } from "../output.ts";
@@ -180,6 +181,8 @@ async function create(
   options: StartOptions & { readonly syncSkipped: boolean },
   output: Output,
 ) {
+  const unsafe = await refuseUnsafeWorkDir(root, output, "started");
+  if (unsafe !== undefined) return unsafe;
   const files = await plannedFiles(root, feature, options.language ?? DEFAULT_LANGUAGE);
   const written = await writeFiles(root, files, output);
   if (typeof written === "number") return written;

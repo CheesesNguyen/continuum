@@ -650,3 +650,36 @@ describe("continuum check — internal errors (exit 4)", () => {
     });
   });
 });
+
+describe("the work folder is never read (D36)", () => {
+  test("check, status and diff ignore stray files in .continuum/.work/", async () => {
+    // Arrange: a valid repo plus junk in the work folder, including a broken YAML file
+    const root = await repos.create({
+      ".continuum/config.yaml": CONFIG_YAML,
+      ".continuum/features/alpha/contract.yaml": minimalContractYaml("alpha"),
+      ".continuum/.work/.gitignore": "*\n",
+      ".continuum/.work/decision-draft.yaml": "what: [broken\n",
+      ".continuum/.work/features/beta/contract.yaml": "x: [\n",
+    });
+    const run3 = async (args: string[]) => {
+      const io = captureOutput(root);
+      const exitCode = await run(args, io.context);
+      return { exitCode, stdout: io.stdout() };
+    };
+
+    // Act
+    const check = await run3(["check", "--json"]);
+    const status = await run3(["status", "--json"]);
+    const diff = await run3(["diff", "alpha", "draft", "draft", "--json"]);
+
+    // Assert: only the Gate finding on the empty Contract; no file finding anywhere
+    const rules = (JSON.parse(check.stdout) as { errors: { rule: string; file: string }[] }).errors;
+    expect(rules.filter((e) => e.file.includes(".work"))).toEqual([]);
+    expect(check.exitCode).toBe(1);
+    expect(status.exitCode).toBe(0);
+    expect(JSON.parse(status.stdout)).toMatchObject({
+      data: { features: [{ feature: "alpha" }] },
+    });
+    expect(diff.exitCode).toBe(0);
+  });
+});

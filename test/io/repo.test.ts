@@ -483,3 +483,23 @@ describe("loadRepo — I/O limits and failures", () => {
     expect(repo.features[0]?.testSpec).toBeUndefined();
   });
 });
+
+describe("loadRepo ignores .continuum/.work/ (D36)", () => {
+  test("stray files and folders in the work folder give no finding and no feature", async () => {
+    // Arrange
+    const root = await repos.create({
+      ".continuum/config.yaml": "schemaVersion: 1\nlanguage: vi\n",
+      ".continuum/.work/.gitignore": "*\n",
+      ".continuum/.work/decision-draft.yaml": "not: [valid\n",
+      ".continuum/.work/contract.yaml": "x\n",
+      ".continuum/.work/features/x/contract.yaml": "x\n",
+    });
+
+    // Act
+    const repo = await loadRepo(root);
+
+    // Assert
+    expect(repo.errors).toEqual([]);
+    expect(repo.features).toEqual([]);
+  });
+});

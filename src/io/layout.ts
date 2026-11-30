@@ -12,6 +12,12 @@ const TEST_SPEC_FILE = "test-spec.yaml";
 export const continuumDir = (root: string): string => join(root, CONTINUUM_DIR);
 export const configPath = (root: string): string => join(continuumDir(root), CONFIG_FILE);
 export const featuresDir = (root: string): string => join(continuumDir(root), FEATURES_DIR);
+/**
+ * `.continuum/.work/`: Continuum's working files (decision drafts, commit and PR message files),
+ * never stored as Contract content (D36). Self-ignored by git; the loader never reads it.
+ */
+export const WORK_DIR_NAME = ".work";
+export const workDir = (root: string): string => join(continuumDir(root), WORK_DIR_NAME);
 export const featureDir = (root: string, id: string): string => join(featuresDir(root), id);
 
 export const contractPath = (root: string, id: string): string =>

@@ -395,3 +395,22 @@ describe("continuum step update — merge in progress (H6)", () => {
     expect(result.envelope.errors.map((e) => e.rule)).toEqual(["usage/unknown-feature"]);
   });
 });
+
+describe("continuum step — the work folder (D36)", () => {
+  test("a move that writes the state also creates .continuum/.work/", async () => {
+    const root = await repoAt("elicit");
+
+    const result = await json(root, ["step", "alpha", "decompose"]);
+
+    expect(result.exitCode).toBe(0);
+    expect(await read(root, ".continuum/.work/.gitignore")).toBe("*\n");
+  });
+
+  test("a move to the current Step writes nothing", async () => {
+    const root = await repoAt("elicit");
+
+    await json(root, ["step", "alpha", "elicit"]);
+
+    await expect(read(root, ".continuum/.work/.gitignore")).rejects.toThrow();
+  });
+});
