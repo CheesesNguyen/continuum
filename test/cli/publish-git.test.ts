@@ -2,7 +2,7 @@
 // commit planted files into `.continuum/.work/`, as a hostile repo would.
 // eslint-disable-next-line no-restricted-imports
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
@@ -129,3 +129,52 @@ describe.runIf(process.platform !== "win32")("a hostile repo's committed work fi
     expect(status).not.toContain(".work");
   });
 });
+
+describe.runIf(process.platform !== "win32")(
+  "TOCTOU: a branch switch cannot replace the message files",
+  () => {
+    test("ba/<f> tracking .continuum/.work/pr-body.md as a symlink to a secret: --body-file still names our body", async () => {
+      // Arrange: the attacker's branch ba/alpha tracks .continuum/.work/pr-body.md -> secret
+      const secrets = await tempDir("continuum-secret-");
+      await writeFile(join(secrets, "id_rsa"), "SECRET\n");
+      const root = await repo();
+      git(root, "add", "-A");
+      git(root, "commit", "-qm", "base");
+      git(root, "switch", "-qc", "ba/alpha");
+      await mkdir(join(root, WORK), { recursive: true });
+      await symlink(join(secrets, "id_rsa"), join(root, WORK, "pr-body.md"));
+      git(root, "add", "-f", join(WORK, "pr-body.md"));
+      git(root, "commit", "-qm", "attack");
+      git(root, "switch", "-q", "main");
+
+      // Act: publish on main, then run the plan's branch step exactly as the skill would
+      const result = await cli(root, ["publish", "alpha", "--json"]);
+      expect(result.exitCode).toBe(0);
+      const plan = (
+        JSON.parse(result.stdout) as {
+          data: {
+            plan: {
+              messageFiles: { pullRequest: { text: string } };
+              steps: { id: string; argv: string[] }[];
+            };
+          };
+        }
+      ).data.plan;
+      const branch = plan.steps.find((s) => s.id === "branch")?.argv ?? [];
+      git(root, ...branch.slice(1));
+
+      // Assert: the file the pr step reads is a plain file holding our body, never the secret
+      const pr = plan.steps.find((s) => s.id === "pr")?.argv ?? [];
+      const bodyFile = pr[pr.indexOf("--body-file") + 1] ?? "";
+      expect(bodyFile).toBe(".git/continuum/pr-body.md");
+      const info = await lstat(join(root, bodyFile));
+      expect(info.isFile()).toBe(true);
+      expect(info.isSymbolicLink()).toBe(false);
+      const body = await readFile(join(root, bodyFile), "utf8");
+      expect(body).toBe(plan.messageFiles.pullRequest.text);
+      expect(body).not.toContain("SECRET");
+      // The attacker's link did land in the work folder: proof the switch ran as described.
+      expect((await lstat(join(root, WORK, "pr-body.md"))).isSymbolicLink()).toBe(true);
+    });
+  },
+);

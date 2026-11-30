@@ -50,8 +50,7 @@ Decision. A Decision without a reason is not a Decision.
 
 Steps:
 
-1. Write the draft with the file-write tool to `.continuum/.work/decision-draft.yaml` (the scratch folder where the CLI also keeps
-   its message files; it is never committed). Reuse this one path for every draft, overwriting the
+1. Write the draft with the file-write tool to `.continuum/.work/decision-draft.yaml` (a scratch folder that is never committed). Reuse this one path for every draft, overwriting the
    last one. Never put a draft anywhere else under `.continuum/`: the CLI reads every `.yaml` there. Never paste the BA's words into a command line.
 2. Run `continuum decision add <feature> --input .continuum/.work/decision-draft.yaml --json`. It adds the ID, `createdAt`,
    `feature` and `schemaVersion`, and writes `decisions/DEC-YYYYMMDD-xxxx.yaml`.

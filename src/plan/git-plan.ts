@@ -30,16 +30,25 @@ const BRANCH_PREFIX = "ba/";
 const REMOTE = "origin";
 const REMOTE_HEAD = "origin/HEAD";
 /**
- * Continuum's working files, repo-relative (D36): Claude Code refuses writes under `.git/`, so
- * they live in `.continuum/.work/`, which the CLI creates with a self-ignoring `.gitignore`.
- * Plans never stage it, and the loader never reads it.
+ * The agent's working folder, repo-relative (D36): Claude Code refuses agent writes under
+ * `.git/`, so Decision drafts live in `.continuum/.work/`, which the CLI creates with a
+ * self-ignoring `.gitignore`. Plans never stage it, and the loader never reads it.
  */
 export const WORK_DIR = ".continuum/.work";
-export const COMMIT_MESSAGE_PATH = `${WORK_DIR}/commit-message.txt`;
-export const PR_BODY_PATH = `${WORK_DIR}/pr-body.md`;
 /** Where a skill writes a Decision draft before `decision add --input` (by convention). */
 export const DECISION_DRAFT_PATH = `${WORK_DIR}/decision-draft.yaml`;
 const WORK_PREFIX = `${WORK_DIR}/`;
+const MESSAGE_DIR = "continuum";
+
+/**
+ * The publish plan's message files (D36, amended): under `<gitDir>/continuum/`, because a
+ * branch switch overwrites ignored work-tree files but never writes inside the git dir. The
+ * CLI writes them itself. `gitDir` is relative to the repo root with `/` separators.
+ */
+export function messageFilePaths(gitDir: string): { commit: string; body: string } {
+  const dir = `${gitDir}/${MESSAGE_DIR}`;
+  return { commit: `${dir}/commit-message.txt`, body: `${dir}/pr-body.md` };
+}
 const WITH_GH_CREDENTIALS = ["git", "-c", "credential.helper=", "-c", GH_CREDENTIAL_HELPER];
 
 export function isSafeArgument(value: string): boolean {
@@ -130,6 +139,8 @@ export interface PublishPlanInput {
   readonly open: OpenCounts;
   /** Repo-relative paths of config.yaml and every file in the feature folder. */
   readonly files: readonly string[];
+  /** The git dir, relative to the repo root with `/` separators (`.git` or a worktree's). */
+  readonly gitDir: string;
 }
 
 function publishSteps(branch: string, title: string, files: readonly string[], paths: Paths) {
@@ -167,7 +178,7 @@ export function buildPublishPlan(
 ): PublishPlan | { readonly unsafe: readonly string[] } {
   const { feature, version } = input;
   const branch = branchOf(feature);
-  const paths = { commit: COMMIT_MESSAGE_PATH, body: PR_BODY_PATH };
+  const paths = messageFilePaths(input.gitDir);
   // The work folder is never staged (D36).
   const files = input.files.filter((file) => !file.startsWith(WORK_PREFIX)).sort();
   const plan: PublishPlan = {

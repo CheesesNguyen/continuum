@@ -44,9 +44,10 @@ Each step is `{ id, argv, skipIf?, ifFails? }`.
    exception in single quotes: `'credential.helper=!gh auth git-credential'`. Add nothing: no
    `&&`, `;`, `|`, redirection, `cd`, `$(…)` or environment variable.
 4. **Never write the message files.** The CLI has already written every `messageFiles` entry
-   (`written: true`) at its `path`, and the steps read them from there. Do not create, edit or
-   open those files, and never write anything else into `.continuum/.work/` except a Decision
-   draft. If a command refuses with `plan/unsafe-path`, see the failure section below.
+   (`written: true`) at its `path`, inside the git dir (for example `.git/continuum/pr-body.md`),
+   and the steps read them from there. Do not create, edit or open those files. The only file
+   you write in `.continuum/.work/` is a Decision draft. If a command refuses with
+   `plan/unsafe-path`, see the failure section below.
 5. **One command per call**, run from the repo root.
 6. **Never** add `-u`, `--force`, `--no-verify` or any other option, never run a git or gh
    command that is not in a plan, and never ask the BA to run one.
@@ -88,12 +89,13 @@ what did not happen and what it means for their work. Show raw git output only i
 
 In every case the Contract edits stay in the working folder. Nothing is lost.
 
-**`plan/unsafe-path` from `start`, `step`, `publish` or `decision add`:** something in
-`.continuum/.work/` is a link, a folder or tracked by git, so the CLI refused and wrote nothing.
-Tell the BA, in substance: "A working file Continuum uses is set up in a way that is not safe,
-so I stopped; a DEV must clean up the `.continuum/.work` folder (remove the link, or take the
-tracked file out of git with `git rm --cached`)." Then stop. Never delete, move or replace
-anything in `.continuum/.work/` yourself, and never run that git command yourself.
+**`plan/unsafe-path` from `start`, `step`, `publish` or `decision add`:** a working file
+Continuum uses is a link, a folder or tracked by git, either in `.continuum/.work/` or in the
+git dir's `continuum/` folder (for `publish`, the message files), so the CLI refused and wrote
+nothing. Tell the BA, in substance: "A working file Continuum uses is set up in a way that is
+not safe, so I stopped; a DEV must clean up the folder the message names (remove the link, or
+take the tracked file out of git with `git rm --cached`)." Then stop. Never delete, move or
+replace anything in either folder yourself, and never run that git command yourself.
 
 ## Login and sandbox
 

@@ -4,13 +4,12 @@ import {
   buildMergeFinishPlan,
   buildPublishPlan,
   buildSyncPlan,
-  COMMIT_MESSAGE_PATH,
   DECISION_DRAFT_PATH,
   GH_CREDENTIAL_HELPER,
   isDerivedArgumentSafe,
   isSafeArgument,
+  messageFilePaths,
   planText,
-  PR_BODY_PATH,
   unsafeArguments,
   WORK_DIR,
 } from "../../src/plan/git-plan.ts";
@@ -80,6 +79,7 @@ const input = (overrides: Partial<PublishPlanInput> = {}): PublishPlanInput => (
   decisions: [],
   open: { escalations: 0, defects: 2 },
   files: FILES,
+  gitDir: ".git",
   ...overrides,
 });
 
@@ -116,7 +116,7 @@ describe("publish plan", () => {
       {
         id: "commit",
         skipIf: ["git", "diff", "--cached", "--quiet"],
-        argv: ["git", "commit", "-F", ".continuum/.work/commit-message.txt"],
+        argv: ["git", "commit", "-F", ".git/continuum/commit-message.txt"],
       },
       {
         id: "push",
@@ -143,7 +143,7 @@ describe("publish plan", () => {
           "--title",
           "password-reset/v2",
           "--body-file",
-          ".continuum/.work/pr-body.md",
+          ".git/continuum/pr-body.md",
         ],
         ifFails: ["gh", "pr", "view", "ba/password-reset", "--json", "url", "--json", "state"],
       },
@@ -157,15 +157,15 @@ describe("publish plan", () => {
     expect(plan.files.every((file) => file.startsWith(".continuum/"))).toBe(true);
   });
 
-  test("the commit message and PR body travel only in messageFiles, in .continuum/.work/ (D36)", () => {
+  test("the commit message and PR body travel only in messageFiles, under <gitdir>/continuum/ (D36 amended)", () => {
     const plan = planOf();
 
     expect(plan.messageFiles.commit).toEqual({
-      path: ".continuum/.work/commit-message.txt",
+      path: ".git/continuum/commit-message.txt",
       text: "docs: publish password-reset Contract v2\n",
       written: true,
     });
-    expect(plan.messageFiles.pullRequest.path).toBe(".continuum/.work/pr-body.md");
+    expect(plan.messageFiles.pullRequest.path).toBe(".git/continuum/pr-body.md");
     expect(plan.messageFiles.pullRequest.written).toBe(true);
     const elements = elementsOf(plan);
     expect(elements).not.toContain(plan.messageFiles.commit.text);
@@ -181,10 +181,7 @@ describe("publish plan", () => {
     expect(plan.steps.find((s) => s.id === "stage")?.argv).not.toContain(
       ".continuum/.work/decision-draft.yaml",
     );
-    expect(elementsOf(plan).filter((e) => e.startsWith(".continuum/.work/"))).toEqual([
-      ".continuum/.work/commit-message.txt",
-      ".continuum/.work/pr-body.md",
-    ]);
+    expect(elementsOf(plan).filter((e) => e.startsWith(".continuum/.work/"))).toEqual([]);
   });
 
   test("a first version names v1, and the retry and second-PR guards are present", () => {
@@ -396,9 +393,9 @@ describe("planText", () => {
     const text = planText(planOf());
 
     expect(text).toContain(
-      "  commit: git commit -F .continuum/.work/commit-message.txt (skip if: git diff --cached --quiet)\n",
+      "  commit: git commit -F .git/continuum/commit-message.txt (skip if: git diff --cached --quiet)\n",
     );
-    expect(text).toContain("  written by continuum: .continuum/.work/pr-body.md\n");
+    expect(text).toContain("  written by continuum: .git/continuum/pr-body.md\n");
   });
 });
 
@@ -407,9 +404,9 @@ describe("no derived argument starts with - (L1)", () => {
     expect(isDerivedArgumentSafe("-x")).toBe(false);
     expect(isDerivedArgumentSafe("--upload-pack=evil")).toBe(false);
     expect(isDerivedArgumentSafe("a b")).toBe(false);
-    expect(isDerivedArgumentSafe(".continuum/.work/pr-body.md")).toBe(true);
+    expect(isDerivedArgumentSafe(".git/continuum/pr-body.md")).toBe(true);
     expect(isDerivedArgumentSafe("ba/password-reset")).toBe(true);
-    expect(isDerivedArgumentSafe(".continuum/.work/commit-message.txt")).toBe(true);
+    expect(isDerivedArgumentSafe(".git/continuum/commit-message.txt")).toBe(true);
   });
 
   test("a staged file starting with - is refused", () => {
@@ -490,11 +487,42 @@ describe("merge plans (H6)", () => {
   });
 });
 
-describe("work folder paths (D36)", () => {
-  test("WORK_DIR is .continuum/.work and the message files sit directly in it", () => {
+describe("working file paths (D36, amended)", () => {
+  test("decision drafts stay in .continuum/.work; message files go under <gitdir>/continuum/", () => {
     expect(WORK_DIR).toBe(".continuum/.work");
-    expect(COMMIT_MESSAGE_PATH).toBe(`${WORK_DIR}/commit-message.txt`);
-    expect(PR_BODY_PATH).toBe(`${WORK_DIR}/pr-body.md`);
     expect(DECISION_DRAFT_PATH).toBe(`${WORK_DIR}/decision-draft.yaml`);
+    expect(messageFilePaths(".git")).toEqual({
+      commit: ".git/continuum/commit-message.txt",
+      body: ".git/continuum/pr-body.md",
+    });
+  });
+
+  test("a linked worktree's git dir names the message files", () => {
+    const plan = planOf({ gitDir: "../main/.git/worktrees/wt" });
+
+    expect(plan.messageFiles.commit.path).toBe(
+      "../main/.git/worktrees/wt/continuum/commit-message.txt",
+    );
+    expect(plan.steps.find((s) => s.id === "commit")?.argv).toContain(
+      "../main/.git/worktrees/wt/continuum/commit-message.txt",
+    );
+    expect(plan.steps.find((s) => s.id === "pr")?.argv).toContain(
+      "../main/.git/worktrees/wt/continuum/pr-body.md",
+    );
+  });
+
+  test("a git dir path outside the class is plan/unsafe-argument with the offending paths", () => {
+    expect(buildPublishPlan(input({ gitDir: "../my repo/.git" }))).toEqual({
+      unsafe: [
+        "../my repo/.git/continuum/commit-message.txt",
+        "../my repo/.git/continuum/pr-body.md",
+      ],
+    });
+  });
+
+  test("a git dir starting with - is refused", () => {
+    expect(buildPublishPlan(input({ gitDir: "-c" }))).toEqual({
+      unsafe: ["-c/continuum/commit-message.txt", "-c/continuum/pr-body.md"],
+    });
   });
 });

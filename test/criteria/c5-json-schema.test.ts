@@ -166,6 +166,7 @@ function publishPlanFixture(): unknown {
     decisions: [],
     open: { escalations: 0, defects: 0 },
     files: [".continuum/config.yaml", ".continuum/features/password-reset/contract.yaml"],
+    gitDir: ".git",
   });
   return JSON.parse(JSON.stringify(plan));
 }

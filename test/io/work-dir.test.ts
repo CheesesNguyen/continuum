@@ -3,12 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import * as atomicWrite from "../../src/io/atomic-write.ts";
-import {
-  ensureWorkDir,
-  WORK_GITIGNORE_TEXT,
-  workInputProblem,
-  writeWorkFile,
-} from "../../src/io/work-dir.ts";
+import { ensureWorkDir, WORK_GITIGNORE_TEXT, workInputProblem } from "../../src/io/work-dir.ts";
 import { tempRepos } from "../helpers/temp-repo.ts";
 
 // D36: Continuum's working files (decision drafts, commit and PR message files) live in
@@ -58,7 +53,7 @@ describe("ensureWorkDir (D36)", () => {
   });
 
   test("always owns the .gitignore: different content is overwritten with *", async () => {
-    const root = await repos.create({ [`${WORK}/.gitignore`]: "!pr-body.md\n" });
+    const root = await repos.create({ [`${WORK}/.gitignore`]: "!decision-draft.yaml\n" });
 
     expect(await ensureWorkDir(root)).toEqual({ kind: "ready", created: [`${WORK}/.gitignore`] });
     expect(await read(root, `${WORK}/.gitignore`)).toBe("*\n");
@@ -149,13 +144,13 @@ describe("ensureWorkDir — races and failures", () => {
 // --- Security: every work file must be a plain, untracked file -----------------------------
 
 describe.runIf(process.platform !== "win32")("ensureWorkDir refuses unsafe work files", () => {
-  test("a symlinked pr-body.md is refused and listed; its target is never touched", async () => {
+  test("a symlinked decision-draft.yaml is refused and listed; its target is never touched", async () => {
     // Arrange
     const root = await repos.create();
     const outside = await outsideDir();
     await writeFile(join(outside, "id_rsa"), "SECRET\n");
     await mkdir(join(root, WORK), { recursive: true });
-    await symlink(join(outside, "id_rsa"), join(root, WORK, "pr-body.md"));
+    await symlink(join(outside, "id_rsa"), join(root, WORK, "decision-draft.yaml"));
 
     // Act
     const result = await ensureWorkDir(root);
@@ -163,21 +158,21 @@ describe.runIf(process.platform !== "win32")("ensureWorkDir refuses unsafe work 
     // Assert
     expect(result).toEqual({
       kind: "unsafe",
-      message: `${WORK}/pr-body.md is not a plain file (a symlink, folder or special file); working files must be plain files`,
+      message: `${WORK}/decision-draft.yaml is not a plain file (a symlink, folder or special file); working files must be plain files`,
     });
     expect(await readFile(join(outside, "id_rsa"), "utf8")).toBe("SECRET\n");
   });
 
   test("every non-plain work file is listed, sorted", async () => {
     const root = await repos.create();
-    await mkdir(join(root, WORK, "commit-message.txt"), { recursive: true });
+    await mkdir(join(root, WORK, ".gitignore"), { recursive: true });
     await symlink("/dev/null", join(root, WORK, "decision-draft.yaml"));
 
     const result = await ensureWorkDir(root);
 
     expect(result).toMatchObject({ kind: "unsafe" });
     expect(result.kind === "unsafe" && result.message).toContain(
-      `${WORK}/commit-message.txt, ${WORK}/decision-draft.yaml are not plain files`,
+      `${WORK}/.gitignore, ${WORK}/decision-draft.yaml are not plain files`,
     );
   });
 
@@ -194,63 +189,11 @@ describe.runIf(process.platform !== "win32")("ensureWorkDir refuses unsafe work 
   test("nothing is written when a check fails", async () => {
     const root = await repos.create();
     await mkdir(join(root, WORK), { recursive: true });
-    await symlink("/dev/null", join(root, WORK, "pr-body.md"));
+    await symlink("/dev/null", join(root, WORK, "decision-draft.yaml"));
 
     await ensureWorkDir(root);
 
-    expect(await readdir(join(root, WORK))).toEqual(["pr-body.md"]);
-  });
-});
-
-describe("writeWorkFile (the CLI writes the message files itself)", () => {
-  test("creates a plain file with exactly the text", async () => {
-    const root = await repos.create();
-    await ensureWorkDir(root);
-
-    expect(await writeWorkFile(root, `${WORK}/pr-body.md`, "body\n")).toBeUndefined();
-    expect(await read(root, `${WORK}/pr-body.md`)).toBe("body\n");
-  });
-
-  test("replaces an old plain file", async () => {
-    const root = await repos.create({ [`${WORK}/commit-message.txt`]: "old\n" });
-
-    await writeWorkFile(root, `${WORK}/commit-message.txt`, "new\n");
-
-    expect(await read(root, `${WORK}/commit-message.txt`)).toBe("new\n");
-  });
-
-  test.runIf(process.platform !== "win32")(
-    "refuses a symlink in place of the file and leaves its target alone",
-    async () => {
-      const root = await repos.create();
-      const outside = await outsideDir();
-      await writeFile(join(outside, "target"), "KEEP\n");
-      await mkdir(join(root, WORK), { recursive: true });
-      await symlink(join(outside, "target"), join(root, WORK, "pr-body.md"));
-
-      const problem = await writeWorkFile(root, `${WORK}/pr-body.md`, "x\n");
-
-      expect(problem).toContain(`${WORK}/pr-body.md is not a plain file`);
-      expect(await readFile(join(outside, "target"), "utf8")).toBe("KEEP\n");
-    },
-  );
-
-  test.runIf(process.platform !== "win32")("refuses a symlinked work folder", async () => {
-    const root = await repos.create({ ".continuum/config.yaml": "x\n" });
-    const outside = await outsideDir();
-    await symlink(outside, join(root, WORK));
-
-    expect(await writeWorkFile(root, `${WORK}/pr-body.md`, "x\n")).toContain(
-      `${WORK} is a symlink`,
-    );
-    expect(await readdir(outside)).toEqual([]);
-  });
-
-  test("refuses a folder in place of the file", async () => {
-    const root = await repos.create();
-    await mkdir(join(root, WORK, "pr-body.md"), { recursive: true });
-
-    expect(await writeWorkFile(root, `${WORK}/pr-body.md`, "x\n")).toContain("is not a plain file");
+    expect(await readdir(join(root, WORK))).toEqual(["decision-draft.yaml"]);
   });
 });
 
@@ -290,11 +233,10 @@ describe("workInputProblem (decision add --input)", () => {
 
   test.runIf(process.platform !== "win32")("an unsafe folder is reported first", async () => {
     const root = await repos.create();
-    await mkdir(join(root, WORK), { recursive: true });
-    await symlink("/dev/null", join(root, WORK, "pr-body.md"));
+    await mkdir(join(root, WORK, ".gitignore"), { recursive: true });
 
     expect(await workInputProblem(root, join(root, WORK, "decision-draft.yaml"))).toContain(
-      `${WORK}/pr-body.md is not a plain file`,
+      `${WORK}/.gitignore is not a plain file`,
     );
   });
 });

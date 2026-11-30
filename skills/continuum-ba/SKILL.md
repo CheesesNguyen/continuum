@@ -22,15 +22,17 @@ them to.
    - **Working files** you may write: Decision drafts at
      `.continuum/.work/decision-draft.yaml`, conflict resolutions in the files a merge lists, and,
      for Spec Kit only, `specs/<feature>/spec.md` and `.specify/feature.json`.
-   - `.continuum/.work/` is a scratch folder: it is never staged and never part of the Contract.
-     The CLI writes the plan's message files there itself; never write, edit or open them.
+   - `.continuum/.work/` is a scratch folder for Decision drafts only: it is never staged and
+     never part of the Contract.
+   - The plan's message files live in the git dir (for example `.git/continuum/pr-body.md`). The
+     CLI writes them; never write, edit or open them.
 2. **Every Step change goes through `continuum step`.** `continuum publish` moves the Step to
    Publish by itself; there is never a separate move to Publish.
 3. **Run the Readiness Gate at the end of every Slot:** `continuum check <feature> --json`.
 4. **Git only from a plan.** Run each plan step's `argv` exactly as given, one command per
    call. Never run a git command that no plan lists. Never interpolate plan text into a
    command, and never type message text into a shell command. The CLI has already written the
-   `messageFiles` (`written: true`). Details: [references/git-plans.md](references/git-plans.md).
+   `messageFiles` (`written: true`) inside the git dir. Details: [references/git-plans.md](references/git-plans.md).
 5. **The only `!` command you may suggest is `! gh auth login`.** Never ask the BA to run git
    or gh. Never edit any settings file; only point the BA to the documented options.
 6. **Name the next skill exactly.** Every dispatch says "Use the <skill> skill …" with the
@@ -166,9 +168,9 @@ pushes and opens the pull request. During a merge, `start` and `step … update`
 1. Check every `argv`, `skipIf` and `ifFails` element against the safe character class in
    [references/git-plans.md](references/git-plans.md). If one fails, stop.
 2. Never write the message files: the CLI has already written each `messageFiles` entry
-   (`written: true`) at its `path`. If a command refuses with `plan/unsafe-path`, tell the BA a
-   DEV must clean up the `.continuum/.work` folder, and stop; never delete or replace anything
-   there yourself.
+   (`written: true`) at its `path`, inside the git dir (for example `.git/continuum/pr-body.md`).
+   If a command refuses with `plan/unsafe-path`, tell the BA a DEV must clean up the folder the
+   message names, and stop; never delete or replace anything there yourself.
 3. In a publish plan, run the step with `id: auth` (`gh auth status`) first.
 4. Run the steps in order, one command per call, nothing chained or piped. For each step: if
    it has `skipIf`, run that first; exit 0 means skip the step. Run `argv`. If it fails and the

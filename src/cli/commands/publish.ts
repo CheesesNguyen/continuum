@@ -10,7 +10,9 @@ import {
   recordGateResult,
   writeBaState,
 } from "../../io/state.ts";
-import { writeWorkFile } from "../../io/work-dir.ts";
+import { findGitDir } from "../../io/git-dir.ts";
+import { writeMessageFile } from "../../io/message-files.ts";
+import { ensureWorkDir } from "../../io/work-dir.ts";
 import { stringifyYaml } from "../../io/yaml.ts";
 import type { PublishPlanInput } from "../../plan/git-plan.ts";
 import { buildPublishPlan, planText } from "../../plan/git-plan.ts";
@@ -223,11 +225,12 @@ function planFiles(feature: LoadedFeature, extra: readonly string[]): string[] {
 const OPEN_STATUS = "open";
 
 /** The plan input for publishing (or retrying) `version` of `feature`. */
-function planInput(
+async function planInput(
+  root: string,
   feature: LoadedFeature,
   version: ContractVersion,
   extra: readonly string[],
-): PublishPlanInput {
+): Promise<PublishPlanInput> {
   const number = versionNumber(version.version);
   const history = feature.versions.map((source) => source.value);
   const isOpen = (source: { readonly value: { readonly status: string } }) =>
@@ -242,16 +245,21 @@ function planInput(
       defects: feature.defects.filter(isOpen).length,
     },
     files: planFiles(feature, extra),
+    gitDir: await findGitDir(root),
   };
 }
 
 /**
- * Writes the plan's message files (security: the CLI, never the skill, and never through a
- * link), after checking `.continuum/.work/`. Returns why it was refused, or undefined.
+ * Writes the plan's message files under `<gitdir>/continuum/` (D36, amended; security: the CLI,
+ * never the skill, never through a link, and out of reach of the plan's own branch switch),
+ * after checking `.continuum/.work/`, where drafts live. Returns why it was refused, or
+ * undefined.
  */
 async function writeMessageFiles(root: string, plan: PublishPlan): Promise<string | undefined> {
+  const work = await ensureWorkDir(root);
+  if (work.kind === "unsafe") return work.message;
   for (const file of [plan.messageFiles.commit, plan.messageFiles.pullRequest]) {
-    const problem = await writeWorkFile(root, file.path, file.text);
+    const problem = await writeMessageFile(root, file.path, file.text);
     if (problem !== undefined) return problem;
   }
   return undefined;
@@ -259,9 +267,9 @@ async function writeMessageFiles(root: string, plan: PublishPlan): Promise<strin
 
 /**
  * The publish plan, or exit 3 after writing the error, with no plan: `plan/unsafe-argument`
- * when an argument fails the character test, `plan/unsafe-path` when `.continuum/.work/` (D36) is
- * a symlink or not a folder, a work file there is not a plain file, or git tracks anything in
- * it. The folder, its self-ignoring `.gitignore` and both message files are written here.
+ * when an argument (a message path under the git dir included) fails the character test,
+ * `plan/unsafe-path` when `.continuum/.work/` fails its checks or `<gitdir>/continuum/` or a
+ * message file is a link or not a folder or plain file. Both message files are written here.
  */
 async function planOrRefuse(
   root: string,
@@ -314,7 +322,7 @@ async function publishUnchanged(job: Publishing, unchanged: Unchanged): Promise<
   const { root, feature, state, output } = job;
   // The draft equals the latest version, so there is one.
   const latest = latestVersion(feature.versions.map((source) => source.value)) as ContractVersion;
-  const plan = await planOrRefuse(root, planInput(feature, latest, []), output);
+  const plan = await planOrRefuse(root, await planInput(root, feature, latest, []), output);
   if (typeof plan === "number") return plan;
   const from = state?.currentStep as BaStep | undefined;
   const move = state !== undefined && publishMove(from) === "move" ? from : undefined;
@@ -334,7 +342,7 @@ async function publishUnchanged(job: Publishing, unchanged: Unchanged): Promise<
 async function publishNew(job: Publishing, version: ContractVersion): Promise<number> {
   const { root, feature, state, output } = job;
   const extra = [`${feature.dir}/versions/${version.version}.yaml`, baStateFile(feature.id)];
-  const plan = await planOrRefuse(root, planInput(feature, version, extra), output);
+  const plan = await planOrRefuse(root, await planInput(root, feature, version, extra), output);
   if (typeof plan === "number") return plan;
   const unsafe = await checkStateDir(root, feature.id, output);
   if (unsafe !== undefined) return unsafe;
