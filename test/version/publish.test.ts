@@ -7,6 +7,7 @@ import {
   buildVersion,
   decisionHash,
   publishedDecisions,
+  utcSeconds,
   versionHash,
 } from "../../src/version/publish.ts";
 
@@ -217,5 +218,12 @@ describe("buildVersion", () => {
     published({ contract: frozen, decisions });
 
     expect(decisions.map((d) => d.id)).toEqual(["DEC-20261129-bbbb", "DEC-20261129-aaaa"]);
+  });
+});
+
+describe("utcSeconds (L3: one clock truncation)", () => {
+  test("cuts an instant to the second in UTC", () => {
+    expect(utcSeconds(new Date("2026-11-30T09:15:30.999Z"))).toBe("2026-11-30T09:15:30Z");
+    expect(utcSeconds(new Date("2026-11-30T09:15:30.000Z"))).toBe("2026-11-30T09:15:30Z");
   });
 });

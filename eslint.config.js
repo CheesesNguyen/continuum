@@ -80,4 +80,49 @@ export default tseslint.config(
       },
     ]),
   },
+  {
+    files: ["src/workflow/**/*.ts"],
+    rules: restrict(
+      [...NETWORK_AND_BUN, ...IO_MODULES],
+      [{ group: ["**/io/**", "**/cli/**"], message: "Pure layer: no I/O or CLI imports." }],
+    ),
+  },
+  {
+    files: ["src/plan/**/*.ts"],
+    rules: restrict(
+      [...NETWORK_AND_BUN, ...IO_MODULES],
+      [{ group: ["**/io/**", "**/cli/**"], message: "Pure layer: no I/O or CLI imports." }],
+    ),
+  },
+  {
+    files: ["src/adapters/**/*.ts"],
+    rules: restrict(
+      [...NETWORK_AND_BUN, ...IO_MODULES],
+      [
+        {
+          group: [
+            "**/io/**",
+            "**/cli/**",
+            "**/schemas/**",
+            "**/gate/**",
+            "**/diff/**",
+            "**/ids/**",
+            "**/version/**",
+            "**/ready/**",
+            "**/render/**",
+            "**/workflow/**",
+            "**/plan/**",
+          ],
+          message: "adapters/ is wiring only: it imports embedded/ and nothing else.",
+        },
+      ],
+    ),
+  },
+  {
+    files: ["src/embedded/**/*.ts"],
+    rules: restrict(
+      [...NETWORK_AND_BUN, ...IO_MODULES],
+      [{ group: ["**"], message: "embedded/ is generated text and imports nothing." }],
+    ),
+  },
 );

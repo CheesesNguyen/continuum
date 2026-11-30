@@ -18,6 +18,10 @@ Commands:
   init [options]                        Create .continuum/config.yaml and, with
                                         --feature, a Contract skeleton; never
                                         overwrites a file
+  start [options] <feature>             Start or resume the BA Workflow on a
+                                        feature at the elicit Step
+  step [options] <feature> <step>       Move the BA Workflow of a feature to
+                                        another Step, if the move is legal
   check [options] [feature]             Validate .continuum/ (YAML, schemas,
                                         integrity, version chain), then run the
                                         Readiness Gate; read-only
@@ -32,6 +36,11 @@ Commands:
   diff [options] <feature> [from] [to]  Classify each difference between two
                                         Contract Versions as Change or
                                         Clarification; read-only
+  decision                              Record Decisions
+  slots [options]                       Show which skill serves each Slot: a
+                                        team binding from config.yaml, or the
+                                        Base Skill; read-only
+  install                               Install Continuum into a Host Agent
   schema                                Work with the protocol's JSON Schemas
 
 Exit codes:
@@ -91,7 +100,48 @@ Options:
 
 The Readiness Gate need not pass: its result is recorded in the version. A draft
 equal to the latest version publishes nothing and exits 0. Refuses (exit 2)
-while config.yaml or any file of this feature is invalid.
+while config.yaml or any file of this feature is invalid. Moves the BA Step to
+publish; refuses (exit 3) from elicit, which must go through decompose first.
+`;
+
+const START_HELP = `Usage: continuum start [options] <feature>
+
+Start or resume the BA Workflow on a feature at the elicit Step
+
+Arguments:
+  feature                a kebab-case feature ID
+
+Options:
+  --language <language>  language for a new config.yaml (default: vi) (choices:
+                         "vi", "en")
+  --synced               the sync plan has run; create the files
+  --json                 write a { ok, data, errors } envelope on stdout
+  -h, --help             display help for command
+
+Without a BA state and without --synced, writes nothing and prints the sync plan
+to run first; then repeat with --synced. With --synced, creates config.yaml and
+the Contract skeleton when missing (never overwriting) and state/ba.yaml at
+elicit. With a BA state, reports its Step and changes nothing.
+`;
+
+const STEP_HELP = `Usage: continuum step [options] <feature> <step>
+
+Move the BA Workflow of a feature to another Step, if the move is legal
+
+Arguments:
+  feature     the feature
+  step        the Step to move to
+
+Options:
+  --synced    the sync plan has run (needed to enter update)
+  --json      write a { ok, data, errors } envelope on stdout
+  -h, --help  display help for command
+
+Steps: elicit, decompose, publish, resolve-review, update. Moving to the current
+Step changes nothing. Leaving decompose records the Readiness Gate result; it is
+never required. Entering update without --synced writes nothing and prints the
+sync plan to run first. Exits 2 when a file is invalid, 3 for a missing BA state
+or an illegal move.
 `;
 
 const STATUS_HELP = `Usage: continuum status [options] [feature]
@@ -133,6 +183,76 @@ table; an ai-inferred one has no effect. Exits 0 whatever the outcome; 2 when
 config.yaml or any file of this feature is invalid.
 `;
 
+const DECISION_HELP = `Usage: continuum decision [options] [command]
+
+Record Decisions
+
+Options:
+  -h, --help               display help for command
+
+Commands:
+  add [options] <feature>  Write one Decision file from a draft, with its ID and
+                           createdAt
+  help [command]           display help for command
+`;
+
+const DECISION_ADD_HELP = `Usage: continuum decision add [options] <feature>
+
+Write one Decision file from a draft, with its ID and createdAt
+
+Arguments:
+  feature         the feature the Decision belongs to
+
+Options:
+  --input <file>  the draft file, or - to read it from stdin
+  --json          write a { ok, data, errors } envelope on stdout
+  -h, --help      display help for command
+
+The draft is a Decision without schemaVersion, id, feature and createdAt, as YAML
+or JSON. The ID and createdAt come from the clock. Does not edit contract.yaml.
+Exits 0 when the Decision is recorded; 2 when the draft or a file is invalid;
+3 on a usage error or when no free ID is found.
+`;
+
+const SLOTS_HELP = `Usage: continuum slots [options]
+
+Show which skill serves each Slot: a team binding from config.yaml, or the Base
+Skill; read-only
+
+Options:
+  --json      write a { ok, data, errors } envelope on stdout
+  -h, --help  display help for command
+
+Slots are listed in the order elicit, decompose, resolve-review. Exits 0; 2
+when config.yaml is invalid.
+`;
+
+const INSTALL_HELP = `Usage: continuum install [options] [command]
+
+Install Continuum into a Host Agent
+
+Options:
+  -h, --help             display help for command
+
+Commands:
+  claude-code [options]  Install the Continuum skills and the AGENTS.md routing
+                         block for Claude Code
+  help [command]         display help for command
+`;
+
+const INSTALL_CLAUDE_CODE_HELP = `Usage: continuum install claude-code [options]
+
+Install the Continuum skills and the AGENTS.md routing block for Claude Code
+
+Options:
+  --json      write a { ok, data, errors } envelope on stdout
+  -h, --help  display help for command
+
+Writes only files: the skills under .claude/skills/, one block in AGENTS.md and,
+when CLAUDE.md exists, an @AGENTS.md line. Never writes .claude/settings.json.
+Refuses (exit 3, nothing written) to replace a file you changed.
+`;
+
 const SCHEMA_HELP = `Usage: continuum schema [options] [command]
 
 Work with the protocol's JSON Schemas
@@ -163,9 +283,16 @@ const CASES: readonly (readonly [string, readonly string[], string])[] = [
   ["the root", ["--help"], ROOT_HELP],
   ["init", ["init", "--help"], INIT_HELP],
   ["check", ["check", "--help"], CHECK_HELP],
+  ["start", ["start", "--help"], START_HELP],
+  ["step", ["step", "--help"], STEP_HELP],
   ["publish", ["publish", "--help"], PUBLISH_HELP],
   ["status", ["status", "--help"], STATUS_HELP],
   ["diff", ["diff", "--help"], DIFF_HELP],
+  ["decision", ["decision", "--help"], DECISION_HELP],
+  ["decision add", ["decision", "add", "--help"], DECISION_ADD_HELP],
+  ["slots", ["slots", "--help"], SLOTS_HELP],
+  ["install", ["install", "--help"], INSTALL_HELP],
+  ["install claude-code", ["install", "claude-code", "--help"], INSTALL_CLAUDE_CODE_HELP],
   ["schema", ["schema", "--help"], SCHEMA_HELP],
   ["schema export", ["schema", "export", "--help"], SCHEMA_EXPORT_HELP],
 ];

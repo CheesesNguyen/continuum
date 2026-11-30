@@ -5,6 +5,7 @@ import { ContractVersion } from "./contract-version.ts";
 import { Decision } from "./decision.ts";
 import { Defect } from "./defect.ts";
 import { Escalation } from "./escalation.ts";
+import { GitPlan } from "./git-plan.ts";
 import { SignoffRecord } from "./signoff.ts";
 import { TestSpec } from "./test-spec.ts";
 import { WorkflowState } from "./workflow-state.ts";
@@ -34,4 +35,9 @@ export const SCHEMA_REGISTRY: readonly SchemaEntry[] = Object.freeze([
   entry("WorkflowState", WorkflowState, "state/<role>.yaml: one Role's Workflow progress"),
   entry("ContractVersion", ContractVersion, "versions/v<N>.yaml: a published Contract Version"),
   entry("Config", Config, ".continuum/config.yaml: repo-wide settings"),
+  entry(
+    "GitPlan",
+    GitPlan,
+    "publish and sync plans the CLI emits for the BA Workflow Skill to run; never stored",
+  ),
 ]);

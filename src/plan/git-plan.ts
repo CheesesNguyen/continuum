@@ -1,0 +1,161 @@
+import type { ContractVersion } from "../schemas/contract-version.ts";
+import type { Decision } from "../schemas/decision.ts";
+import type { GitPlan, GitPlanStep, PublishPlan, SyncPlan } from "../schemas/git-plan.ts";
+import { SAFE_ARGUMENT_SOURCE } from "../schemas/git-plan.ts";
+import type { OpenCounts } from "./pr-body.ts";
+import { prBody } from "./pr-body.ts";
+
+// The publish plan and the sync plan (F4, D3, D25, ADR-0007). Pure functions of the repo files:
+// the CLI never runs git; the BA Workflow Skill runs these steps with git and gh. Free text
+// (commit message, PR body) travels only in `messageFiles`, which the skill writes with its
+// file tool; argv holds only names that pass the character test (H7).
+
+/**
+ * The one argv element allowed outside the character class (H1): with an empty
+ * `credential.helper=` before it, `gh` is git's only credential helper for one command. Plain
+ * HTTPS git has no usable credentials headless (SPIKES (a)). Never holds derived text.
+ */
+export const GH_CREDENTIAL_HELPER = "credential.helper=!gh auth git-credential";
+
+const SAFE_ARGUMENT = new RegExp(SAFE_ARGUMENT_SOURCE);
+const BRANCH_PREFIX = "ba/";
+const REMOTE = "origin";
+const REMOTE_HEAD = "origin/HEAD";
+const MESSAGE_DIR = "continuum";
+const COMMIT_MESSAGE_FILE = "commit-message.txt";
+const PR_BODY_FILE = "pr-body.md";
+const WITH_GH_CREDENTIALS = ["git", "-c", "credential.helper=", "-c", GH_CREDENTIAL_HELPER];
+
+export function isSafeArgument(value: string): boolean {
+  return value === GH_CREDENTIAL_HELPER || SAFE_ARGUMENT.test(value);
+}
+
+/**
+ * A value derived from repo data (branch, PR title, a staged file, a message path) passes the
+ * character test and does not start with `-`, so git and gh never read it as an option (L1).
+ * Fixed flags such as `--no-edit` are written in this file and never derived.
+ */
+export function isDerivedArgumentSafe(value: string): boolean {
+  return SAFE_ARGUMENT.test(value) && !value.startsWith("-");
+}
+
+/** Every argv element of `plan` that fails the test, sorted, each once. */
+export function unsafeArguments(plan: GitPlan): string[] {
+  const elements = plan.steps.flatMap((step) => [
+    ...step.argv,
+    ...(step.skipIf ?? []),
+    ...(step.ifFails ?? []),
+  ]);
+  return [...new Set(elements.filter((element) => !isSafeArgument(element)))].sort();
+}
+
+const branchOf = (feature: string): string => `${BRANCH_PREFIX}${feature}`;
+
+/** BA-02's pull: fetch, switch or create the BA branch, then merge the default branch. */
+export function buildSyncPlan(feature: string): SyncPlan {
+  const branch = branchOf(feature);
+  return {
+    schemaVersion: 1,
+    kind: "sync",
+    feature,
+    branch,
+    steps: [
+      { id: "fetch", argv: [...WITH_GH_CREDENTIALS, "fetch", REMOTE] },
+      {
+        id: "branch",
+        argv: ["git", "switch", branch],
+        ifFails: ["git", "switch", "-c", branch, REMOTE_HEAD],
+      },
+      // Never --ff-only: it fails once the branches diverge; a conflict stops the plan.
+      { id: "merge", argv: ["git", "merge", "--no-edit", REMOTE_HEAD] },
+    ],
+  };
+}
+
+export interface PublishPlanInput {
+  readonly feature: string;
+  /** The version to publish or retry: the one just written, or the latest when unchanged. */
+  readonly version: ContractVersion;
+  readonly previous: ContractVersion | undefined;
+  readonly decisions: readonly Decision[];
+  readonly open: OpenCounts;
+  /** Repo-relative paths of config.yaml and every file in the feature folder. */
+  readonly files: readonly string[];
+  /** The git dir, relative to the repo root with `/` separators (`.git` or a worktree's). */
+  readonly gitDir: string;
+}
+
+function publishSteps(branch: string, title: string, files: readonly string[], paths: Paths) {
+  const steps: GitPlanStep[] = [
+    { id: "branch", argv: ["git", "switch", branch], ifFails: ["git", "switch", "-c", branch] },
+    { id: "stage", argv: ["git", "add", "--", ...files] },
+    {
+      id: "commit",
+      skipIf: ["git", "diff", "--cached", "--quiet"],
+      argv: ["git", "commit", "-F", paths.commit],
+    },
+    { id: "push", argv: [...WITH_GH_CREDENTIALS, "push", REMOTE, branch] },
+    { id: "auth", argv: ["gh", "auth", "status"] },
+    {
+      id: "pr",
+      skipIf: ["gh", "pr", "view", branch, "--json", "url"],
+      argv: ["gh", "pr", "create", "--head", branch, "--title", title, "--body-file", paths.body],
+    },
+  ];
+  return steps;
+}
+
+interface Paths {
+  readonly commit: string;
+  readonly body: string;
+}
+
+/** The publish plan, or the argv elements that failed the character test (`plan/unsafe-argument`). */
+export function buildPublishPlan(
+  input: PublishPlanInput,
+): PublishPlan | { readonly unsafe: readonly string[] } {
+  const { feature, version } = input;
+  const branch = branchOf(feature);
+  const dir = `${input.gitDir}/${MESSAGE_DIR}`;
+  const paths = { commit: `${dir}/${COMMIT_MESSAGE_FILE}`, body: `${dir}/${PR_BODY_FILE}` };
+  const files = [...input.files].sort();
+  const plan: PublishPlan = {
+    schemaVersion: 1,
+    kind: "publish",
+    feature,
+    version: version.version,
+    branch,
+    files,
+    messageFiles: {
+      commit: {
+        path: paths.commit,
+        text: `docs: publish ${feature} Contract ${version.version}\n`,
+      },
+      pullRequest: { path: paths.body, text: prBody(input) },
+    },
+    steps: publishSteps(branch, `${feature}/${version.version}`, files, paths),
+  };
+  const derived = [branch, `${feature}/${version.version}`, ...files, paths.commit, paths.body];
+  const unsafe = [
+    ...new Set([...unsafeArguments(plan), ...derived.filter((v) => !isDerivedArgumentSafe(v))]),
+  ].sort();
+  return unsafe.length === 0 ? plan : { unsafe };
+}
+
+const shellWord = (value: string): string => (SAFE_ARGUMENT.test(value) ? value : `'${value}'`);
+const commandText = (argv: readonly string[]): string => argv.map(shellWord).join(" ");
+
+function stepText(step: GitPlanStep): string {
+  const skip = step.skipIf === undefined ? "" : ` (skip if: ${commandText(step.skipIf)})`;
+  const fallback = step.ifFails === undefined ? "" : ` (if it fails: ${commandText(step.ifFails)})`;
+  return `  ${step.id}: ${commandText(step.argv)}${skip}${fallback}\n`;
+}
+
+/** The plan as text for a person: message files to write first, then one line per step. */
+export function planText(plan: GitPlan): string {
+  const writes =
+    plan.kind === "publish"
+      ? [plan.messageFiles.commit, plan.messageFiles.pullRequest].map((f) => `  write ${f.path}\n`)
+      : [];
+  return [...writes, ...plan.steps.map(stepText)].join("");
+}

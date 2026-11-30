@@ -8,6 +8,7 @@ import {
   CLASSIFICATION_OUTCOMES,
   Classification,
   Decision,
+  DecisionDraft,
   RejectedOption,
 } from "../../src/schemas/decision.ts";
 
@@ -233,5 +234,77 @@ describe("Decision — JSON Schema export", () => {
   test("the exported schema agrees with Zod on both fixtures", () => {
     expect(validate(parse(VALID_FILE))).toBe(true);
     expect(validate(parse(INVALID_FILE))).toBe(false);
+  });
+});
+
+describe("Classification.items accepts the feature header (F3)", () => {
+  const classification = { from: "v1", to: "v2", outcome: "change" as const };
+
+  test("parses items: [feature] together with item IDs", () => {
+    // Act
+    const result = Classification.safeParse({ ...classification, items: ["feature", "MSG-001"] });
+
+    // Assert
+    expect(result.success).toBe(true);
+  });
+
+  test.each([["Feature"], ["features"], ["feature "]])("rejects the item %j", (item) => {
+    const result = Classification.safeParse({ ...classification, items: [item] });
+
+    expect(result.success).toBe(false);
+  });
+
+  test("still rejects relatesTo: [feature]", () => {
+    const result = Decision.safeParse({ ...minimal, relatesTo: ["feature"] });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path[0]).toBe("relatesTo");
+  });
+});
+
+describe("DecisionDraft (F5)", () => {
+  const draft = {
+    what: "Links are single-use",
+    raisedBy: "BA",
+    decidedBy: "BA",
+    why: "A leaked link could be replayed",
+    provenance: "stated",
+  };
+
+  test("accepts a Decision without schemaVersion, id, feature and createdAt", () => {
+    expect(DecisionDraft.safeParse(draft).success).toBe(true);
+  });
+
+  test("accepts the optional parts, including a feature-header classification", () => {
+    const result = DecisionDraft.safeParse({
+      ...draft,
+      rejected: [{ option: "Keep links valid", why: "Replay" }],
+      resolves: ["OQ-001"],
+      relatesTo: ["REQ-001"],
+      classification: { from: "v1", to: "v2", items: ["feature"], outcome: "change" },
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  test.each([
+    ["schemaVersion", 1],
+    ["id", "DEC-20261130-abcd"],
+    ["feature", "alpha"],
+    ["createdAt", "2026-11-30T09:00:00Z"],
+  ])("rejects the generated key %s", (key, value) => {
+    const result = DecisionDraft.safeParse({ ...draft, [key]: value });
+
+    expect(result.success).toBe(false);
+  });
+
+  test("rejects an unknown key", () => {
+    expect(DecisionDraft.safeParse({ ...draft, approvedBy: "BA" }).success).toBe(false);
+  });
+
+  test.each(["what", "raisedBy", "decidedBy", "why", "provenance"])("requires %s", (key) => {
+    const rest = Object.fromEntries(Object.entries(draft).filter(([name]) => name !== key));
+
+    expect(DecisionDraft.safeParse(rest).success).toBe(false);
   });
 });

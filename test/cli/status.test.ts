@@ -135,7 +135,7 @@ async function jsonStatus(root: string, args: readonly string[] = []) {
   const result = await status(root, [...args, "--json"]);
   const envelope = JSON.parse(result.stdout) as {
     ok: boolean;
-    data: { features: FeatureStatus[] } | null;
+    data: { language: string; features: FeatureStatus[] } | null;
     errors: { rule: string }[];
   };
   return { ...result, envelope, features: envelope.data?.features ?? [] };
@@ -566,5 +566,29 @@ describe("continuum status — errors", () => {
 
     // Assert
     expect(result.exitCode).toBe(2);
+  });
+});
+
+describe("continuum status — language and BA Step (F6)", () => {
+  test("--json data gives the repo language before the features", async () => {
+    // Arrange
+    const root = await alphaRepo(PASSING_YAML, { [CONFIG]: "schemaVersion: 1\nlanguage: en\n" });
+
+    // Act
+    const result = await jsonStatus(root);
+
+    // Assert
+    expect(Object.keys(result.envelope.data ?? {})).toEqual(["language", "features"]);
+    expect(result.envelope.data?.language).toBe("en");
+  });
+
+  test("shows the BA Step that start and step wrote", async () => {
+    const root = await alphaRepo();
+    await cli(root, ["start", "alpha", "--synced"]);
+    await cli(root, ["step", "alpha", "decompose"]);
+
+    const result = await jsonStatus(root, ["alpha"]);
+
+    expect(result.features[0]?.steps).toEqual({ BA: "decompose", DEV: null, Tester: null });
   });
 });

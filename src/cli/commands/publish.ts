@@ -1,15 +1,33 @@
 import { join } from "node:path";
 import { checkReadiness } from "../../gate/readiness.ts";
 import { createFileExclusive, UnsafePathError } from "../../io/atomic-write.ts";
+import { checkMessageDir, findGitDir } from "../../io/git-dir.ts";
 import { repoRelative, versionsDir } from "../../io/layout.ts";
 import type { LoadedFeature } from "../../io/repo.ts";
-import { baStateFile, ensureStateDir, recordGateResult } from "../../io/state.ts";
+import {
+  baStateFile,
+  ensureStateDir,
+  moveStep,
+  recordGateResult,
+  writeBaState,
+} from "../../io/state.ts";
 import { stringifyYaml } from "../../io/yaml.ts";
+import type { PublishPlanInput } from "../../plan/git-plan.ts";
+import { buildPublishPlan, planText } from "../../plan/git-plan.ts";
 import { plural } from "../../render/plural.ts";
 import type { ContractVersion, ReadinessSummary } from "../../schemas/contract-version.ts";
+import type { PublishPlan } from "../../schemas/git-plan.ts";
 import type { GateResult, WorkflowState } from "../../schemas/workflow-state.ts";
 import type { Unchanged } from "../../version/publish.ts";
-import { buildVersion } from "../../version/publish.ts";
+import {
+  buildVersion,
+  latestVersion,
+  utcSeconds,
+  versionName,
+  versionNumber,
+} from "../../version/publish.ts";
+import type { BaStep } from "../../workflow/ba-steps.ts";
+import { BA_TRANSITIONS, PUBLISH_STEP, publishMove } from "../../workflow/ba-steps.ts";
 import type { CliContext } from "../context.ts";
 import { EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
 import { loadFeature, refuseInvalid } from "../load-feature.ts";
@@ -20,8 +38,9 @@ import { escapeControls, jsonEnvelope, writeUsageError } from "../output.ts";
 // Refuses (exit 2) while any file of the repo is invalid, so a broken draft or a tampered
 // history is never snapshotted; refuses (exit 3) when another publish created the same v<N>
 // first (the file is created exclusively). A draft equal to the latest version is not an
-// error: it exits 0 and writes nothing. The Readiness Gate result is recorded, never required
-// (GATE 1 decision 2), in `state/ba.yaml` (CTRT-09).
+// error: it exits 0, writes no version and only moves the Step (below). The Readiness Gate result is recorded, never required
+// (GATE 1 decision 2), in `state/ba.yaml` (CTRT-09), and the BA Step moves to publish; from a
+// Step that cannot reach publish (elicit) it refuses with exit 3 (F1, D26).
 
 export interface PublishOptions {
   readonly json?: boolean;
@@ -79,8 +98,6 @@ function refuseWrite(
   return EXIT_USAGE;
 }
 
-const MILLIS_SUFFIX = /\.\d{3}Z$/;
-
 /** The Gate run of a published version, with the clock cut to the second. */
 function gateResultOf(version: ContractVersion, now: Date): GateResult {
   const { readiness } = version;
@@ -89,21 +106,30 @@ function gateResultOf(version: ContractVersion, now: Date): GateResult {
     step: "publish",
     contractVersion: version.version,
     outcome: readiness.passed ? "passed" : "failed",
-    at: now.toISOString().replace(MILLIS_SUFFIX, "Z"),
+    at: utcSeconds(now),
     findings: readiness.findings,
   };
 }
 
-function reportUnchanged(
-  context: CliContext,
-  isJson: boolean,
-  details: Unchanged & { readonly feature: string },
-): void {
+const PLAN_HEADING = "git plan (the BA Workflow Skill runs it; continuum never runs git):";
+
+interface UnchangedDetails extends Unchanged {
+  readonly feature: string;
+  readonly plan: PublishPlan;
+  /** The Step the BA state moved from to publish; absent when it did not move. */
+  readonly from: BaStep | undefined;
+}
+
+function reportUnchanged(context: CliContext, isJson: boolean, details: UnchangedDetails): void {
+  const { feature, latest, plan, from } = details;
   if (!isJson) {
-    context.writeOut(`nothing to publish: draft equals ${details.latest}\n`);
+    const moved = from === undefined ? "" : `BA Step: ${from} → ${PUBLISH_STEP}\n`;
+    const head = `nothing to publish: draft equals ${latest}\n${moved}`;
+    context.writeOut(`${head}${PLAN_HEADING}\n${planText(plan)}`);
     return;
   }
-  const data = { feature: details.feature, version: details.latest, unchanged: true };
+  const move = from === undefined ? {} : { from, to: PUBLISH_STEP };
+  const data = { feature, version: latest, unchanged: true, ...move, plan };
   context.writeOut(jsonEnvelope(true, data, []));
 }
 
@@ -149,17 +175,195 @@ async function recordState(
 function reportPublished(
   context: CliContext,
   isJson: boolean,
-  details: { readonly feature: string; readonly file: string; readonly version: ContractVersion },
+  details: {
+    readonly feature: string;
+    readonly file: string;
+    readonly version: ContractVersion;
+    readonly plan: PublishPlan;
+  },
 ): void {
   const { version, contentHash, readiness } = details.version;
+  const { plan } = details;
   if (!isJson) {
-    context.writeOut(
-      `published ${version} (${contentHash}, readiness: ${readinessText(readiness)})\n`,
-    );
+    const result = `published ${version} (${contentHash}, readiness: ${readinessText(readiness)})`;
+    context.writeOut(`${result}\n${PLAN_HEADING}\n${planText(plan)}`);
     return;
   }
-  const data = { feature: details.feature, version, file: details.file, contentHash, readiness };
+  const data = {
+    feature: details.feature,
+    version,
+    file: details.file,
+    contentHash,
+    readiness,
+    plan,
+  };
   context.writeOut(jsonEnvelope(true, data, []));
+}
+
+const CONFIG_FILE = ".continuum/config.yaml";
+
+/**
+ * The files the plan stages: config.yaml, every file of the feature the CLI loaded, and the
+ * files this publish writes (`extra`). Repo-relative; the plan sorts them.
+ */
+function planFiles(feature: LoadedFeature, extra: readonly string[]): string[] {
+  const loaded = [
+    feature.contract,
+    feature.testSpec,
+    ...feature.decisions,
+    ...feature.escalations,
+    ...feature.defects,
+    ...feature.signoffs,
+    ...feature.states,
+    ...feature.versions,
+  ].flatMap((source) => (source === undefined ? [] : [source.file]));
+  return [...new Set([CONFIG_FILE, ...loaded, ...extra])];
+}
+
+const OPEN_STATUS = "open";
+
+/** The plan input for publishing (or retrying) `version` of `feature`. */
+async function planInput(
+  root: string,
+  feature: LoadedFeature,
+  version: ContractVersion,
+  extra: readonly string[],
+): Promise<PublishPlanInput> {
+  const number = versionNumber(version.version);
+  const history = feature.versions.map((source) => source.value);
+  const isOpen = (source: { readonly value: { readonly status: string } }) =>
+    source.value.status === OPEN_STATUS;
+  return {
+    feature: feature.id,
+    version,
+    previous: history.find((v) => v.version === versionName(number - 1)),
+    decisions: feature.decisions.map((source) => source.value),
+    open: {
+      escalations: feature.escalations.filter(isOpen).length,
+      defects: feature.defects.filter(isOpen).length,
+    },
+    files: planFiles(feature, extra),
+    gitDir: await findGitDir(root),
+  };
+}
+
+/**
+ * The publish plan, or exit 3 after writing the error, with no plan: `plan/unsafe-argument`
+ * when an argument fails the character test, `plan/unsafe-path` when the message files would
+ * go through a symlink or into something that is not a folder (M2).
+ */
+async function planOrRefuse(
+  root: string,
+  input: PublishPlanInput,
+  output: Output,
+): Promise<PublishPlan | number> {
+  const plan = buildPublishPlan(input);
+  if ("unsafe" in plan) {
+    const names = plan.unsafe.map((value) => JSON.stringify(value)).join(", ");
+    const message = `a git plan argument has characters outside [A-Za-z0-9._/@:=-]: ${names}; nothing was written`;
+    writeUsageError(output.context, output.isJson, "plan/unsafe-argument", message);
+    return EXIT_USAGE;
+  }
+  const problem = await checkMessageDir(root, input.gitDir);
+  if (problem === undefined) return plan;
+  const message = `${escapeControls(problem)}; nothing was written`;
+  writeUsageError(output.context, output.isJson, "plan/unsafe-path", message);
+  return EXIT_USAGE;
+}
+
+/**
+ * Exit 3 (`step/illegal-transition`) when the BA Step cannot reach publish (F1, D26), else
+ * undefined. `check` has passed, so a BA state's Step is a BA Step (`state/unknown-step`).
+ */
+function refuseStep(state: WorkflowState | undefined, output: Output): number | undefined {
+  const from = state?.currentStep as BaStep | undefined;
+  if (from === undefined || publishMove(from) !== "refuse") return undefined;
+  const legal = BA_TRANSITIONS[from].join(", ");
+  const message = `cannot publish from Step ${from}; from ${from} the legal Steps are ${legal}`;
+  writeUsageError(output.context, output.isJson, "step/illegal-transition", message);
+  return EXIT_USAGE;
+}
+
+type Loaded = Exclude<Awaited<ReturnType<typeof loadFeature>>, number>;
+
+interface Publishing {
+  readonly root: string;
+  readonly feature: LoadedFeature;
+  readonly state: WorkflowState | undefined;
+  readonly now: Date;
+  readonly output: Output;
+}
+
+/**
+ * The draft equals the latest version: nothing is published, but the plan for the latest
+ * version is emitted (a failed push can be retried) and the BA Step still moves to publish
+ * from decompose, resolve-review or update (M1, F1, D26), with no new Gate result.
+ */
+async function publishUnchanged(job: Publishing, unchanged: Unchanged): Promise<number> {
+  const { root, feature, state, output } = job;
+  // The draft equals the latest version, so there is one.
+  const latest = latestVersion(feature.versions.map((source) => source.value)) as ContractVersion;
+  const plan = await planOrRefuse(root, await planInput(root, feature, latest, []), output);
+  if (typeof plan === "number") return plan;
+  const from = state?.currentStep as BaStep | undefined;
+  const move = state !== undefined && publishMove(from) === "move" ? from : undefined;
+  if (state !== undefined && move !== undefined) {
+    try {
+      await writeBaState(root, feature.id, moveStep(state, PUBLISH_STEP));
+    } catch (error) {
+      return refuseUnsafe(error, output);
+    }
+  }
+  const details = { ...unchanged, feature: feature.id, plan, from: move };
+  reportUnchanged(output.context, output.isJson, details);
+  return EXIT_OK;
+}
+
+/** Writes `version` as v<N>, appends its Gate result and moves the Step; then reports. */
+async function publishNew(job: Publishing, version: ContractVersion): Promise<number> {
+  const { root, feature, state, output } = job;
+  const extra = [`${feature.dir}/versions/${version.version}.yaml`, baStateFile(feature.id)];
+  const plan = await planOrRefuse(root, await planInput(root, feature, version, extra), output);
+  if (typeof plan === "number") return plan;
+  const unsafe = await checkStateDir(root, feature.id, output);
+  if (unsafe !== undefined) return unsafe;
+  const outcome = await writeVersion(root, feature.id, version);
+  if (outcome.kind !== "written") {
+    return refuseWrite(output.context, output.isJson, version.version, outcome);
+  }
+  const result = gateResultOf(version, job.now);
+  const failure = await recordState(root, feature.id, state, result, output);
+  if (failure !== undefined) return failure;
+  const details = { feature: feature.id, file: outcome.file, version, plan };
+  reportPublished(output.context, output.isJson, details);
+  return EXIT_OK;
+}
+
+function buildFrom(job: Publishing): ContractVersion | Unchanged {
+  const { feature } = job;
+  return buildVersion({
+    // The contract loaded: a missing or broken one is an `invalid` finding, refused before.
+    contract: (feature.contract as NonNullable<typeof feature.contract>).value,
+    decisions: feature.decisions.map((source) => source.value),
+    history: feature.versions.map((source) => source.value),
+    readiness: readinessOf(feature),
+    now: job.now,
+  });
+}
+
+/** Loads the feature and refuses invalid files or an illegal Step; else what publish works on. */
+async function prepare(featureId: string, output: Output): Promise<Publishing | number> {
+  const { context, isJson } = output;
+  const loaded: Loaded | number = await loadFeature(featureId, isJson, context);
+  if (typeof loaded === "number") return loaded;
+  const { repo, feature } = loaded;
+  const refused = refuseInvalid(repo, isJson, context, NOT_PUBLISHED);
+  if (refused !== undefined) return refused;
+  const state = feature.states.find((source) => source.file === baStateFile(feature.id))?.value;
+  const illegal = refuseStep(state, output);
+  if (illegal !== undefined) return illegal;
+  const now = context.now?.() ?? new Date();
+  return { root: repo.root, feature, state, now, output };
 }
 
 export async function runPublish(
@@ -167,38 +371,8 @@ export async function runPublish(
   options: PublishOptions,
   context: CliContext,
 ): Promise<number> {
-  const isJson = options.json === true;
-  const loaded = await loadFeature(featureId, isJson, context);
-  if (typeof loaded === "number") return loaded;
-  const { repo, feature } = loaded;
-  const refused = refuseInvalid(repo, isJson, context, NOT_PUBLISHED);
-  if (refused !== undefined) return refused;
-  const now = context.now?.() ?? new Date();
-  const result = buildVersion({
-    // The contract loaded: a missing or broken one is an `invalid` finding, refused above.
-    contract: (feature.contract as NonNullable<typeof feature.contract>).value,
-    decisions: feature.decisions.map((source) => source.value),
-    history: feature.versions.map((source) => source.value),
-    readiness: readinessOf(feature),
-    now,
-  });
-  if ("refused" in result) {
-    reportUnchanged(context, isJson, { ...result, feature: feature.id });
-    return EXIT_OK;
-  }
-  const unsafe = await checkStateDir(repo.root, feature.id, { context, isJson });
-  if (unsafe !== undefined) return unsafe;
-  const outcome = await writeVersion(repo.root, feature.id, result);
-  if (outcome.kind !== "written") return refuseWrite(context, isJson, result.version, outcome);
-  const state = feature.states.find((source) => source.file === baStateFile(feature.id));
-  const failure = await recordState(
-    repo.root,
-    feature.id,
-    state?.value,
-    gateResultOf(result, now),
-    { context, isJson },
-  );
-  if (failure !== undefined) return failure;
-  reportPublished(context, isJson, { feature: feature.id, file: outcome.file, version: result });
-  return EXIT_OK;
+  const job = await prepare(featureId, { context, isJson: options.json === true });
+  if (typeof job === "number") return job;
+  const result = buildFrom(job);
+  return "refused" in result ? publishUnchanged(job, result) : publishNew(job, result);
 }

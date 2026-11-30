@@ -18,6 +18,8 @@ Every example below is synthetic and generic. It comes from `test/fixtures/synth
 - [Content hash `c14n-v1` and the version chain](#content-hash-c14n-v1-and-the-version-chain)
 - [Change vs Clarification](#change-vs-clarification)
 - [Contract Ready](#contract-ready)
+- [Install: `continuum install claude-code`](#install-claude-code)
+- [Git plans](#git-plans)
 - [Rule codes](#rule-codes)
 - [Exit codes and the `--json` envelope](#exit-codes-and-the---json-envelope)
 
@@ -44,7 +46,7 @@ Everything for one feature lives in one folder (GATE 1 decision 3). The folder n
 - Only files ending in `.yaml` are read. A `.yml` or `.YAML` file in a feature folder is reported (`file/ignored`), never silently skipped. Files with other extensions are ignored.
 - Symlinks are never followed: a symlinked file or folder is reported (`file/ignored`). No command writes through a symlink or outside the repo.
 - Every file name must match its content: `versions/v3.yaml` holds `version: v3`, `decisions/DEC-….yaml` holds that `id`, and so on (`integrity/file-name`, `version/file-name`, `signoff/file-name`).
-- Only `publish` writes `versions/` and `state/ba.yaml`. `init` writes `config.yaml` and a Contract skeleton. `check`, `status` and `diff` never write.
+- `start`, `step` and `publish` write `state/ba.yaml`; only `publish` writes `versions/`. `init` writes `config.yaml` and a Contract skeleton. `check`, `status` and `diff` never write. `install` writes outside `.continuum/`, see [Install](#install-claude-code).
 
 ## Common conventions
 
@@ -192,6 +194,19 @@ classification:
   outcome: clarification
 ```
 
+**Creating a Decision.** `continuum decision add <feature> --input <file|-> [--json]` writes one Decision file. The input is a YAML or JSON `DecisionDraft`: the Decision without `schemaVersion`, `id`, `feature` and `createdAt`. `-` reads standard input. The command adds those four keys: the ID and `createdAt` come from one clock reading, so `decision/created-at-date` holds, and the file is created exclusively as `decisions/DEC-YYYYMMDD-xxxx.yaml`. On an ID clash it draws a new suffix, up to 8 times, then refuses with `decision/id-conflict` (exit 3).
+
+```yaml
+what: A used reset link stops working at once.
+raisedBy: Tester
+decidedBy: BA
+why: Single-use links are what the AC already meant.
+resolves: [OQ-001]
+provenance: confirmed
+```
+
+It refuses with exit 2, writing nothing, when the draft is invalid (`schema/invalid`, located in the input), when `resolves` or `relatesTo` names an item that is in neither the Contract nor any version (`integrity/dangling-reference`), when `classification` names a version that does not exist (`classification/unknown-version`), or when a file of the feature is already invalid. It never edits `contract.yaml`: the agent sets `resolvedBy` itself and then runs `check`. The `provenance` in a draft is the agent's claim; the Evals check it is honest.
+
 ### Escalation
 
 **File:** `escalations/ESC-YYYYMMDD-xxxx.yaml`. **Purpose:** a Gate outcome that stopped a Workflow and routed a question to the Role that owns it.
@@ -283,7 +298,7 @@ verification: unverified
 
 **File:** `state/<role>.yaml`, where the file name is the Role in lower case (`ba.yaml`, `dev.yaml`, `tester.yaml`). **Purpose:** where one Role's Workflow stands on a feature. It holds references only (Step and Gate names, a Contract Version) and no host-specific keys, so a Host Switch loses nothing (CTRT-09).
 
-Required: `schemaVersion`, `role`, `feature`, `workflow`, `currentStep` and `gateResults`. `contractVersion` is optional. Each Gate result requires `gate`, `step`, `outcome` (`passed` or `failed`), `at` and `findings` (a count), and may name a `contractVersion`. Results are kept in the order the Gates ran. In Phase 1 only `publish` writes state: it appends a `{ gate: readiness, step: publish, … }` result to `state/ba.yaml`, creating the file with `workflow: ba` and `currentStep: publish` when it is missing.
+Required: `schemaVersion`, `role`, `feature`, `workflow`, `currentStep` and `gateResults`. `contractVersion` is optional. Each Gate result requires `gate`, `step`, `outcome` (`passed` or `failed`), `at` and `findings` (a count), and may name a `contractVersion`. Results are kept in the order the Gates ran. Only the BA Workflow writes state, and only through the CLI: `start`, `step` and `publish` (below). Skills never edit a state file by hand.
 
 ```yaml
 schemaVersion: 1
@@ -300,6 +315,23 @@ gateResults:
     at: 2026-11-29T11:00:00Z
     findings: 0
 ```
+
+**BA Steps** (`state/ba.yaml`, F1). The BA Workflow's Steps are `elicit`, `decompose`, `publish`, `resolve-review` and `update`. A BA state whose `currentStep` is anything else is `state/unknown-step` (invalid). This is a `check` rule, not part of the JSON Schema, because DEV and Tester Steps arrive later and `currentStep` stays free text there. The legal moves:
+
+| From | To |
+|---|---|
+| (no state) | `elicit`, only through `continuum start` |
+| `elicit` | `decompose` |
+| `decompose` | `elicit`, `publish` |
+| `publish` | `resolve-review`, `update` |
+| `resolve-review` | `update`, `publish` |
+| `update` | `elicit`, `decompose`, `publish` |
+
+- `continuum start <feature> [--language vi|en] [--synced] [--json]` creates the BA state at `elicit`. Without a BA state and without `--synced` it writes nothing and returns the sync plan (see [Git plans](#git-plans)); repeated with `--synced`, it creates `config.yaml` and the Contract skeleton when they are missing (never overwriting) and `state/ba.yaml`. With a BA state present it reports the Step and changes nothing.
+- `continuum step <feature> <step> [--synced] [--json]` moves along the table and writes the state atomically. Moving to the current Step is a no-op that exits 0. Any other move is `step/illegal-transition` (exit 3), whose message lists the legal targets. Without a BA state it is `step/no-state` (exit 3). An unknown Step name is `usage/invalid-arguments`. Entering `update` without `--synced` writes nothing and returns the sync plan.
+- Leaving `decompose` appends a `{ gate: readiness, step: decompose, … }` result. It is recorded, never required. Leaving `elicit` records nothing.
+- `publish` moves the Step itself. From `decompose`, `resolve-review` or `update` it sets `currentStep: publish`; from `publish` it stays; from `elicit` it refuses with `step/illegal-transition` and publishes nothing. Each version it writes appends a `{ gate: readiness, step: publish, contractVersion, … }` result. With no state file it creates one at `publish`.
+- **An unchanged publish still moves the Step.** When the draft equals the latest version, `publish` writes no version and appends no Gate result (that version's result is already recorded), but from `decompose`, `resolve-review` or `update` it still sets `currentStep: publish` and exits 0. There is never a separate `step publish` call (D26).
 
 ### ContractVersion
 
@@ -353,6 +385,38 @@ The hashes in this example are synthetic. A real file carries the hashes `publis
 ```yaml
 schemaVersion: 1
 language: en
+```
+
+**`slots`** (optional) binds a Slot of the BA Workflow to a skill or command name, for the whole team. The keys are `elicit`, `decompose` and `resolve-review`; any other key is `schema/invalid`. Each value is at most 64 characters, lowercase letters and digits joined by single `.` or `-` (`^[a-z0-9]+([.-][a-z0-9]+)*$`). Spec Kit installs its clarify step as the skill `speckit-clarify`, with a hyphen.
+
+```yaml
+schemaVersion: 1
+language: vi
+slots:
+  elicit: speckit-clarify
+```
+
+`continuum slots` prints the skill that serves each Slot: the binding when there is one, else the Base Skill. The Workflow Skill reads only that output, never `config.yaml`. When the Host Agent lacks a bound skill, the Workflow Skill tells the BA and falls back to the Base Skill. Personal bindings and the full Slot Brief arrive in Phase 7.
+
+### GitPlan
+
+**Output only:** never stored in the repo. **Purpose:** the git and `gh` commands the BA Workflow Skill runs for `publish` (a publish plan, `kind: publish`) and for `start` and `step … update` (a sync plan, `kind: sync`). The CLI never runs git (ADR-0007). See [Git plans](#git-plans) for the steps and the rules.
+
+Each step is `{ id, argv, skipIf?, ifFails? }`. `skipIf` is an argv run first; when it exits 0 the step is skipped. `ifFails` is an argv run once when `argv` fails; if it fails too, the plan stops. A publish plan also has `version`, `files` and `messageFiles` (`commit` and `pullRequest`, each `{ path, text }`).
+
+```yaml
+schemaVersion: 1
+kind: sync
+feature: password-reset
+branch: ba/password-reset
+steps:
+  - id: fetch
+    argv: [git, -c, credential.helper=, -c, "credential.helper=!gh auth git-credential", fetch, origin]
+  - id: branch
+    argv: [git, switch, ba/password-reset]
+    ifFails: [git, switch, -c, ba/password-reset, origin/HEAD]
+  - id: merge
+    argv: [git, merge, --no-edit, origin/HEAD]
 ```
 
 ## EARS parts per pattern
@@ -414,7 +478,7 @@ Because hashing runs on parsed YAML, comments, quoting style, key order, flow or
 | Supporting material | Any edit: added, removed or modified |
 | Open Question | Added, or only `resolvedBy` changed to a Decision ID |
 | Requirement | Modified, and only `priority` and/or `independentTest` changed |
-| Feature header | Modified, and only `title` changed (`summary` is a Change; no Decision can reclassify a header edit, see below) |
+| Feature header | Modified, and only `title` changed (`summary` is a Change; a classification Decision listing `feature` can override either, see below) |
 | Any item | Modified, and the only change is `provenance` going from `ai-inferred` to `confirmed` |
 
 Every other edit is a Change. That includes:
@@ -437,7 +501,7 @@ Every other edit is a Change. That includes:
 - **A tie is always an error.** Two classification Decisions with the same `createdAt` instant that list the same item for the same pair cannot be ordered, because the random ID suffix is not time order. `classification/same-time` is an `invalid` finding, so `check`, `diff`, `status` and `publish` all exit 2 until one of the Decisions gets a different `createdAt`; `diff` shows no classification while the tie stands. A later Decision does not hide the tie. (Internally the tied item is treated as a Change, so a tie can never make anything a Clarification.)
 - **An `ai-inferred` classification Decision never applies.** It has no effect on `diff` or on Contract Ready until the BA confirms it, and `check` reports `classification/ai-inferred` (a `gate` finding, exit 1).
 - `classification.items` must name items that really differ between the two versions (`classification/item-not-in-diff`), and both versions must exist (`classification/unknown-version`).
-- **The feature header cannot be named.** `diff` reports an edit to `feature.title` or `feature.summary` as the item `feature`, but `classification.items` accepts only Contract item IDs, so `items: [feature]` is a `schema/invalid` finding. A header edit therefore always keeps its default outcome: a title-only edit is a Clarification and a summary edit is a Change, and no Decision can downgrade or escalate it. This is an open format question for Phase 2.
+- **The feature header can be named.** `diff` reports an edit to `feature.title` or `feature.summary` as the item `feature`, and `classification.items` accepts that word besides Contract item IDs. A Decision listing `feature` follows the same rules as any other item: the latest `createdAt` wins, a tie is an error, an `ai-inferred` one never applies, and `feature` must really differ between the two versions (`classification/item-not-in-diff`). `relatesTo` and every other ID list still accept only Contract item IDs, so `relatesTo: [feature]` is `schema/invalid`.
 - From Phase 4, the order of Required Reviewer escalations and BA downgrades will come from the Review Surface, not from these file timestamps.
 
 ## Contract Ready
@@ -450,6 +514,50 @@ A Contract Version is **Contract Ready** when both of these hold (CTRT-07):
 **Inheritance.** A version that is not Ready on its own inherits Contract Ready from v(N-1) when three things hold: v(N-1) is Ready, the version's own Gate passes, and every difference from v(N-1) is a Clarification after classification Decisions. Any Change resets it, and the version needs fresh Sign-off.
 
 **In Phase 1 no version is ever Ready.** Required Reviewers cannot be configured yet, and a verified Sign-off can only come from the Review Surface. The CLI has a type for a verified Sign-off that nothing in `src/` creates, and a test guards that. Neither a `signoffs/*.yaml` file nor a `readiness: { passed: true }` written by an agent can make a version Ready. `status` lists the reasons, for example "no Required Reviewers configured" and "Sign-off verification on the Review Surface arrives in Phase 4". `publish` does not require the Gate to pass (GATE 1 decision 2), but Contract Ready does.
+
+## Install: `continuum install claude-code`
+
+`continuum install claude-code [--json]` is the thin slice of Host Agent wiring (D18). It only writes files, runs no process and makes no network call. The skills it copies are embedded in the binary, so it needs no `skills/` folder.
+
+- **Skills.** Each skill goes to `.claude/skills/<name>/`: `SKILL.md` and `references/`. The installed `SKILL.md` gets one extra frontmatter line, `argument-hint`, which is Claude Code only; the rest is byte for byte.
+- **Manifest.** `.claude/skills/<name>/.continuum-manifest.json` holds `continuumVersion` and `files`: the `sha256:` hash of every installed file, keyed by path inside the skill, sorted.
+- **Never replaces your files.** An existing file is replaced only when its hash equals its manifest entry (an older install, unedited). A file that differs, has no manifest entry, or is not a regular file is user content: `install/user-content`, exit 3, and nothing at all is written, not even the files that were safe.
+- **`AGENTS.md`.** One block between `<!-- continuum:begin -->` and `<!-- continuum:end -->` holds the routing lines that name each skill (`continuum-ba`, `continuum-elicit`, `continuum-decompose`, `continuum-resolve-review`) and the rule "never run git yourself; follow the plans the CLI emits". With `language: vi` every line is also given in Vietnamese. The block is replaced in place, or appended when absent; text outside the markers is never touched. A lone, reversed or repeated marker is `install/user-content`.
+- **`CLAUDE.md`.** When it exists without an `@AGENTS.md` line, one is appended. It is never created.
+- **No settings.** `.claude/settings.json` is never written (D29).
+- **Line endings.** The block and the `@AGENTS.md` line use the line ending most of the file already uses (CRLF or LF); a new file gets LF.
+- **Safe paths.** No path is written through a symlink or outside the repo (`usage/unsafe-path`). Every target is checked before the first write, so a refusal writes nothing. Running it again changes nothing.
+- **Embedded skills are checked.** Each embedded path must be `<skill-name>/SKILL.md` or `<skill-name>/references/…`, relative, with no `.`, `..` or empty segment and never the manifest name. A bad path is a build defect: `install` fails with `internal/error` (exit 4) and writes nothing.
+- **Known gap.** A file a newer Continuum drops from a skill is not deleted; it stays and the next run treats it as user content. Remove it by hand.
+
+**Binary check (P2-12, 2026-11-30).** With the two placeholder skills in `test/fixtures/skills/` embedded, the `bun-darwin-arm64` binary and the Node CLI ran `install claude-code --json` on the same `vi` repo (a CRLF `AGENTS.md`, a `CLAUDE.md`). The JSON output was byte-identical and the two result trees were identical (8 files, same sha256 over every file, skill files and manifests included). All six targets built; only `darwin-arm64` was run. The empty generated module was restored afterwards. To repeat after W2 lands the real skills: embed them, build the binary, run both, compare.
+
+## Git plans
+
+The CLI writes every Step change but never runs git or `gh` (ADR-0007, D3). Where git work is needed it emits a plan, and the BA Workflow Skill carries it out. **A plan limits what an honest agent does; it enforces nothing.** CI running `continuum verify` (Phase 5) is the check that counts.
+
+**Publish plan.** `continuum publish <feature> --json` adds `plan` to `data`, both when it writes `vN` and when the draft is unchanged (then the plan names the latest version, so a failed push can be retried). Text output prints the plan after the result. A refusal (exit 2 or 3) has no plan. The steps, in order:
+
+| `id` | `argv` | Guard |
+|---|---|---|
+| `branch` | `git switch ba/<feature>` | `ifFails`: `git switch -c ba/<feature>` |
+| `stage` | `git add -- <every entry of files>` | — |
+| `commit` | `git commit -F <git dir>/continuum/commit-message.txt` | `skipIf`: `git diff --cached --quiet` (nothing new to commit on a retry) |
+| `push` | `git -c credential.helper= -c credential.helper=!gh auth git-credential push origin ba/<feature>` | — |
+| `auth` | `gh auth status` | — (before `pr`) |
+| `pr` | `gh pr create --head ba/<feature> --title <feature>/v<N> --body-file <git dir>/continuum/pr-body.md` | `skipIf`: `gh pr view ba/<feature> --json url` (the PR exists) |
+
+**Sync plan.** BA-02's "pull" (D25). When `start` would create the BA state, or on `step <feature> update`, the command returns `data.sync` and **writes nothing**. The skill runs the plan, then repeats the command with `--synced`, which writes. The steps: `fetch` (`git -c credential.helper= -c credential.helper=!gh auth git-credential fetch origin`), `branch` (`git switch ba/<feature>`, `ifFails` `git switch -c ba/<feature> origin/HEAD`) and `merge` (`git merge --no-edit origin/HEAD`, never `--ff-only`, which fails once the branches diverge). A merge conflict stops the plan; the Workflow Skill explains it by item ID.
+
+**Content rules.** A plan is a pure function of the repo files and is byte-identical across runs.
+
+- `files` lists `.continuum/config.yaml` and every file in the feature folder, including the version and state files this publish writes, sorted, all under `.continuum/`. Staging an unchanged file is a no-op, so the CLI needs no git status.
+- **No free text in `argv`.** Every argv element matches `^[A-Za-z0-9._/@:=-]+$`, and no element derived from repo data (branch, PR title, a staged file, a message path) starts with `-`, so git and `gh` never read one as an option. There is one named exception: the CLI constant `credential.helper=!gh auth git-credential`, used only by `push` and `fetch`, which makes `gh` git's only credential helper for that one command (plain HTTPS git has no usable credentials in a headless session). The branch is `ba/<feature>` and the PR title is `<feature>/v<N>`; both are built from the kebab-case feature ID. No step uses `-u`: setting the upstream writes `.git/config`, which a sandbox may deny.
+- The commit message and the PR body travel only in `messageFiles`. The skill writes them with the host's file-write tool (no shell) at the named paths, then runs the argv, which names the files with `-F` and `--body-file`.
+- `messageFiles` paths sit inside the git dir, in its `continuum/` folder, relative to the repo root: `.git/continuum/…` when `.git` is a folder. When `.git` is a file (a linked worktree), the CLI reads its `gitdir:` line; that git dir usually lives outside the worktree, so its paths **start with `../`**, and that is expected. If any argv element fails the character test (for example a git dir path with a space), `publish` refuses with `plan/unsafe-argument` (exit 3), writes nothing and emits no plan.
+- **No symlink on the way to the message files.** Before it emits a plan, `publish` checks the message folder: inside the repo, no part of the path below the repo root (`.git`, `.git/continuum`) may be a symlink; for a worktree's git dir outside the repo, the git dir and its `continuum/` must be real folders, not symlinks. A `gitdir:` that names a missing folder, or a `continuum` that is not a folder, is refused too. Any of these is `plan/unsafe-path` (exit 3): nothing is written and no plan is emitted. A repo with no `.git` at all still gets a plan naming `.git/…`; its git steps then fail and the skill reports that.
+- **The skill writes exactly the named path.** It creates the `continuum/` folder if needed, writes each message file at the exact path given, and never follows a symlink or rewrites the path. The CLI checks the folder when it emits the plan; it cannot stop a symlink planted after that, which is one more reason a plan enforces nothing.
+- The PR body is English only. It holds the version, `contentHash`, `publishedAt`, the Readiness summary, the open counts, a table of the items that differ from the previous version with their Change or Clarification outcome, and a line saying a DEV merges by hand until Phase 4. It quotes no Contract text, only IDs, counts and hashes.
 
 ## Rule codes
 
@@ -488,6 +596,7 @@ Every finding and every command error carries a stable rule code `<group>/<name>
 | `signoff/file-name` | invalid | A Sign-off record is not named `<reviewerId>--<contractVersion>.yaml` | Rename the file |
 | `signoff/unknown-version` | invalid | A Sign-off record names a version that does not exist | Correct `contractVersion` or remove the record |
 | `signoff/hash-mismatch` | invalid | A Sign-off record's `contentHash` is not the hash of the version it names | Record the Sign-off against the right version and hash |
+| `state/unknown-step` | invalid | A BA state's `currentStep` is not one of `elicit`, `decompose`, `publish`, `resolve-review`, `update` | Set it with `continuum step`; never edit state by hand |
 | `publish/conflict` | none (exit 3) | Another `publish` wrote the same version number at the same moment | Run `publish` again |
 
 ### Classification
@@ -530,7 +639,13 @@ These are errors about the command, not findings in files. They carry no kind, f
 | `usage/unknown-feature` | 3 | No folder `.continuum/features/<feature>/` | Check the feature ID |
 | `usage/unknown-version` | 3 | `diff` was given a version with no `versions/` file | Name a published version or `draft` |
 | `usage/no-version` | 3 | `diff` with no `from` on a feature with no published version | Run `publish` first, or name both sides |
-| `usage/unsafe-path` | 3 | `publish` would write through a symlink or outside the repo | Replace the symlink with a real folder |
+| `usage/unsafe-path` | 3 | `publish` or `install` would write through a symlink or outside the repo | Replace the symlink with a real folder |
+| `install/user-content` | 3 | `install` would replace a skill file you changed or that has no manifest entry, or `AGENTS.md` has malformed Continuum markers; nothing was written | Move or restore the listed files, or fix the markers, then run `install` again |
+| `step/illegal-transition` | 3 | `step` or `publish` would move the BA Step along a move the table does not allow; the message lists the legal targets | Move through the listed Steps first |
+| `plan/unsafe-argument` | 3 | A git plan argument (the git dir path, a file path) has characters outside `[A-Za-z0-9._/@:=-]`, or a derived one starts with `-`; nothing was written and no plan was emitted | Move the repo or worktree to a path without spaces or special characters |
+| `plan/unsafe-path` | 3 | The message files of a publish plan would go through a symlink (`.git`, `.git/continuum`, or a worktree's git dir), or the git dir or its `continuum` is not a folder; nothing was written and no plan was emitted | Replace the symlink with a real folder, or repair the worktree's `.git` file |
+| `step/no-state` | 3 | `step` on a feature with no `state/ba.yaml` | Run `continuum start <feature>` |
+| `decision/id-conflict` | 3 | `decision add` drew 8 Decision IDs in a row that already exist | Run the command again |
 | `usage/unsafe-out` | 3 | `schema export --out` is outside the current folder or goes through a symlink | Choose a folder inside the current folder |
 | `internal/error` | 4 | A bug in continuum, not in your files | Report it with the command and its output |
 
@@ -572,8 +687,13 @@ These are errors about the command, not findings in files. They carry no kind, f
 - `ok` is `true` only when the command succeeded with no errors. For `check`, any finding gives `ok: false`, so exit 1 and exit 2 both have `ok: false`.
 - `data` per command:
   - `check`: `{ features: [<feature-id>, …] }`.
-  - `publish`: `{ feature, version, file, contentHash, readiness }`, or `{ feature, version, unchanged: true }` when nothing was published.
-  - `status`: `{ features: [{ feature, latestVersion, contentHash, draft, gate: { latest, draft }, contractReady: { ready, reasons }, open: { openQuestions, escalations, defects }, steps: { BA, DEV, Tester }, contract? }] }`. `draft` is `unpublished`, `same` or `changed`.
+  - `start`: `{ feature, currentStep, written: [<path>, …], sync? }`. `currentStep` is `null` and `sync` holds the sync plan when nothing was written yet; `written` lists the files created, in order.
+  - `step`: `{ feature, from, to, gateResult?, sync? }`. `gateResult` appears when leaving `decompose`. `sync` appears when entering `update` without `--synced`, and then **the Step did not move**: `to` names the requested Step, not the current one, and nothing was written. A skill reads `sync` before `to`: when `sync` is present it runs the plan and repeats the command with `--synced`.
+  - `publish`: `{ feature, version, file, contentHash, readiness, plan }`, or `{ feature, version, unchanged: true, from?, to?, plan }` when nothing was published. `from` and `to` appear when the unchanged publish moved the BA Step (`to` is always `publish`). `plan` is the publish plan (see [Git plans](#git-plans)).
+  - `status`: `{ language, features: [{ feature, latestVersion, contentHash, draft, gate: { latest, draft }, contractReady: { ready, reasons }, open: { openQuestions, escalations, defects }, steps: { BA, DEV, Tester }, contract? }] }`. `draft` is `unpublished`, `same` or `changed`.
   - `diff`: `{ items: [{ itemId, change, aspects, outcome, decidedBy? }], overall }`. `change` is `added`, `removed` or `modified`; `outcome` is `change` or `clarification`; `overall` is `none`, `change` or `clarification`.
+  - `decision add`: `{ feature, id, file, createdAt }`. `createdAt` has second precision, on the UTC day of `id`.
+  - `slots`: `{ slots: [{ slot, skill, source }, …] }` in the order `elicit`, `decompose`, `resolve-review`. `source` is `team` (bound in `config.yaml`) or `base` (the Base Skill: `continuum-elicit`, `continuum-decompose`, `continuum-resolve-review`). Exit 2 when `config.yaml` is invalid.
+  - `install claude-code`: `{ written: [<path>, …], unchanged: [<path>, …] }`, repo-relative and sorted; `written` is empty on a repeat run. Exit 2 when `config.yaml` is invalid; exit 3 with `install/user-content` or `usage/unsafe-path`.
 - `schema export` without `--out` always writes the schemas object itself, keyed by format name, with or without `--json`, so the output can be compared byte for byte. With `--out <dir>` and `--json` it writes `{ ok, data: { written: [<path>, …] }, errors }`.
 - The envelope is pretty-printed with two spaces, ends with a newline, and escapes control and bidi characters.

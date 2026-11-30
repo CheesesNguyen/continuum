@@ -17,6 +17,7 @@ import { escapeControls, jsonEnvelope } from "../output.ts";
 // `continuum status [feature] [--contract] [--json]`: where each feature stands — latest Contract
 // Version, unpublished draft edits, the Readiness Gate on the latest version and on the draft,
 // Contract Ready and why not, open items, and each Role's current Step (CTRT-03, CTRT-07).
+// `--json` also gives the repo's `language` (F6), so a skill never reads config.yaml itself.
 // Read-only and information only: exit 0 whatever the Gate says, 2 when files are invalid.
 // Readiness is recomputed from each snapshot; no Sign-off can be verified and no Required
 // Reviewer configured before Phase 4, so no version is Ready yet (src/ready/contract-ready.ts).
@@ -192,6 +193,7 @@ export async function runStatus(
   const { language } = (repo.config as NonNullable<LoadedRepo["config"]>).value;
   const isContract = options.contract === true;
   const statuses = repo.features.map((feature) => featureStatus(feature, language, isContract));
-  context.writeOut(isJson ? jsonEnvelope(true, { features: statuses }, []) : textReport(statuses));
+  const data = { language, features: statuses };
+  context.writeOut(isJson ? jsonEnvelope(true, data, []) : textReport(statuses));
   return EXIT_OK;
 }

@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -139,6 +139,8 @@ async function cli(root: string, args: readonly string[], now = NOW) {
 const publish = (root: string, args: readonly string[] = [], now = NOW) =>
   cli(root, ["publish", "alpha", ...args], now);
 
+const firstLine = (output: string): string => output.split("\n")[0] ?? "";
+
 const text = (root: string, file: string) => readFile(join(root, ...file.split("/")), "utf8");
 
 async function readVersion(root: string, name: string): Promise<ContractVersion> {
@@ -178,11 +180,9 @@ describe("continuum publish", () => {
 
     // Assert
     const v1 = await readVersion(root, "v1");
-    expect(result).toEqual({
-      exitCode: 0,
-      stdout: `published v1 (${v1.contentHash}, readiness: passed)\n`,
-      stderr: "",
-    });
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(firstLine(result.stdout)).toBe(`published v1 (${v1.contentHash}, readiness: passed)`);
     expect(v1).toMatchObject({
       version: "v1",
       previous: null,
@@ -203,7 +203,7 @@ describe("continuum publish", () => {
 
     const [v1, v2] = [await readVersion(root, "v1"), await readVersion(root, "v2")];
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toBe(`published v2 (${v2.contentHash}, readiness: passed)\n`);
+    expect(firstLine(result.stdout)).toBe(`published v2 (${v2.contentHash}, readiness: passed)`);
     expect(v2.contentHash).not.toBe(v1.contentHash);
     expect(v2.previous).toEqual({ version: "v1", contentHash: v1.contentHash });
     expect(v2.contract.requirements[1]?.acceptanceCriteria[0]?.response).toBe(
@@ -217,11 +217,9 @@ describe("continuum publish", () => {
 
     const result = await publish(root, [], new Date("2027-01-01T00:00:00Z"));
 
-    expect(result).toEqual({
-      exitCode: 0,
-      stdout: "nothing to publish: draft equals v1\n",
-      stderr: "",
-    });
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(firstLine(result.stdout)).toBe("nothing to publish: draft equals v1");
     expect(await versionFiles(root)).toEqual(["v1.yaml"]);
   });
 
@@ -233,7 +231,7 @@ describe("continuum publish", () => {
     const result = await publish(root);
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toBe("nothing to publish: draft equals v1\n");
+    expect(firstLine(result.stdout)).toBe("nothing to publish: draft equals v1");
   });
 
   test("refuses a draft with a schema error with exit 2 and writes nothing", async () => {
@@ -279,8 +277,8 @@ describe("continuum publish", () => {
     // Assert
     expect(Number(expected)).toBeGreaterThan(0);
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toMatch(
-      new RegExp(`^published v1 \\(sha256:[0-9a-f]{64}, readiness: ${expected} findings\\)\\n$`),
+    expect(firstLine(result.stdout)).toMatch(
+      new RegExp(`^published v1 \\(sha256:[0-9a-f]{64}, readiness: ${expected} findings\\)$`),
     );
     const v1 = await text(root, ".continuum/features/directory-search/versions/v1.yaml");
     expect(v1).toContain(`readiness:\n  passed: false\n  findings: ${expected}\n`);
@@ -313,6 +311,7 @@ describe("continuum publish", () => {
         file: `${ALPHA}/versions/v1.yaml`,
         contentHash: v1.contentHash,
         readiness: { passed: true, findings: 0 },
+        plan: expect.objectContaining({ kind: "publish", version: "v1" }) as unknown,
       },
       errors: [],
     });
@@ -329,7 +328,12 @@ describe("continuum publish", () => {
     expect(unchanged.exitCode).toBe(0);
     expect(JSON.parse(unchanged.stdout)).toEqual({
       ok: true,
-      data: { feature: "alpha", version: "v1", unchanged: true },
+      data: {
+        feature: "alpha",
+        version: "v1",
+        unchanged: true,
+        plan: expect.objectContaining({ kind: "publish", version: "v1" }) as unknown,
+      },
       errors: [],
     });
     expect(invalid.exitCode).toBe(2);
@@ -440,7 +444,9 @@ describe("continuum publish — concurrent runs", () => {
     const loser = runs[1 - winner];
     expect(loser?.io.stderr()).toBe("continuum: v1 was published meanwhile; run publish again\n");
     const v1 = await readVersion(root, "v1");
-    expect(runs[winner]?.io.stdout()).toBe(`published v1 (${v1.contentHash}, readiness: passed)\n`);
+    expect(firstLine(runs[winner]?.io.stdout() ?? "")).toBe(
+      `published v1 (${v1.contentHash}, readiness: passed)`,
+    );
     expect(v1.contract.requirements[1]?.acceptanceCriteria[0]?.response).toBe(
       winner === 0 ? "log every sign-in" : "log every sign-out",
     );
@@ -686,3 +692,401 @@ describe("continuum publish — Workflow state", () => {
     expect(await text(root, STATE)).toBe(bad);
   });
 });
+
+describe("continuum publish — moves the BA Step (F1, D26)", () => {
+  const STATE = `${ALPHA}/state/ba.yaml`;
+  const baState = (step: string) =>
+    `schemaVersion: 1\nrole: BA\nfeature: alpha\nworkflow: ba\ncurrentStep: ${step}\ngateResults: []\n`;
+  const stateOf = async (root: string) => {
+    const loaded = loadYaml(await text(root, STATE), WorkflowState, STATE);
+    if (!loaded.ok) throw new Error("state/ba.yaml does not load");
+    return loaded.value;
+  };
+
+  test.each(["decompose", "resolve-review", "update"])(
+    "from %s sets currentStep publish with the readiness result",
+    async (from) => {
+      // Arrange
+      const root = await alphaRepo({ [STATE]: baState(from) });
+
+      // Act
+      const result = await publish(root);
+
+      // Assert
+      expect(result.exitCode).toBe(0);
+      const state = await stateOf(root);
+      expect(state.currentStep).toBe("publish");
+      expect(state.gateResults).toEqual([
+        {
+          gate: "readiness",
+          step: "publish",
+          contractVersion: "v1",
+          outcome: "passed",
+          at: "2026-11-29T15:04:05Z",
+          findings: 0,
+        },
+      ]);
+    },
+  );
+
+  test("from publish stays at publish and appends the result", async () => {
+    const root = await alphaRepo({ [STATE]: baState("publish") });
+
+    await publish(root);
+
+    const state = await stateOf(root);
+    expect(state.currentStep).toBe("publish");
+    expect(state.gateResults).toHaveLength(1);
+  });
+
+  test("from elicit refuses with step/illegal-transition (exit 3) and writes nothing", async () => {
+    // Arrange
+    const root = await alphaRepo({ [STATE]: baState("elicit") });
+
+    // Act
+    const result = await publish(root, ["--json"]);
+
+    // Assert
+    expect(result.exitCode).toBe(3);
+    const envelope = JSON.parse(result.stdout) as { errors: { rule: string; message: string }[] };
+    expect(envelope.errors.map((e) => e.rule)).toEqual(["step/illegal-transition"]);
+    expect(envelope.errors[0]?.message).toContain("decompose");
+    expect(await versionFiles(root)).toEqual([]);
+    expect(await text(root, STATE)).toBe(baState("elicit"));
+  });
+
+  test("from elicit refuses also when the draft equals the latest version", async () => {
+    const root = await alphaRepo();
+    await publish(root);
+    await writeRepoFiles(root, { [STATE]: baState("elicit") });
+
+    const result = await publish(root);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.stderr).toContain("elicit");
+  });
+
+  test("a state file with an unknown Step is refused with state/unknown-step (exit 2)", async () => {
+    const root = await alphaRepo({ [STATE]: baState("implement") });
+
+    const result = await publish(root, ["--json"]);
+
+    expect(result.exitCode).toBe(2);
+    const envelope = JSON.parse(result.stdout) as { errors: { rule: string }[] };
+    expect(envelope.errors.map((e) => e.rule)).toEqual(["state/unknown-step"]);
+    expect(await versionFiles(root)).toEqual([]);
+  });
+});
+
+describe("continuum publish — git plan (F4)", () => {
+  interface PlanData {
+    version: string;
+    plan: {
+      kind: string;
+      version: string;
+      files: string[];
+      messageFiles: { commit: { path: string }; pullRequest: { path: string; text: string } };
+      steps: { id: string; argv: string[]; skipIf?: string[]; ifFails?: string[] }[];
+    };
+  }
+  const dataOf = (stdout: string) => (JSON.parse(stdout) as { data: PlanData }).data;
+  const SAFE = /^[A-Za-z0-9._/@:=-]+$/;
+  const HELPER = "credential.helper=!gh auth git-credential";
+
+  test("a first publish emits the plan for v1 staging every feature file, sorted", async () => {
+    // Arrange
+    const root = await alphaRepo({ ".git/HEAD": "ref: refs/heads/main\n" });
+
+    // Act
+    const { plan } = dataOf((await publish(root, ["--json"])).stdout);
+
+    // Assert
+    expect(plan.version).toBe("v1");
+    expect(plan.files).toEqual([
+      CONFIG,
+      CONTRACT,
+      DECISION_FILE,
+      `${ALPHA}/state/ba.yaml`,
+      `${ALPHA}/versions/v1.yaml`,
+    ]);
+    expect(plan.messageFiles.commit.path).toBe(".git/continuum/commit-message.txt");
+  });
+
+  test("a later publish names v2 and its PR body compares with v1", async () => {
+    const root = await alphaRepo();
+    await publish(root);
+    await edit(root, CONTRACT, "log every sign-in", "log every sign-in and sign-out");
+
+    const { plan } = dataOf((await publish(root, ["--json"])).stdout);
+
+    expect(plan.version).toBe("v2");
+    expect(plan.files).toContain(`${ALPHA}/versions/v2.yaml`);
+    expect(plan.messageFiles.pullRequest.text).toContain("### Changes since v1");
+    expect(plan.messageFiles.pullRequest.text).toContain("| REQ-002.AC-01 | modified |");
+  });
+
+  test("an unchanged publish emits the plan for the latest version, so a failed push can be retried", async () => {
+    const root = await alphaRepo();
+    await publish(root);
+    const first = dataOf((await publish(root, ["--json"])).stdout).plan;
+
+    const retry = dataOf((await publish(root, ["--json"])).stdout);
+
+    expect(retry.plan.version).toBe("v1");
+    expect(retry.plan).toEqual(first);
+    expect(retry.plan.steps.find((s) => s.id === "commit")?.skipIf).toBeDefined();
+    expect(retry.plan.steps.find((s) => s.id === "pr")?.skipIf).toBeDefined();
+  });
+
+  test("a hostile feature title never reaches argv", async () => {
+    const hostile = CONTRACT_YAML.replace("title: Alpha", "title: \"$(touch pwned) `id` 'x'\"");
+    const root = await alphaRepo({ [CONTRACT]: hostile });
+
+    const { plan } = dataOf((await publish(root, ["--json"])).stdout);
+
+    const elements = plan.steps.flatMap((s) => [
+      ...s.argv,
+      ...(s.skipIf ?? []),
+      ...(s.ifFails ?? []),
+    ]);
+    expect([...new Set(elements.filter((e) => !SAFE.test(e)))]).toEqual([HELPER]);
+  });
+
+  test("a linked worktree's .git file sets the message file paths", async () => {
+    const main = await repos.create({ ".git/worktrees/alpha/HEAD": "x\n" });
+    const root = await alphaRepo({
+      ".git": `gitdir: ${join(main, ".git", "worktrees", "alpha")}\n`,
+    });
+
+    const { plan } = dataOf((await publish(root, ["--json"])).stdout);
+
+    expect(plan.messageFiles.commit.path).toMatch(
+      /\/\.git\/worktrees\/alpha\/continuum\/commit-message\.txt$/,
+    );
+    expect(plan.messageFiles.commit.path.startsWith("/")).toBe(false);
+  });
+
+  test("a git dir outside the character class is plan/unsafe-argument (exit 3): no plan, nothing written", async () => {
+    // Arrange
+    const root = await alphaRepo({ ".git": "gitdir: ../my main/.git/worktrees/alpha\n" });
+
+    // Act
+    const result = await publish(root, ["--json"]);
+
+    // Assert
+    expect(result.exitCode).toBe(3);
+    const envelope = JSON.parse(result.stdout) as {
+      data: unknown;
+      errors: { rule: string; message: string }[];
+    };
+    expect(envelope.data).toBeNull();
+    expect(envelope.errors.map((e) => e.rule)).toEqual(["plan/unsafe-argument"]);
+    expect(envelope.errors[0]?.message).toContain("my main");
+    expect(await versionFiles(root)).toEqual([]);
+    await expect(text(root, `${ALPHA}/state/ba.yaml`)).rejects.toThrow();
+  });
+
+  test("an unchanged publish with an unsafe git dir is refused too", async () => {
+    const root = await alphaRepo();
+    await publish(root);
+    await writeRepoFiles(root, { ".git": "gitdir: ../a b/.git\n" });
+
+    const result = await publish(root);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.stderr).toContain("nothing was written");
+    expect(result.stdout).toBe("");
+  });
+
+  test("a refusal (exit 2) has no plan", async () => {
+    const root = await alphaRepo({ [CONTRACT]: "feature: [\n" });
+
+    const result = await publish(root, ["--json"]);
+
+    expect(result.exitCode).toBe(2);
+    expect((JSON.parse(result.stdout) as { data: unknown }).data).toBeNull();
+  });
+
+  test("text output prints the plan after the result", async () => {
+    const root = await alphaRepo();
+
+    const result = await publish(root);
+
+    const lines = result.stdout.split("\n");
+    expect(lines[1]).toBe("git plan (the BA Workflow Skill runs it; continuum never runs git):");
+    expect(lines).toContain("  auth: gh auth status");
+  });
+
+  test("the plan is byte-identical across runs on equal repos", async () => {
+    const first = await publish(await alphaRepo(), ["--json"]);
+    const second = await publish(await alphaRepo(), ["--json"]);
+
+    expect(second.stdout).toBe(first.stdout);
+  });
+});
+
+describe("continuum publish — unchanged draft still moves the Step (M1, F1, D26)", () => {
+  const STATE = `${ALPHA}/state/ba.yaml`;
+  const stateOf = async (root: string) => {
+    const loaded = loadYaml(await text(root, STATE), WorkflowState, STATE);
+    if (!loaded.ok) throw new Error("state/ba.yaml does not load");
+    return loaded.value;
+  };
+
+  test.each(["decompose", "update", "resolve-review"])(
+    "from %s an unchanged publish moves to publish, exits 0 and records no new Gate result",
+    async (step) => {
+      // Arrange: v1 published, then the BA moves back to `step` without editing the draft
+      const root = await alphaRepo();
+      await publish(root);
+      const published = await stateOf(root);
+      await writeRepoFiles(root, {
+        [STATE]: (await text(root, STATE)).replace("currentStep: publish", `currentStep: ${step}`),
+      });
+
+      // Act
+      const result = await publish(root, ["--json"]);
+
+      // Assert
+      expect(result.exitCode).toBe(0);
+      const data = (JSON.parse(result.stdout) as { data: Record<string, unknown> }).data;
+      expect(data).toMatchObject({ version: "v1", unchanged: true, from: step, to: "publish" });
+      const after = await stateOf(root);
+      expect(after.currentStep).toBe("publish");
+      expect(after.gateResults).toEqual(published.gateResults);
+    },
+  );
+
+  test("then resolve-review is a legal next step", async () => {
+    const root = await alphaRepo();
+    await publish(root);
+    await cli(root, ["step", "alpha", "update", "--synced"]);
+    await cli(root, ["step", "alpha", "decompose"]);
+    await publish(root);
+
+    const result = await cli(root, ["step", "alpha", "resolve-review"]);
+
+    expect(result.exitCode).toBe(0);
+  });
+
+  test("from publish an unchanged publish writes nothing and reports no move", async () => {
+    const root = await alphaRepo();
+    await publish(root);
+    const before = await text(root, STATE);
+
+    const result = await publish(root, ["--json"]);
+
+    expect(await text(root, STATE)).toBe(before);
+    const data = (JSON.parse(result.stdout) as { data: Record<string, unknown> }).data;
+    expect(data).not.toHaveProperty("to");
+  });
+
+  test("text output names the Step move", async () => {
+    const root = await alphaRepo();
+    await publish(root);
+    await writeRepoFiles(root, {
+      [STATE]: (await text(root, STATE)).replace("currentStep: publish", "currentStep: decompose"),
+    });
+
+    const result = await publish(root);
+
+    expect(result.stdout.split("\n").slice(0, 2)).toEqual([
+      "nothing to publish: draft equals v1",
+      "BA Step: decompose → publish",
+    ]);
+  });
+
+  test("an unsafe state folder on the unchanged path is usage/unsafe-path (exit 3)", async () => {
+    const root = await alphaRepo();
+    await publish(root);
+    await writeRepoFiles(root, {
+      [STATE]: (await text(root, STATE)).replace("currentStep: publish", "currentStep: update"),
+    });
+    vi.spyOn(state, "writeBaState").mockRejectedValueOnce(
+      new atomicWrite.UnsafePathError("symlink", join(root, ALPHA, "state")),
+    );
+
+    const result = await publish(root, ["--json"]);
+
+    expect(result.exitCode).toBe(3);
+    const envelope = JSON.parse(result.stdout) as { errors: { rule: string }[] };
+    expect(envelope.errors.map((e) => e.rule)).toEqual(["usage/unsafe-path"]);
+  });
+});
+
+describe.runIf(process.platform !== "win32")(
+  "continuum publish — message files stay inside the git dir (M2)",
+  () => {
+    test("a symlinked .git/continuum is plan/unsafe-path (exit 3): no plan, nothing written", async () => {
+      // Arrange
+      const outside = await mkdtemp(join(tmpdir(), "continuum-outside-"));
+      const root = await alphaRepo({ ".git/HEAD": "ref: refs/heads/main\n" });
+      await symlink(outside, join(root, ".git", "continuum"));
+
+      // Act
+      const result = await publish(root, ["--json"]);
+
+      // Assert
+      expect(result.exitCode).toBe(3);
+      const envelope = JSON.parse(result.stdout) as {
+        data: unknown;
+        errors: { rule: string; message: string }[];
+      };
+      expect(envelope.data).toBeNull();
+      expect(envelope.errors.map((e) => e.rule)).toEqual(["plan/unsafe-path"]);
+      expect(envelope.errors[0]?.message).toContain(".git/continuum is a symlink");
+      expect(await versionFiles(root)).toEqual([]);
+      await rm(outside, { recursive: true, force: true });
+    });
+
+    test("a linked worktree's .git file pointing elsewhere gives ../ paths into its real git dir", async () => {
+      // Arrange
+      const base = await repos.create();
+      const gitDir = join(base, "main", ".git", "worktrees", "wt");
+      await mkdir(gitDir, { recursive: true });
+      const root = await alphaRepo({ ".git": `gitdir: ${gitDir}\n` });
+
+      // Act
+      const result = await publish(root, ["--json"]);
+
+      // Assert
+      expect(result.exitCode).toBe(0);
+      const { plan } = (
+        JSON.parse(result.stdout) as {
+          data: { plan: { messageFiles: { commit: { path: string } } } };
+        }
+      ).data;
+      expect(plan.messageFiles.commit.path.startsWith("../")).toBe(true);
+      expect(
+        plan.messageFiles.commit.path.endsWith(
+          "main/.git/worktrees/wt/continuum/commit-message.txt",
+        ),
+      ).toBe(true);
+    });
+
+    test("a gitdir: naming a missing folder outside the repo is refused", async () => {
+      const root = await alphaRepo({ ".git": "gitdir: ../nowhere/.git/worktrees/a\n" });
+
+      const result = await publish(root, ["--json"]);
+
+      expect(result.exitCode).toBe(3);
+      const envelope = JSON.parse(result.stdout) as { errors: { rule: string; message: string }[] };
+      expect(envelope.errors.map((e) => e.rule)).toEqual(["plan/unsafe-path"]);
+      expect(envelope.errors[0]?.message).toContain("is not a folder");
+      expect(await versionFiles(root)).toEqual([]);
+    });
+
+    test("an unchanged publish checks the message folder too", async () => {
+      const outside = await mkdtemp(join(tmpdir(), "continuum-outside-"));
+      const root = await alphaRepo({ ".git/HEAD": "x\n" });
+      await publish(root);
+      await symlink(outside, join(root, ".git", "continuum"));
+
+      const result = await publish(root);
+
+      expect(result.exitCode).toBe(3);
+      expect(result.stderr).toContain(".git/continuum is a symlink");
+      await rm(outside, { recursive: true, force: true });
+    });
+  },
+);

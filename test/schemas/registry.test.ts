@@ -13,6 +13,10 @@ const EXPECTED_LOCATIONS = [
   ["WorkflowState", "state/<role>.yaml"],
   ["ContractVersion", "versions/v<N>.yaml"],
   ["Config", ".continuum/config.yaml"],
+  [
+    "GitPlan",
+    "publish and sync plans the CLI emits for the BA Workflow Skill to run; never stored",
+  ],
 ] as const;
 
 const EXPECTED_NAMES = EXPECTED_LOCATIONS.map(([name]) => name);
@@ -39,13 +43,13 @@ describe("schema registry", () => {
   });
 
   test.each(EXPECTED_LOCATIONS)(
-    "%s's description starts with its file location %s",
+    "%s's description starts with its file location (or purpose) %s",
     (name, location) => {
       // Act
       const entry = SCHEMA_REGISTRY.find((candidate) => candidate.name === name);
 
       // Assert
-      expect(entry?.description.startsWith(`${location}: `)).toBe(true);
+      expect(entry?.description.startsWith(location)).toBe(true);
     },
   );
 
@@ -57,7 +61,13 @@ describe("schema registry", () => {
 
       // Assert
       expect(jsonSchema.$schema).toBe("https://json-schema.org/draft/2020-12/schema");
-      expect(jsonSchema.additionalProperties).toBe(false);
+      // A discriminated union (GitPlan) exports as oneOf; each branch must be closed.
+      const branches = (jsonSchema.oneOf as { additionalProperties?: unknown }[] | undefined) ?? [
+        jsonSchema,
+      ];
+      expect(branches.map((branch) => branch.additionalProperties)).toEqual(
+        branches.map(() => false),
+      );
     },
   );
 

@@ -7,26 +7,27 @@ import { repoRelative, stateDir } from "./layout.ts";
 import type { LoadResult } from "./yaml.ts";
 import { loadYaml, stringifyYaml } from "./yaml.ts";
 
-// Reading and appending Workflow state (`state/<role>.yaml`). State is plain repo data, so a
-// Host Switch loses nothing (CTRT-09). Only the BA Workflow writes state in Phase 1.
+// Reading and writing Workflow state (`state/<role>.yaml`). State is plain repo data, so a
+// Host Switch loses nothing (CTRT-09). Only the BA Workflow writes state: `start` and `step`
+// set its Step, `publish` moves it to publish and appends the Readiness result (F1).
 
 const BA_STATE_FILE = "ba.yaml";
 const BA_ROLE = "BA";
 const BA_WORKFLOW = "ba";
-const BA_STEP = "publish";
+const PUBLISH_STEP = "publish";
 
 /** Where the BA state of `feature` lives, relative to the repo root with `/` separators. */
 export const baStateFile = (feature: string): string =>
   `.continuum/features/${feature}/state/${BA_STATE_FILE}`;
 
-/** The BA state of a feature that has none yet: no Gate has run. */
-export function newBaState(feature: string): WorkflowState {
+/** The BA state of a feature that has none yet, at `step` (publish by default): no Gate has run. */
+export function newBaState(feature: string, step: string = PUBLISH_STEP): WorkflowState {
   return {
     schemaVersion: SUPPORTED_SCHEMA_VERSION,
     role: BA_ROLE,
     feature,
     workflow: BA_WORKFLOW,
-    currentStep: BA_STEP,
+    currentStep: step,
     gateResults: [],
   };
 }
@@ -42,6 +43,12 @@ export function appendGateResult(state: WorkflowState, result: GateResult): Work
   return { ...state, gateResults: [...state.gateResults, result] };
 }
 
+/** A copy of `state` at Step `to`, with `result` appended when there is one. */
+export function moveStep(state: WorkflowState, to: string, result?: GateResult): WorkflowState {
+  const moved = { ...state, currentStep: to };
+  return result === undefined ? moved : appendGateResult(moved, result);
+}
+
 /**
  * Creates the state folder of `feature` only inside `root` and never through a symlink
  * (`UnsafePathError`). `publish` calls it before writing a version, so a later state write can
@@ -52,9 +59,23 @@ export async function ensureStateDir(root: string, feature: string): Promise<voi
 }
 
 /**
- * Appends `result` to the BA state (`existing`, or a new one) and writes `state/ba.yaml`
- * atomically, only inside `root` and never through a symlink (`UnsafePathError`).
- * Returns the repo-relative file written.
+ * Writes `state` as `state/ba.yaml` of `feature` atomically, only inside `root` and never
+ * through a symlink (`UnsafePathError`). Returns the repo-relative file written.
+ */
+export async function writeBaState(
+  root: string,
+  feature: string,
+  state: WorkflowState,
+): Promise<string> {
+  await ensureStateDir(root, feature);
+  const path = join(stateDir(root, feature), BA_STATE_FILE);
+  await writeFileAtomic(path, serialiseState(state));
+  return repoRelative(root, path);
+}
+
+/**
+ * Moves the BA state (`existing`, or a new one) to publish, appends `result` and writes
+ * `state/ba.yaml` (`writeBaState`). Returns the repo-relative file written.
  */
 export async function recordGateResult(
   root: string,
@@ -62,9 +83,6 @@ export async function recordGateResult(
   existing: WorkflowState | undefined,
   result: GateResult,
 ): Promise<string> {
-  const next = appendGateResult(existing ?? newBaState(feature), result);
-  await ensureStateDir(root, feature);
-  const path = join(stateDir(root, feature), BA_STATE_FILE);
-  await writeFileAtomic(path, serialiseState(next));
-  return repoRelative(root, path);
+  const next = moveStep(existing ?? newBaState(feature), PUBLISH_STEP, result);
+  return writeBaState(root, feature, next);
 }

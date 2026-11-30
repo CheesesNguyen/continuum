@@ -29,11 +29,14 @@ export type RejectedOption = z.infer<typeof RejectedOption>;
 /** Clarification keeps Contract Ready; Change needs fresh Sign-off (CTRT-08). */
 export const CLASSIFICATION_OUTCOMES = ["clarification", "change"] as const;
 
+/** The Contract header (title, summary) is one item in `diff`; only `classification.items` may name it. */
+export const FEATURE_HEADER_ITEM = "feature";
+
 /** How the differences between two Contract Versions were classified, and for which items. */
 export const Classification = z.strictObject({
   from: ContractVersionRef,
   to: ContractVersionRef,
-  items: z.array(ContractItemId).min(1),
+  items: z.array(z.union([ContractItemId, z.literal(FEATURE_HEADER_ITEM)])).min(1),
   outcome: z.enum(CLASSIFICATION_OUTCOMES),
 });
 export type Classification = z.infer<typeof Classification>;
@@ -55,3 +58,15 @@ export const Decision = z.strictObject({
   classification: Classification.optional(),
 });
 export type Decision = z.infer<typeof Decision>;
+
+/**
+ * What a person or agent supplies to `decision add`: a Decision without the keys the CLI
+ * generates (`schemaVersion`, `id`, `feature`, `createdAt`, F5).
+ */
+export const DecisionDraft = Decision.omit({
+  schemaVersion: true,
+  id: true,
+  feature: true,
+  createdAt: true,
+});
+export type DecisionDraft = z.infer<typeof DecisionDraft>;

@@ -10,6 +10,7 @@ import type { SignoffRecord } from "../schemas/signoff.ts";
 import type { TestSpec } from "../schemas/test-spec.ts";
 import type { WorkflowState } from "../schemas/workflow-state.ts";
 import { checkSignoffs, checkVersions } from "../version/integrity.ts";
+import { BA_STEPS, isBaStep } from "../workflow/ba-steps.ts";
 import type { Finding } from "./report.ts";
 import { sortFindings } from "./report.ts";
 import { checkDecisionDates } from "./decision-dates.ts";
@@ -217,6 +218,16 @@ function statePlacement(source: LoadedFile<WorkflowState>, folder: string): Find
   ];
 }
 
+const BA_ROLE = "BA";
+
+/** A BA state's `currentStep` must be a BA Step (F1); other Roles' Steps arrive later. */
+function baStep(source: LoadedFile<WorkflowState>): Finding[] {
+  const { role, currentStep } = source.value;
+  if (role !== BA_ROLE || isBaStep(currentStep)) return [];
+  const message = `currentStep ${q(currentStep)} is not a BA Step; use one of ${BA_STEPS.join(", ")}`;
+  return [at(source, ["currentStep"], "state/unknown-step", message)];
+}
+
 function placement(feature: FeatureInput): Finding[] {
   const folder = feature.id;
   const { testSpec } = feature;
@@ -226,6 +237,7 @@ function placement(feature: FeatureInput): Finding[] {
     ...feature.defects.flatMap((source) => itemPlacement(source, "Defect", folder)),
     ...feature.signoffs.flatMap((source) => wrongFeature(source, folder, "Sign-off record")),
     ...feature.states.flatMap((source) => statePlacement(source, folder)),
+    ...feature.states.flatMap(baStep),
     ...(testSpec === undefined ? [] : wrongFeature(testSpec, folder, "Test Spec")),
   ];
 }

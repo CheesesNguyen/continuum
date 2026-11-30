@@ -1,3 +1,5 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESLint, type Linter } from "eslint";
 import tseslint from "typescript-eslint";
@@ -46,8 +48,30 @@ describe("lint boundaries", { timeout: LINT_TIMEOUT_MS }, () => {
     ["src/ids/x.ts", "../io/yaml.ts"],
     ["src/version/x.ts", "yaml"],
     ["src/io/x.ts", "../cli/main.ts"],
+    ["src/workflow/x.ts", "node:fs"],
+    ["src/workflow/x.ts", "yaml"],
+    ["src/workflow/x.ts", "commander"],
+    ["src/workflow/x.ts", "../io/state.ts"],
+    ["src/workflow/x.ts", "../cli/main.ts"],
+    ["src/workflow/x.ts", "node:child_process"],
+    ["src/plan/x.ts", "node:fs/promises"],
+    ["src/plan/x.ts", "yaml"],
+    ["src/plan/x.ts", "../io/git-dir.ts"],
+    ["src/plan/x.ts", "../cli/output.ts"],
+    ["src/plan/x.ts", "node:child_process"],
     ["src/cli/x.ts", "node:child_process"],
     ["src/cli/x.ts", "node:http"],
+    ["src/adapters/claude-code/x.ts", "../../io/atomic-write.ts"],
+    ["src/adapters/claude-code/x.ts", "../../cli/main.ts"],
+    ["src/adapters/claude-code/x.ts", "../../schemas/config.ts"],
+    ["src/adapters/claude-code/x.ts", "../../gate/readiness.ts"],
+    ["src/adapters/claude-code/x.ts", "../../version/hash.ts"],
+    ["src/adapters/claude-code/x.ts", "../../diff/diff.ts"],
+    ["src/adapters/claude-code/x.ts", "node:fs"],
+    ["src/adapters/claude-code/x.ts", "yaml"],
+    ["src/embedded/x.ts", "../schemas/common.ts"],
+    ["src/embedded/x.ts", "./other.ts"],
+    ["src/embedded/x.ts", "node:fs"],
   ])("%s may not import %s", async (filePath, specifier) => {
     // Act
     const errors = await boundaryErrors(filePath, importOf(specifier));
@@ -61,6 +85,8 @@ describe("lint boundaries", { timeout: LINT_TIMEOUT_MS }, () => {
     ["src/schemas/x.ts", "zod"],
     ["src/ids/x.ts", "node:crypto"],
     ["src/io/x.ts", "node:fs"],
+    ["src/adapters/claude-code/x.ts", "../../embedded/skills.generated.ts"],
+    ["src/adapters/claude-code/x.ts", "node:crypto"],
   ])("%s may import %s", async (filePath, specifier) => {
     const errors = await boundaryErrors(filePath, importOf(specifier));
 
@@ -79,5 +105,51 @@ describe("lint boundaries", { timeout: LINT_TIMEOUT_MS }, () => {
     const errors = await boundaryErrors("src/cli/x.ts", code);
 
     expect(errors).toContain(rule);
+  });
+});
+
+/**
+ * What `no-restricted-imports` cannot see (L7): dynamic `import("…")`, `require("…")`, a
+ * process call by name, `fetch(` and the `Bun` global.
+ */
+const FORBIDDEN_IN_SRC =
+  /child_process|\bspawn\(|\bexecFile\(|\bexecSync\(|\b(?:import|require)\(\s*["'`](?:node:)?(?:http|https|http2|net|tls|dgram|child_process|bun|undici)["'`]|\bfetch\(|\bBun\./;
+
+describe("the src/ grep catches what lint cannot (L7)", () => {
+  test.each([
+    'const cp = await import("node:child_process");',
+    "const http = require('http');",
+    "const net = await import(`node:net`);",
+    'const tls = require("node:tls");',
+    "const r = fetch(url);",
+    "const v = Bun.version;",
+  ])("%s is caught", (line) => {
+    expect(FORBIDDEN_IN_SRC.test(line)).toBe(true);
+  });
+
+  test.each(['import { join } from "node:path";', 'await import("./local.ts");', "prefetch(x)"])(
+    "%s is not",
+    (line) => {
+      expect(FORBIDDEN_IN_SRC.test(line)).toBe(false);
+    },
+  );
+});
+
+describe("no process calls in src/ (ADR-0007)", () => {
+  test("no file in src/ calls a process, the network or Bun, statically or dynamically", async () => {
+    // Arrange
+    const srcDir = join(REPO_ROOT, "src");
+    const files = (await readdir(srcDir, { recursive: true })).filter((f) => f.endsWith(".ts"));
+
+    // Act
+    const offenders: string[] = [];
+    for (const file of files) {
+      const text = await readFile(join(srcDir, file), "utf8");
+      if (FORBIDDEN_IN_SRC.test(text)) offenders.push(file);
+    }
+
+    // Assert
+    expect(files.length).toBeGreaterThan(0);
+    expect(offenders).toEqual([]);
   });
 });

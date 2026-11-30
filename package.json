@@ -16,7 +16,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "build:binary": "tsx scripts/build-binaries.ts"
+    "embed-skills": "tsx scripts/embed-skills.ts",
+    "build:binary": "pnpm -s embed-skills && tsx scripts/build-binaries.ts"
   },
   "dependencies": {
     "commander": "15.1.0",

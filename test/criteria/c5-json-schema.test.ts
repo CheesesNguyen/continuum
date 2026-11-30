@@ -5,6 +5,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { parse } from "yaml";
 import { describe, expect, test } from "vitest";
 import { exportSchemas } from "../../src/cli/commands/schema-export.ts";
+import { buildSyncPlan } from "../../src/plan/git-plan.ts";
 import { SCHEMA_REGISTRY } from "../../src/schemas/registry.ts";
 
 // SC5 / CTRT-10: every exported JSON Schema compiles under Ajv (strict) and agrees with Zod on
@@ -31,6 +32,9 @@ const FORMAT_BY_PATH: readonly (readonly [RegExp, string])[] = [
 ];
 
 /** YAML fixtures that are not a protocol format (expected results, not files a user writes). */
+/** Formats no repo fixture holds: Config is built inline, GitPlan is CLI output only. */
+const NO_FIXTURE_FORMATS: ReadonlySet<string> = new Set(["Config", "GitPlan"]);
+
 const NOT_A_FORMAT: readonly string[] = [
   "features/directory-search/expected-gate.yaml",
   "features/room-booking-series/expected-classification.yaml",
@@ -67,7 +71,9 @@ describe("SC5: exported JSON Schema agrees with Zod", () => {
 
   test("the mapping covers every format that has fixtures", () => {
     const covered = new Set(fixtures.map(formatOf));
-    for (const name of SCHEMA_REGISTRY.map((entry) => entry.name).filter((n) => n !== "Config")) {
+    for (const name of SCHEMA_REGISTRY.map((entry) => entry.name).filter(
+      (n) => !NO_FIXTURE_FORMATS.has(n),
+    )) {
       expect(covered.has(name), name).toBe(true);
     }
   });
@@ -139,6 +145,8 @@ interface FormatCase {
 
 const extraKey: Negative = { what: "an unknown extra key", path: ["bogusKey"], value: 1 };
 const CONFIG_BASE = { schemaVersion: 1, language: "en" };
+/** A real sync plan: plans are output only, so no fixture file holds one. */
+const GIT_PLAN_BASE: unknown = JSON.parse(JSON.stringify(buildSyncPlan("password-reset")));
 
 const FORMAT_CASES: readonly FormatCase[] = [
   {
@@ -158,6 +166,12 @@ const FORMAT_CASES: readonly FormatCase[] = [
       { what: "a bad provenance", path: ["provenance"], value: "guessed" },
       { what: "a bad Decision ID", path: ["id"], value: "DEC-1" },
       { what: "a bad feature ID", path: ["feature"], value: "Bad Feature" },
+      { what: "relatesTo naming the feature header", path: ["relatesTo", 0], value: "feature" },
+      {
+        what: "an unknown classification item",
+        path: ["classification", "items", 0],
+        value: "features",
+      },
     ],
   },
   {
@@ -222,6 +236,25 @@ const FORMAT_CASES: readonly FormatCase[] = [
       extraKey,
       { what: "a bad language", path: ["language"], value: "fr" },
       { what: "a bad schemaVersion", path: ["schemaVersion"], value: 2 },
+      { what: "an unknown Slot", path: ["slots"], value: { publish: "x" } },
+      { what: "a bad Slot binding name", path: ["slots"], value: { elicit: "Bad Name" } },
+    ],
+  },
+  {
+    format: "GitPlan",
+    base: GIT_PLAN_BASE,
+    negatives: [
+      extraKey,
+      { what: "an unknown kind", path: ["kind"], value: "deploy" },
+      { what: "free text in argv", path: ["steps", 0, "argv", 1], value: "$(touch pwned)" },
+      { what: "a space in argv", path: ["steps", 2, "argv", 3], value: "origin HEAD" },
+      {
+        what: "a helper other than the gh constant",
+        path: ["steps", 0, "argv", 4],
+        value: "credential.helper=!sh -c x",
+      },
+      { what: "a branch outside ba/", path: ["branch"], value: "main" },
+      { what: "an unknown step key", path: ["steps", 0, "shell"], value: true },
     ],
   },
 ];
@@ -267,5 +300,51 @@ describe("SC5: targeted negatives and the Config format", () => {
       expect(zodByName.get("Config")?.safeParse(config).success).toBe(true);
       expect(validators.get("Config")?.(config)).toBe(true);
     }
+  });
+});
+
+describe("F3: classification.items accepts the feature header", () => {
+  test("Zod and Ajv both accept items: [feature]", () => {
+    // Arrange
+    const base = readFixture("synthetic/decisions/DEC-20261129-7f3a.yaml");
+    const accepted = withValue(base, ["classification", "items"], ["feature", "REQ-002.AC-01"]);
+
+    // Act
+    const zodOk = zodByName.get("Decision")?.safeParse(accepted).success;
+    const ajvOk = validators.get("Decision")?.(accepted);
+
+    // Assert
+    expect(zodOk).toBe(true);
+    expect(ajvOk).toBe(true);
+  });
+});
+
+describe("F2: Config.slots", () => {
+  test("Zod and Ajv both accept the Spec Kit binding speckit-clarify", () => {
+    // Arrange
+    const config = withValue(CONFIG_BASE, ["slots"], { elicit: "speckit-clarify" });
+
+    // Act
+    const zodOk = zodByName.get("Config")?.safeParse(config).success;
+    const ajvOk = validators.get("Config")?.(config);
+
+    // Assert
+    expect(zodOk).toBe(true);
+    expect(ajvOk).toBe(true);
+  });
+});
+
+describe("F4: GitPlan", () => {
+  test("the gh credential-helper constant is the only argv element Ajv accepts outside the class", () => {
+    // Arrange
+    const plan = GIT_PLAN_BASE as { steps: { argv: string[] }[] };
+    const element = plan.steps[0]?.argv[4];
+
+    // Act
+    const ok = validators.get("GitPlan")?.(GIT_PLAN_BASE);
+
+    // Assert
+    expect(element).toBe("credential.helper=!gh auth git-credential");
+    expect(ok).toBe(true);
   });
 });

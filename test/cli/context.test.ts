@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { processContext } from "../../src/cli/context.ts";
 import { run } from "../../src/cli/main.ts";
@@ -18,6 +19,20 @@ describe("processContext", () => {
     expect(context.cwd).toBe(process.cwd());
     expect(out).toHaveBeenCalledWith("hello");
     expect(err).toHaveBeenCalledWith("oops");
+  });
+});
+
+describe("processContext().readStdin", () => {
+  test("joins every chunk of standard input as UTF-8", async () => {
+    // Arrange
+    const stream = Readable.from([Buffer.from("tiếng "), Buffer.from("Việt\n")]);
+    vi.spyOn(process, "stdin", "get").mockReturnValue(stream as unknown as typeof process.stdin);
+
+    // Act
+    const text = await processContext().readStdin?.();
+
+    // Assert
+    expect(text).toBe("tiếng Việt\n");
   });
 });
 

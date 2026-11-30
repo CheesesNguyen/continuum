@@ -3,16 +3,26 @@ import pkg from "../../package.json" with { type: "json" };
 import type { Language } from "../schemas/common.ts";
 import type { CheckOptions } from "./commands/check.ts";
 import { runCheck } from "./commands/check.ts";
+import type { DecisionAddOptions } from "./commands/decision-add.ts";
+import { runDecisionAdd } from "./commands/decision-add.ts";
 import type { DiffOptions } from "./commands/diff.ts";
 import { runDiff } from "./commands/diff.ts";
 import type { InitOptions } from "./commands/init.ts";
 import { runInit } from "./commands/init.ts";
+import type { InstallOptions } from "./commands/install.ts";
+import { runInstall } from "./commands/install.ts";
 import type { PublishOptions } from "./commands/publish.ts";
 import { runPublish } from "./commands/publish.ts";
 import type { SchemaExportOptions } from "./commands/schema-export.ts";
 import { runSchemaExport } from "./commands/schema-export.ts";
+import type { SlotsOptions } from "./commands/slots.ts";
+import { runSlots } from "./commands/slots.ts";
+import type { StartOptions } from "./commands/start.ts";
+import { runStart } from "./commands/start.ts";
 import type { StatusOptions } from "./commands/status.ts";
 import { runStatus } from "./commands/status.ts";
+import type { StepOptions } from "./commands/step.ts";
+import { runStep } from "./commands/step.ts";
 import type { CliContext } from "./context.ts";
 import { EXIT_INTERNAL, EXIT_OK, EXIT_USAGE } from "./exit-codes.ts";
 import { escapeControls, jsonEnvelope } from "./output.ts";
@@ -45,7 +55,8 @@ invalid.`;
 const PUBLISH_HELP_AFTER = `
 The Readiness Gate need not pass: its result is recorded in the version. A draft
 equal to the latest version publishes nothing and exits 0. Refuses (exit 2)
-while config.yaml or any file of this feature is invalid.`;
+while config.yaml or any file of this feature is invalid. Moves the BA Step to
+publish; refuses (exit 3) from elicit, which must go through decompose first.`;
 
 const STATUS_HELP_AFTER = `
 Exits 0 whatever the Readiness Gate says; 2 when a file it reads is invalid
@@ -76,6 +87,51 @@ function registerInit(program: Command, context: CliContext, setExitCode: SetExi
     )
     .action(async (options: InitOptions) => {
       setExitCode(await runInit(options, context));
+    });
+}
+
+const START_HELP_AFTER = `
+Without a BA state and without --synced, writes nothing and prints the sync plan
+to run first; then repeat with --synced. With --synced, creates config.yaml and
+the Contract skeleton when missing (never overwriting) and state/ba.yaml at
+elicit. With a BA state, reports its Step and changes nothing.`;
+
+function registerStart(program: Command, context: CliContext, setExitCode: SetExitCode): void {
+  program
+    .command("start")
+    .description("Start or resume the BA Workflow on a feature at the elicit Step")
+    .argument("<feature>", "a kebab-case feature ID")
+    .addOption(
+      new Option("--language <language>", "language for a new config.yaml (default: vi)").choices(
+        LANGUAGES,
+      ),
+    )
+    .option("--synced", "the sync plan has run; create the files")
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", START_HELP_AFTER)
+    .action(async (feature: string, options: StartOptions) => {
+      setExitCode(await runStart(feature, options, context));
+    });
+}
+
+const STEP_HELP_AFTER = `
+Steps: elicit, decompose, publish, resolve-review, update. Moving to the current
+Step changes nothing. Leaving decompose records the Readiness Gate result; it is
+never required. Entering update without --synced writes nothing and prints the
+sync plan to run first. Exits 2 when a file is invalid, 3 for a missing BA state
+or an illegal move.`;
+
+function registerStep(program: Command, context: CliContext, setExitCode: SetExitCode): void {
+  program
+    .command("step")
+    .description("Move the BA Workflow of a feature to another Step, if the move is legal")
+    .argument("<feature>", "the feature")
+    .argument("<step>", "the Step to move to")
+    .option("--synced", "the sync plan has run (needed to enter update)")
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", STEP_HELP_AFTER)
+    .action(async (feature: string, step: string, options: StepOptions) => {
+      setExitCode(await runStep(feature, step, options, context));
     });
 }
 
@@ -148,6 +204,62 @@ function registerDiff(program: Command, context: CliContext, setExitCode: SetExi
     );
 }
 
+const DECISION_ADD_HELP_AFTER = `
+The draft is a Decision without schemaVersion, id, feature and createdAt, as YAML
+or JSON. The ID and createdAt come from the clock. Does not edit contract.yaml.
+Exits 0 when the Decision is recorded; 2 when the draft or a file is invalid;
+3 on a usage error or when no free ID is found.`;
+
+function registerDecision(program: Command, context: CliContext, setExitCode: SetExitCode): void {
+  program
+    .command("decision")
+    .description("Record Decisions")
+    .command("add")
+    .description("Write one Decision file from a draft, with its ID and createdAt")
+    .argument("<feature>", "the feature the Decision belongs to")
+    .requiredOption("--input <file>", "the draft file, or - to read it from stdin")
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", DECISION_ADD_HELP_AFTER)
+    .action(async (feature: string, options: DecisionAddOptions) => {
+      setExitCode(await runDecisionAdd(feature, options, context));
+    });
+}
+
+const SLOTS_HELP_AFTER = `
+Slots are listed in the order elicit, decompose, resolve-review. Exits 0; 2
+when config.yaml is invalid.`;
+
+function registerSlots(program: Command, context: CliContext, setExitCode: SetExitCode): void {
+  program
+    .command("slots")
+    .description(
+      "Show which skill serves each Slot: a team binding from config.yaml, or the Base Skill; read-only",
+    )
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", SLOTS_HELP_AFTER)
+    .action(async (options: SlotsOptions) => {
+      setExitCode(await runSlots(options, context));
+    });
+}
+
+const INSTALL_HELP_AFTER = `
+Writes only files: the skills under .claude/skills/, one block in AGENTS.md and,
+when CLAUDE.md exists, an @AGENTS.md line. Never writes .claude/settings.json.
+Refuses (exit 3, nothing written) to replace a file you changed.`;
+
+function registerInstall(program: Command, context: CliContext, setExitCode: SetExitCode): void {
+  program
+    .command("install")
+    .description("Install Continuum into a Host Agent")
+    .command("claude-code")
+    .description("Install the Continuum skills and the AGENTS.md routing block for Claude Code")
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", INSTALL_HELP_AFTER)
+    .action(async (options: InstallOptions) => {
+      setExitCode(await runInstall(options, context));
+    });
+}
+
 function registerSchema(program: Command, context: CliContext, setExitCode: SetExitCode): void {
   program
     .command("schema")
@@ -170,10 +282,15 @@ function registerSchema(program: Command, context: CliContext, setExitCode: SetE
 /** Every command, in the order `--help` lists them. */
 const REGISTRATIONS = [
   registerInit,
+  registerStart,
+  registerStep,
   registerCheck,
   registerPublish,
   registerStatus,
   registerDiff,
+  registerDecision,
+  registerSlots,
+  registerInstall,
   registerSchema,
 ] as const;
 

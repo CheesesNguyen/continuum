@@ -27,6 +27,7 @@ const KEBAB_NAMES = [
   "workflow-state",
   "contract-version",
   "config",
+  "git-plan",
 ];
 
 describe("continuum schema export", () => {

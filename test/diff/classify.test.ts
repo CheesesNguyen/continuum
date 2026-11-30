@@ -451,3 +451,58 @@ describe("classifyVersions — classification Decisions", () => {
     expect(decisions.map((d) => d.id)).toEqual([DEC_A, DEC_B]);
   });
 });
+
+describe("classifyVersions — Decisions naming the feature header (F3)", () => {
+  const withHeader = (patch: Partial<Contract["feature"]>): Contract => ({
+    ...base,
+    feature: { ...base.feature, ...patch },
+  });
+  const headerDecision = (
+    outcome: "change" | "clarification",
+    id = DEC_A,
+    provenance: Decision["provenance"] = "stated",
+  ): Decision => ({
+    ...decision(id, "2026-11-29T10:00:00Z", { ...REFS, items: ["feature"], outcome }),
+    provenance,
+  });
+
+  test("a downgrade of a summary edit makes the header a Clarification", () => {
+    // Arrange
+    const to = withHeader({ summary: "Else" });
+
+    // Act
+    const result = outcomes(base, to, [headerDecision("clarification")]);
+
+    // Assert
+    expect(result).toEqual([["feature", "clarification"]]);
+  });
+
+  test("an escalation of a title edit makes the header a Change", () => {
+    const to = withHeader({ title: "Alpha 2" });
+
+    const result = outcomes(base, to, [headerDecision("change")]);
+
+    expect(result).toEqual([["feature", "change"]]);
+  });
+
+  test("an ai-inferred Decision on the header never applies", () => {
+    const to = withHeader({ summary: "Else" });
+
+    const result = outcomes(base, to, [headerDecision("clarification", DEC_A, "ai-inferred")]);
+
+    expect(result).toEqual([["feature", "change"]]);
+  });
+
+  test("the latest of two header Decisions wins", () => {
+    const to = withHeader({ summary: "Else" });
+    const earlier = headerDecision("clarification", DEC_A);
+    const later = {
+      ...headerDecision("change", DEC_B),
+      createdAt: "2026-11-29T11:00:00Z",
+    };
+
+    const result = outcomes(base, to, [later, earlier]);
+
+    expect(result).toEqual([["feature", "change"]]);
+  });
+});

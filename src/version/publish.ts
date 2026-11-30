@@ -17,8 +17,16 @@ import { contentHash } from "./hash.ts";
 // the draft or a Decision publishes nothing.
 
 const VERSION_PREFIX = "v";
-/** `…T15:04:05.678Z` → `…T15:04:05Z`: `publishedAt` is kept to the second. */
+/** `…T15:04:05.678Z` → `…T15:04:05Z`. */
 const MILLISECONDS = /\.\d{3}Z$/;
+
+/**
+ * `now` as a UTC date-time cut to the second: the one form every recorded time takes
+ * (`publishedAt`, Gate results `at`, a Decision's `createdAt`).
+ */
+export function utcSeconds(now: Date): string {
+  return now.toISOString().replace(MILLISECONDS, "Z");
+}
 
 export interface BuildVersionInput {
   readonly contract: Contract;
@@ -84,7 +92,7 @@ export function buildVersion(input: BuildVersionInput): ContractVersion | Unchan
     algorithm: HASH_INPUT_ALGORITHM,
     previous:
       latest === undefined ? null : { version: latest.version, contentHash: latest.contentHash },
-    publishedAt: input.now.toISOString().replace(MILLISECONDS, "Z"),
+    publishedAt: utcSeconds(input.now),
     readiness: input.readiness,
     decisions,
     contract: input.contract,

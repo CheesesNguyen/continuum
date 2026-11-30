@@ -580,6 +580,18 @@ describe("checkIntegrity — references", () => {
     expect(findings.map((f) => f.rule)).toEqual(["classification/item-not-in-diff"]);
   });
 
+  test("classification.items: [feature] with no header difference is item-not-in-diff", () => {
+    const classification = { from: "v1", to: "v2", items: ["feature"], outcome: "change" as const };
+    const decision = { ...baseDecision, classification };
+    const versions = [file(VERSION_FILE, baseVersion), file(V2_FILE, baseV2)];
+
+    const findings = checkIntegrity([feature({ decisions: [file(DEC_FILE, decision)], versions })]);
+
+    expect(findings.map((f) => [f.rule, f.itemId])).toEqual([
+      ["classification/item-not-in-diff", DEC_ID],
+    ]);
+  });
+
   test("a Decision file that failed to load skips only the checks that need the Decision list", () => {
     const [question] = baseContract.openQuestions;
     if (question === undefined) throw new Error("fixture");
@@ -872,5 +884,41 @@ describe("checkIntegrity — Decision createdAt with an impossible ID date", () 
 
     const dateRules = findings.map((f) => f.rule).filter((rule) => rule.includes("date"));
     expect(dateRules).toEqual(["integrity/item-id-date"]);
+  });
+});
+
+describe("checkIntegrity — BA Steps (F1)", () => {
+  const BA_FILE = `${DIR}/state/ba.yaml`;
+  const baState = (currentStep: string): WorkflowState => ({
+    schemaVersion: 1,
+    role: "BA",
+    feature: "alpha",
+    workflow: "ba",
+    currentStep,
+    gateResults: [],
+  });
+
+  test("a BA state at an unknown Step is state/unknown-step at currentStep", () => {
+    const states = [file(BA_FILE, baState("implement"), { currentStep: 5 })];
+
+    const findings = checkIntegrity([feature({ states })]);
+
+    expect(findings.map((f) => [f.rule, f.kind, f.file, f.line])).toEqual([
+      ["state/unknown-step", "invalid", BA_FILE, 5],
+    ]);
+    expect(findings[0]?.message).toContain('"implement"');
+  });
+
+  test.each(["elicit", "decompose", "publish", "resolve-review", "update"])(
+    "a BA state at %s is valid",
+    (step) => {
+      const findings = checkIntegrity([feature({ states: [file(BA_FILE, baState(step))] })]);
+
+      expect(findings).toEqual([]);
+    },
+  );
+
+  test("another Role's Step is not checked against the BA list", () => {
+    expect(checkIntegrity([feature()])).toEqual([]);
   });
 });

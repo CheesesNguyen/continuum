@@ -27,18 +27,24 @@ const RULE_GROUPS = new Set([
   "classification",
   "gate",
   "publish",
+  "install",
   "usage",
   "internal",
+  "state",
+  "step",
+  "plan",
 ]);
 /** Groups of command errors (usage, internal, a lost publish race): they carry no kind. */
-const COMMAND_GROUPS = new Set(["usage", "internal", "publish"]);
+const COMMAND_GROUPS = new Set(["usage", "internal", "publish", "install", "step", "plan"]);
+/** Single codes in a file-finding group that are command errors: no kind, no file. */
+const COMMAND_CODES = new Set(["decision/id-conflict"]);
 const GATE_RULES_DIR = join(SRC_DIR, "gate", "rules");
 /** A table row whose first cell is one backticked rule code: `| \`code\` | second cell |`. */
 const TABLE_ROW = /^\| `([a-z]+\/[a-z0-9-]+)` \| ([^|]+) \|/gm;
 const MIN_RULE_CODES = 40;
 
 type Kind = "invalid" | "gate" | "none";
-const REGISTRY_FORMATS = 9;
+const REGISTRY_FORMATS = 10;
 
 /** The first fenced YAML block after `### <name>`, before the next heading of level 2 or 3. */
 function exampleOf(doc: string, name: string): string | undefined {
@@ -81,7 +87,8 @@ function kindsInSrc(found: readonly SourceCode[]): Map<string, Kind> {
   const kinds = new Map<string, Kind>();
   for (const { code, file, line } of found) {
     const isGate = file.startsWith(GATE_RULES_DIR) || line.includes('"gate"');
-    const kind: Kind = COMMAND_GROUPS.has(groupOf(code)) ? "none" : isGate ? "gate" : "invalid";
+    const isCommandError = COMMAND_GROUPS.has(groupOf(code)) || COMMAND_CODES.has(code);
+    const kind: Kind = isCommandError ? "none" : isGate ? "gate" : "invalid";
     if (kinds.get(code) !== "gate") kinds.set(code, kind);
   }
   return kinds;
