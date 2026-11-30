@@ -1,7 +1,7 @@
 # Continuum: những gì đã làm được
 
 > Tài liệu sống để thuyết trình và pitch. Cập nhật sau mỗi đợt làm việc (xem mục 8).
-> Mốc hiện tại: 2026-11-30, commit `25380f4` cộng các thay đổi đóng Phase 1 (`--help`, `docs/formats.md`, quy tắc restructuring, quy trình SC1, bảng truy vết) chưa commit. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
+> Mốc hiện tại: 2026-11-30, SC1 đã đạt (3 lần chạy tính điểm, mục 3.14); repo đã có remote GitHub riêng tư, nhưng Actions đang tắt nên CI vẫn chưa từng chạy. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
 
 ## 1. Một câu
 
@@ -121,7 +121,7 @@ Tổng cộng 9 định dạng file, đều có schema. Contract Version đượ
 - **Mặc định là danh sách cho phép:** chỉ những sửa sau là Clarification: `priority` và `independentTest` của Requirement, tiêu đề feature, Supporting material, Open Question thêm mới hoặc được giải quyết, và `ai-inferred` sang `confirmed` mà không đổi gì khác. Mọi thứ khác (phần AC, nội dung Message, thuộc tính Field, xoá mục) là Change.
 - **Decision phân loại:** BA có thể hạ một mục xuống Clarification, Reviewer có thể nâng lên Change. Decision mới nhất thắng; hai Decision cùng `createdAt` trên một mục là lỗi (`classification/same-time`) và mục đó tính là Change cho đến khi sửa.
 - **Chống giả mạo:** Decision phân loại do AI suy ra (`ai-inferred`) không có hiệu lực, `check` báo `classification/ai-inferred`. `createdAt` của Decision phải cùng ngày với ngày trong ID (`decision/created-at-date`), nên không thể "ghi lùi" hay "ghi tới" ngày để thắng thứ tự.
-- **Bằng chứng (SC6):** trên fixture đặt phòng họp đã ẩn danh, `diff` v1 → v2 khớp 30/30 mục và phần đã đổi với đáp án kỳ vọng. Kết quả Change/Clarification của cả 30 mục cũng khớp **bản nháp** đáp án; bài test so khớp kết quả đang được bỏ qua có chủ đích vì đáp án chờ BA trả lời 11 câu hỏi (xem 6).
+- **Bằng chứng (SC6):** trên fixture đặt phòng họp đã ẩn danh, `diff` v1 → v2 khớp 30/30 mục và phần đã đổi với đáp án kỳ vọng. Kết quả Change/Clarification của cả 30 mục cũng khớp **bản nháp** đáp án; bài test so khớp kết quả đang được bỏ qua có chủ đích vì đáp án chờ BA trả lời bộ câu hỏi (xem 6).
 - **Ví dụ:** xem mục 4: v1 → v2 sửa 2 Message và thêm 4 Message mới, nên `overall: change`.
 
 ### 3.11 Workflow state ghi trong repo
@@ -142,7 +142,15 @@ Tổng cộng 9 định dạng file, đều có schema. Contract Version đượ
 - **`--help`:** cả 6 lệnh đều có. Help gốc liệt kê mã thoát 0 đến 4 và phong bì `--json` `{ok, data, errors}`, nên người mới và agent tự đọc được cách dùng mà không cần hỏi ai.
 - **`docs/formats.md`:** tài liệu tham chiếu cho người viết skill và Host Agent: 9 định dạng kèm ví dụ YAML, các phần EARS, hash, mọi mã luật, quy tắc Change / Clarification. Một test (`test/docs/formats.test.ts`) giữ tài liệu khớp với code.
 - **`docs/restructuring-rules.md`:** quy tắc chung để biến tài liệu BA thành Contract; đây là đầu vào cho BA Base Skill ở Phase 2.
-- **`docs/validation/criterion-1.md`:** quy trình kiểm tay SC1 với một phiên agent mới. Bộ kit riêng (ngoài repo) có sẵn một module, các lỗi lệch được gài sẵn và công cụ chấm tự động.
+- **`docs/validation/criterion-1.md`:** quy trình và kết quả kiểm SC1 với phiên agent mới (có "Method note"). Bộ kit riêng (ngoài repo) có sẵn một module, các lỗi lệch được gài sẵn và công cụ chấm tự động.
+
+### 3.14 Bằng chứng SC1: agent bắt lệch theo ID
+
+- **Là gì:** phép thử giá trị cốt lõi của Continuum: một coding agent đối chiếu code với ý định có cấu trúc của BA và chỉ ra chỗ lệch, kèm đúng ID trong Contract.
+- **Kết quả (2026-11-30):** 3 phiên Claude Code mới, cô lập, chạy model Sonnet; mỗi phiên chỉ nhận một Contract, các Decision của nó và một module code. Cả 3 lần agent tìm đủ 8/8 chỗ lệch được gài sẵn và dẫn đúng ID Contract cho từng chỗ. Không bịa ID, không báo nhầm mồi nhử, trả lời đúng 5/5 câu hỏi về Contract. Founder đã ký bản rà soát độ chính xác của đáp án. Mỗi lần chạy khoảng 1 phút, khoảng $0,3.
+- **Nói thẳng về độ khắt khe:** hai vòng chạy trước **không được tính**. Vòng 1: prompt và bộ chấm bị sửa sau khi chạy; về ý, agent đã bắt đủ 8/8, điểm chặt thấp hơn vì lỗi hình thức (ID viết tắt, ghi `line N` thay cho `file:dòng`) và lỗi bộ chấm. Vòng 2: một lần chạy dùng ID viết tắt, mà tiêu chí cấm. Trước vòng tính điểm, một reviewer độc lập tìm và đóng 3 cách qua mặt bộ chấm.
+- **Phương pháp:** một operator agent chạy SC1 trong phiên headless cô lập, không plugin, không MCP, không memory, nên lặp lại được và rẻ (xem "Method note" trong `docs/validation/criterion-1.md`).
+- **Giới hạn:** đây là một module, một Contract, một model; chưa phải kết luận cho mọi codebase hay mọi host.
 
 ## 4. Demo được ngay
 
@@ -288,14 +296,14 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 | Dependency lúc chạy | 3 | `package.json` |
 | Lệnh CLI | 6 (`init`, `check`, `publish`, `status`, `diff`, `schema export`) | `src/cli/main.ts` |
 | Tiêu chí đã chứng minh bằng test | SC2, SC3, SC4, SC5; SC6 khớp 30/30 mục và phần đã đổi, kết quả khớp bản nháp | `test/criteria/`, `test/gate/readiness.test.ts` |
+| SC1 (kiểm với agent thật) | Đạt: 3/3 lần tính điểm, 8/8 chỗ lệch mỗi lần, đúng ID Contract | `docs/validation/criterion-1.md` |
 
 ## 6. Đang làm / sắp có
 
-**Phase 1 (code đã xong).** Mọi lệnh, Gate, `--help` và tài liệu đặc tả đã có (mục 3.5, 3.6, 3.9 đến 3.13). Bảng truy vết trong `.planning/REQUIREMENTS.md`: 9 trong 12 yêu cầu của Phase 1 là Done, 3 là Partial (SC1 kiểm tay; Sign-off xác minh nằm ở Phase 4; BA xác nhận đáp án SC6). Đang chờ:
-- **Founder chạy SC1:** kiểm tay với một phiên agent mới theo `docs/validation/criterion-1.md`, dùng bộ kit riêng; chưa có lần chạy nào.
-- **BA trả lời 11 câu hỏi** (gồm phân loại Change / Clarification và email MSG-003 ở mục 3.5). Khi đó đáp án SC6 chuyển từ bản nháp sang xác nhận và bài test so khớp kết quả hết bị bỏ qua.
-- **BA duyệt nhãn tiếng Việt** (từ khoá EARS, ví dụ pattern `optional`).
-- **CI chưa từng chạy:** ma trận CI (kể cả bước build binary) mới là cấu hình, vì repo chưa có remote.
+**Phase 1 (code đã xong).** Mọi lệnh, Gate, `--help` và tài liệu đặc tả đã có (mục 3.5, 3.6, 3.9 đến 3.13). **SC1 đã đạt ngày 2026-11-30** (mục 3.14). Còn Partial: SC6 (BA xác nhận đáp án) và Sign-off xác minh (nằm ở Phase 4); số yêu cầu Done/Partial chi tiết xem bảng truy vết trong `.planning/REQUIREMENTS.md`. Đang chờ:
+- **Gửi bộ câu hỏi cho BA:** 18 câu, đã soạn xong, chờ gửi. Gồm 11 câu về phân loại Change / Clarification (cùng email MSG-003 ở mục 3.5) và 7 câu về mẫu câu tiếng Việt cho acceptance criterion. Khi BA trả lời, đáp án SC6 chuyển từ bản nháp sang xác nhận và bài test so khớp kết quả hết bị bỏ qua.
+- **BA duyệt nhãn tiếng Việt** (từ khoá EARS, ví dụ pattern `optional`); nằm trong 7 câu về mẫu câu ở trên.
+- **CI chưa từng chạy:** ma trận CI (kể cả bước build binary) mới là cấu hình. Repo đã có remote GitHub riêng tư, nhưng founder chọn tắt Actions nên chưa có lần chạy nào.
 
 **Các phase sau (một dòng mỗi phase):**
 - Phase 2 (tiếp theo): BA Workflow trên Claude Code, BA đi từ yêu cầu mơ hồ đến Contract qua Readiness Gate mà không gõ lệnh git.
@@ -309,7 +317,8 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 - Chưa có DEV Workflow, Tester Workflow và Adapter cho host nào.
 - Chưa có Confluence, Jira; chưa có Sign-off thật.
 - Chưa có version nào đạt Contract Ready (cần Required Reviewer và Sign-off xác minh ở Phase 4).
-- Đáp án phân loại SC6 vẫn là bản nháp, chờ BA; chưa kiểm chứng bằng ca thật theo tiêu chí SC1.
+- Đáp án phân loại SC6 vẫn là bản nháp, chờ BA trả lời.
+- SC1 mới đạt trên một module và một Contract, với model Sonnet trong Claude Code; chưa thử trên host khác hay codebase thật của đội.
 
 ## 7. Câu hỏi hay gặp
 
@@ -337,3 +346,4 @@ Không. Với Ready: `status` tính lại Gate từ snapshot chứ không đọc
 - 2026-11-29 — Wave 4: Readiness Gate với 6 luật trong `check` (SC2: đúng 53 chỗ hở trên tài liệu directory-search bản as-found, 0 trên bản resolved; Contract rỗng không còn qua; Decision do AI suy ra không đóng được Open Question); lệnh `publish` tạo Contract Version bất biến, từ chối khi không đổi, hai publish đồng thời không ghi đè nhau, `check` bắt mọi sửa sau publish và Sign-off record sai version hoặc sai hash (SC3); escape ký tự điều khiển ở đầu ra, `init` và `publish` không ghi qua symlink. 1286 test pass, độ phủ 99,83% câu lệnh.
 - 2026-11-30 — Wave 5: lệnh `status` (Gate tính lại trên version mới nhất và draft, Contract Ready kèm lý do, mục còn mở, Step của từng Role); Contract Ready đòi Sign-off xác minh, có test chặn giả mạo, Clarification kế thừa Ready; lệnh `diff` phân loại Change / Clarification, có Decision phân loại và các chốt chống giả mạo (SC6: 30/30 mục và phần đã đổi khớp, kết quả khớp bản nháp, chờ BA); `publish` ghi Gate vào `state/ba.yaml`, publish không đổi thoát mã 0 (SC4: xoá HOME/XDG/TMP cho đầu ra giống hệt, cả trên binary native trong CI); `schema export` cho 9 định dạng (SC5: Ajv khớp Zod, binary Bun và Node giống từng byte). 1653 test pass, 1 bỏ qua có chủ đích, độ phủ 99,79% câu lệnh.
 - 2026-11-30 — Đóng Phase 1: `--help` cho cả 6 lệnh (root help có mã thoát 0 đến 4 và phong bì `--json`); `docs/formats.md` (9 định dạng, EARS, hash, mã luật, Change / Clarification, có test giữ khớp code); `docs/restructuring-rules.md` cho BA Base Skill ở Phase 2; quy trình kiểm tay SC1 với bộ kit riêng; Readiness Gate bắt được lỗ hổng thật (email nhắc MSG-003 thiếu tiêu đề và nội dung), nay là câu hỏi gửi BA; truy vết 9/12 yêu cầu Done, 3 Partial. 1683 test pass, 1 bỏ qua có chủ đích, độ phủ 99,79% câu lệnh, không hàm nào quá 50 dòng. Chưa có lần chạy CI nào vì repo chưa có remote.
+- 2026-11-30 — SC1 đạt: 3 phiên Claude Code mới, cô lập (Sonnet), mỗi phiên chỉ nhận Contract, Decision và một module; cả 3 lần bắt đủ 8/8 chỗ lệch kèm đúng ID Contract, không bịa ID, không báo nhầm mồi nhử, 5/5 câu hỏi về Contract đúng; founder ký rà soát đáp án; khoảng 1 phút và $0,3 mỗi lần. Hai vòng trước không được tính (sửa prompt và bộ chấm sau khi chạy; một lần dùng ID viết tắt), và một reviewer độc lập đã đóng 3 cách qua mặt bộ chấm trước vòng tính điểm. Phương pháp mới: operator agent chạy phiên headless cô lập (Method note trong `docs/validation/criterion-1.md`). Repo có remote GitHub riêng tư, Actions tắt nên CI vẫn chưa từng chạy. Bộ câu hỏi gửi BA nay có 18 câu (11 phân loại thay đổi, 7 mẫu câu tiếng Việt), chờ gửi. SC6 vẫn Partial; Phase 2 (BA Workflow) chưa bắt đầu.
