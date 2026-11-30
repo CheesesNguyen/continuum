@@ -15,13 +15,21 @@ import { START_STEP } from "../../workflow/ba-steps.ts";
 import type { CliContext } from "../context.ts";
 import { EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
 import { refuseInvalid } from "../load-feature.ts";
+import {
+  isSyncSkipped,
+  NO_REMOTE_TEXT,
+  refuseMerge,
+  SYNC_SKIPPED_NO_REMOTE,
+} from "../sync-guard.ts";
 import { escapeControls, jsonEnvelope, repoProblem, writeUsageError } from "../output.ts";
 
 // `continuum start <feature> [--language vi|en] [--synced] [--json]` (F1, F6, D1, D25): the BA
 // Workflow's entry. With a BA state present it reports the Step and changes nothing. Without
 // one, it first returns the sync plan and writes nothing; repeated with `--synced`, it creates
 // `config.yaml` and the Contract skeleton when missing (never overwriting, as `init` does) and
-// `state/ba.yaml` at elicit.
+// `state/ba.yaml` at elicit. With no `origin` remote there is nothing to sync, so it writes at
+// once and says so (`syncSkipped`, C1). While a merge is in progress it refuses with a plan
+// that finishes or aborts the merge (`sync/merge-in-progress`, H6).
 
 export interface StartOptions {
   readonly language?: Language;
@@ -47,6 +55,7 @@ interface StartData {
   readonly currentStep: string | null;
   readonly written: readonly string[];
   readonly sync?: SyncPlan;
+  readonly syncSkipped?: typeof SYNC_SKIPPED_NO_REMOTE;
 }
 
 async function exists(path: string): Promise<boolean> {
@@ -124,8 +133,9 @@ function report(output: Output, data: StartData): void {
     context.writeOut(`${SYNC_FIRST}\n${planText(data.sync)}`);
     return;
   }
+  const skipped = data.syncSkipped === undefined ? "" : `${NO_REMOTE_TEXT}\n`;
   const created = data.written.map((file) => `created ${file}\n`).join("");
-  context.writeOut(`${created}BA Step: ${escapeControls(data.currentStep ?? "")}\n`);
+  context.writeOut(`${skipped}${created}BA Step: ${escapeControls(data.currentStep ?? "")}\n`);
 }
 
 function invalidId(feature: string, output: Output): number | undefined {
@@ -151,7 +161,11 @@ async function locate(feature: string, output: Output): Promise<Located | number
     writeUsageError(context, isJson, problem.rule, problem.message);
     return EXIT_USAGE;
   }
-  if (search.kind === "none") return { root: search.gitRoot ?? context.cwd, feature: undefined };
+  const root = search.kind === "found" ? search.root : (search.gitRoot ?? context.cwd);
+  // Before the files load: conflict markers make them invalid (H6).
+  const merging = await refuseMerge(root, feature, output);
+  if (merging !== undefined) return merging;
+  if (search.kind === "none") return { root, feature: undefined };
   const { readText } = context;
   const loadOptions = readText === undefined ? { feature } : { feature, readText };
   const repo = await loadRepo(search.root, loadOptions);
@@ -160,11 +174,17 @@ async function locate(feature: string, output: Output): Promise<Located | number
   return { root: search.root, feature: repo.features[0] };
 }
 
-async function create(root: string, feature: string, options: StartOptions, output: Output) {
+async function create(
+  root: string,
+  feature: string,
+  options: StartOptions & { readonly syncSkipped: boolean },
+  output: Output,
+) {
   const files = await plannedFiles(root, feature, options.language ?? DEFAULT_LANGUAGE);
   const written = await writeFiles(root, files, output);
   if (typeof written === "number") return written;
-  report(output, { feature, currentStep: START_STEP, written });
+  const skipped = options.syncSkipped ? { syncSkipped: SYNC_SKIPPED_NO_REMOTE } : {};
+  report(output, { feature, currentStep: START_STEP, written, ...skipped });
   return EXIT_OK;
 }
 
@@ -183,9 +203,10 @@ export async function runStart(
     report(output, { feature, currentStep: state.value.currentStep, written: [] });
     return EXIT_OK;
   }
-  if (options.synced !== true) {
+  const syncSkipped = options.synced !== true && (await isSyncSkipped(located.root));
+  if (options.synced !== true && !syncSkipped) {
     report(output, { feature, currentStep: null, written: [], sync: buildSyncPlan(feature) });
     return EXIT_OK;
   }
-  return create(located.root, feature, options, output);
+  return create(located.root, feature, { ...options, syncSkipped }, output);
 }

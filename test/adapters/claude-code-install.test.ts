@@ -15,6 +15,15 @@ function planFor(language: "vi" | "en") {
   return planInstall({ skills: fixtureSkills(), language, continuumVersion: VERSION });
 }
 
+const BA_FILES = [
+  "SKILL.md",
+  "references/answering-from-code.md",
+  "references/git-plans.md",
+  "references/language.md",
+  "references/slot-brief.md",
+  "references/steps.md",
+];
+
 describe("planInstall", () => {
   test("puts each skill under .claude/skills/<name>/ with a manifest, sorted by skill", () => {
     // Act
@@ -23,10 +32,16 @@ describe("planInstall", () => {
     // Assert
     expect(plan.skills.map((s) => s.dir)).toEqual([
       ".claude/skills/continuum-ba",
+      ".claude/skills/continuum-decompose",
       ".claude/skills/continuum-elicit",
+      ".claude/skills/continuum-resolve-review",
     ]);
     expect(plan.skills[0]?.files.map((f) => f.path)).toEqual([
       ".claude/skills/continuum-ba/SKILL.md",
+      ".claude/skills/continuum-ba/references/answering-from-code.md",
+      ".claude/skills/continuum-ba/references/git-plans.md",
+      ".claude/skills/continuum-ba/references/language.md",
+      ".claude/skills/continuum-ba/references/slot-brief.md",
       ".claude/skills/continuum-ba/references/steps.md",
     ]);
     expect(plan.skills[0]?.manifest.path).toBe(
@@ -49,7 +64,10 @@ describe("planInstall", () => {
   test("copies references/ files unchanged", () => {
     const source = fixtureSkills()["continuum-ba/references/steps.md"];
 
-    expect(planFor("en").skills[0]?.files[1]?.text).toBe(source);
+    const file = planFor("en").skills[0]?.files.find((f) =>
+      f.path.endsWith("/references/steps.md"),
+    );
+    expect(file?.text).toBe(source);
   });
 
   test("the manifest holds the version and the sha256 of every installed file, sorted", () => {
@@ -62,9 +80,10 @@ describe("planInstall", () => {
 
     // Assert
     expect(manifest.continuumVersion).toBe(VERSION);
-    expect(Object.keys(manifest.files)).toEqual(["SKILL.md", "references/steps.md"]);
+    expect(Object.keys(manifest.files)).toEqual(BA_FILES);
     expect(manifest.files["SKILL.md"]).toBe(sha(skill?.files[0]?.text ?? ""));
-    expect(manifest.files["references/steps.md"]).toBe(sha(skill?.files[1]?.text ?? ""));
+    const steps = skill?.files.find((f) => f.path.endsWith("/references/steps.md"));
+    expect(manifest.files["references/steps.md"]).toBe(sha(steps?.text ?? ""));
   });
 
   test("the AGENTS.md block is between the markers and names continuum-ba exactly", () => {
@@ -79,11 +98,35 @@ describe("planInstall", () => {
     expect(agentsBlock).toContain("never run git yourself; follow the plans the CLI emits");
   });
 
-  test("names the next skill on every hand-off line", () => {
-    const { agentsBlock } = planFor("en");
+  test("keeps exactly three routing lines and does not route to a Base Skill (M3)", () => {
+    // Act
+    const lines = planFor("en")
+      .agentsBlock.split("\n")
+      .filter((line) => line.startsWith("- "));
 
-    expect(agentsBlock).toContain("use the continuum-decompose skill");
-    expect(agentsBlock).toContain("use the continuum-resolve-review skill");
+    // Assert
+    expect(lines).toEqual([
+      "- When the user wants to start, write or change a requirement, use the continuum-ba skill.",
+      "- When the user asks how the system works today, use the continuum-ba skill to answer from the code.",
+      "- Rule: never run git yourself; follow the plans the CLI emits.",
+    ]);
+    for (const base of ["continuum-elicit", "continuum-decompose", "continuum-resolve-review"]) {
+      expect(planFor("vi").agentsBlock).not.toContain(base);
+    }
+  });
+
+  test("with language vi each of the three lines is followed by its Vietnamese twin", () => {
+    const lines = planFor("vi")
+      .agentsBlock.split("\n")
+      .filter((line) => line.startsWith("- "));
+
+    expect(lines).toHaveLength(6);
+    expect(lines[1]).toBe(
+      "- Khi người dùng muốn bắt đầu, viết hoặc thay đổi một yêu cầu, dùng skill continuum-ba.",
+    );
+    expect(lines[5]).toBe(
+      "- Quy tắc: không bao giờ tự chạy git; làm theo các kế hoạch mà CLI đưa ra.",
+    );
   });
 
   test("repeats each line in Vietnamese when the language is vi, and only then", () => {

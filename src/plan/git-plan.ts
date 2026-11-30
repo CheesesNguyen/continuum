@@ -1,6 +1,13 @@
 import type { ContractVersion } from "../schemas/contract-version.ts";
 import type { Decision } from "../schemas/decision.ts";
-import type { GitPlan, GitPlanStep, PublishPlan, SyncPlan } from "../schemas/git-plan.ts";
+import type {
+  GitPlan,
+  GitPlanStep,
+  MergeAbortPlan,
+  MergeFinishPlan,
+  PublishPlan,
+  SyncPlan,
+} from "../schemas/git-plan.ts";
 import { SAFE_ARGUMENT_SOURCE } from "../schemas/git-plan.ts";
 import type { OpenCounts } from "./pr-body.ts";
 import { prBody } from "./pr-body.ts";
@@ -69,6 +76,39 @@ export function buildSyncPlan(feature: string): SyncPlan {
       // Never --ff-only: it fails once the branches diverge; a conflict stops the plan.
       { id: "merge", argv: ["git", "merge", "--no-edit", REMOTE_HEAD] },
     ],
+  };
+}
+
+/**
+ * Finishes a merge once the feature's files hold no conflict marker (H6): stage `files` (the
+ * feature's `.continuum/` files, from the CLI), then `git commit --no-edit`. Or the files that
+ * fail the derived-argument test.
+ */
+export function buildMergeFinishPlan(
+  feature: string,
+  files: readonly string[],
+): MergeFinishPlan | { readonly unsafe: readonly string[] } {
+  const sorted = [...files].sort();
+  const unsafe = [...new Set(sorted.filter((file) => !isDerivedArgumentSafe(file)))].sort();
+  if (unsafe.length > 0) return { unsafe };
+  const stage: GitPlanStep[] =
+    sorted.length === 0 ? [] : [{ id: "stage", argv: ["git", "add", "--", ...sorted] }];
+  return {
+    schemaVersion: 1,
+    kind: "merge-finish",
+    feature,
+    files: sorted,
+    steps: [...stage, { id: "commit", argv: ["git", "commit", "--no-edit"] }],
+  };
+}
+
+/** Gives up a merge while conflicts remain (H6): one fixed step. */
+export function buildMergeAbortPlan(feature: string): MergeAbortPlan {
+  return {
+    schemaVersion: 1,
+    kind: "merge-abort",
+    feature,
+    steps: [{ id: "abort", argv: ["git", "merge", "--abort"] }],
   };
 }
 

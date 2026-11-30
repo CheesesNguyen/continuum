@@ -19,13 +19,21 @@ import type { CliContext } from "../context.ts";
 import { EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
 import { loadFeature, refuseInvalid } from "../load-feature.ts";
 import { escapeControls, jsonEnvelope, writeUsageError } from "../output.ts";
+import {
+  isSyncSkipped,
+  NO_REMOTE_TEXT,
+  refuseMerge,
+  SYNC_SKIPPED_NO_REMOTE,
+} from "../sync-guard.ts";
 import { SYNC_FIRST } from "./start.ts";
 
 // `continuum step <feature> <step> [--synced] [--json]` (F1, F6, D1, D25, D26): moves the BA
 // Step along the table in src/workflow/ba-steps.ts and writes `state/ba.yaml` atomically.
 // Refuses on invalid files (exit 2), a missing state or an illegal move (exit 3). Entering
 // update without `--synced` returns the sync plan and writes nothing. Leaving decompose
-// appends a `readiness` Gate result: recorded, never required.
+// appends a `readiness` Gate result: recorded, never required. Entering update with no `origin`
+// remote skips the sync and says so (`syncSkipped`, C1). During a merge every move refuses with
+// a plan that finishes or aborts the merge (`sync/merge-in-progress`, H6, N2).
 
 export interface StepOptions {
   readonly synced?: boolean;
@@ -43,6 +51,7 @@ interface StepData {
   readonly to: BaStep;
   readonly gateResult?: GateResult;
   readonly sync?: SyncPlan;
+  readonly syncSkipped?: typeof SYNC_SKIPPED_NO_REMOTE;
 }
 
 function refuse(output: Output, rule: string, message: string): number {
@@ -64,12 +73,13 @@ function readinessResult(feature: LoadedFeature, from: BaStep, now: Date): GateR
 function textOf(data: StepData): string {
   if (data.sync !== undefined) return `${SYNC_FIRST}\n${planText(data.sync)}`;
   if (data.from === data.to) return `BA Step: ${data.from} (unchanged)\n`;
+  const skipped = data.syncSkipped === undefined ? "" : `${NO_REMOTE_TEXT}\n`;
   const { gateResult } = data;
   const gate =
     gateResult === undefined
       ? ""
       : ` (readiness: ${gateResult.outcome === "passed" ? "passed" : plural(gateResult.findings, "finding")})`;
-  return `BA Step: ${data.from} → ${data.to}${gate}\n`;
+  return `${skipped}BA Step: ${data.from} → ${data.to}${gate}\n`;
 }
 
 function report(output: Output, data: StepData): number {
@@ -100,6 +110,24 @@ async function write(root: string, state: WorkflowState, data: StepData, output:
   return report(output, data);
 }
 
+/** The move the table allows, or an exit code after the refusal (no state, illegal move). */
+function transitionOf(
+  feature: LoadedFeature,
+  step: BaStep,
+  output: Output,
+): { readonly state: WorkflowState; readonly from: BaStep; readonly same: boolean } | number {
+  const state = stateOf(feature, output);
+  if (typeof state === "number") return state;
+  // `check` has passed, so a BA state's Step is a BA Step (state/unknown-step).
+  const from = state.currentStep as BaStep;
+  const check = checkTransition(from, step);
+  if (check.kind === "illegal") {
+    const message = `cannot move from ${from} to ${step}; from ${from} the legal Steps are ${check.legal.join(", ")}`;
+    return refuse(output, "step/illegal-transition", message);
+  }
+  return { state, from, same: check.kind === "same" };
+}
+
 export async function runStep(
   featureId: string,
   step: string,
@@ -114,25 +142,25 @@ export async function runStep(
   const loaded = await loadFeature(featureId, output.isJson, context);
   if (typeof loaded === "number") return loaded;
   const { repo, feature } = loaded;
+  const isUpdate = step === UPDATE_STEP;
+  // Before the files are checked: conflict markers make them invalid (H6). Every move is
+  // refused during a merge, so it never shows as `yaml/syntax` (N2).
+  const merging = await refuseMerge(repo.root, feature.id, output);
+  if (merging !== undefined) return merging;
   const refused = refuseInvalid(repo, output.isJson, context, NOT_MOVED);
   if (refused !== undefined) return refused;
-  const state = stateOf(feature, output);
-  if (typeof state === "number") return state;
-  // `check` has passed, so a BA state's Step is a BA Step (state/unknown-step).
-  const from = state.currentStep as BaStep;
-  const check = checkTransition(from, step);
-  if (check.kind === "illegal") {
-    const message = `cannot move from ${from} to ${step}; from ${from} the legal Steps are ${check.legal.join(", ")}`;
-    return refuse(output, "step/illegal-transition", message);
-  }
-  const base = { feature: feature.id, from, to: step };
-  if (check.kind === "same") return report(output, base);
-  if (step === UPDATE_STEP && options.synced !== true) {
+  const move = transitionOf(feature, step, output);
+  if (typeof move === "number") return move;
+  const base = { feature: feature.id, from: move.from, to: step };
+  if (move.same) return report(output, base);
+  const syncSkipped = isUpdate && options.synced !== true && (await isSyncSkipped(repo.root));
+  if (isUpdate && options.synced !== true && !syncSkipped) {
     return report(output, { ...base, sync: buildSyncPlan(feature.id) });
   }
   const now = context.now?.() ?? new Date();
-  const data = isReadinessRecordedOnLeave(from)
-    ? { ...base, gateResult: readinessResult(feature, from, now) }
-    : base;
-  return write(repo.root, state, data, output);
+  const gate = isReadinessRecordedOnLeave(move.from)
+    ? { gateResult: readinessResult(feature, move.from, now) }
+    : {};
+  const skipped = syncSkipped ? { syncSkipped: SYNC_SKIPPED_NO_REMOTE } : {};
+  return write(repo.root, move.state, { ...base, ...gate, ...skipped }, output);
 }

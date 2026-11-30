@@ -26,6 +26,9 @@ const ALPHA = ".continuum/features/alpha";
 const CONTRACT = `${ALPHA}/contract.yaml`;
 const STATE = `${ALPHA}/state/ba.yaml`;
 
+/** A git config with the `origin` remote, so `start` emits a sync plan (C1). */
+const WITH_ORIGIN = { ".git/config": '[remote "origin"]\n\turl = https://example.invalid/x.git\n' };
+
 const BA_STATE = (step: string) => `schemaVersion: 1
 role: BA
 feature: alpha
@@ -61,7 +64,7 @@ async function listAll(root: string): Promise<string[]> {
 describe("continuum start — sync first", () => {
   test("on an empty repo without --synced returns the sync plan and writes nothing", async () => {
     // Arrange
-    const root = await repos.create();
+    const root = await repos.create(WITH_ORIGIN);
 
     // Act
     const result = await json(root, ["start", "alpha"]);
@@ -75,22 +78,22 @@ describe("continuum start — sync first", () => {
       written: [],
       sync: { schemaVersion: 1, kind: "sync", feature: "alpha", branch: "ba/alpha" },
     });
-    expect(await listAll(root)).toEqual([]);
+    expect(await listAll(root)).toEqual([".git", ".git/config"]);
   });
 
   test("text output names the plan and says to repeat with --synced", async () => {
-    const root = await repos.create();
+    const root = await repos.create(WITH_ORIGIN);
 
     const result = await cli(root, ["start", "alpha"]);
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("--synced");
     expect(result.stdout).toContain("git switch ba/alpha");
-    expect(await listAll(root)).toEqual([]);
+    expect(await listAll(root)).toEqual([".git", ".git/config"]);
   });
 
   test("is byte-identical across runs", async () => {
-    const root = await repos.create();
+    const root = await repos.create(WITH_ORIGIN);
 
     const first = await cli(root, ["start", "alpha", "--json"]);
     const second = await cli(root, ["start", "alpha", "--json"]);
@@ -308,7 +311,7 @@ describe("continuum start — refusals", () => {
 
 describe("continuum start — the sync plan (D25, H3)", () => {
   test("fetches with the credential helper, then switches or creates the branch, then merges", async () => {
-    const root = await repos.create();
+    const root = await repos.create(WITH_ORIGIN);
 
     const result = await json(root, ["start", "alpha"]);
 
@@ -317,5 +320,284 @@ describe("continuum start — the sync plan (D25, H3)", () => {
     expect(sync.steps.map((s) => s.id)).toEqual(["fetch", "branch", "merge"]);
     expect(sync.steps[0]?.argv).toContain("credential.helper=!gh auth git-credential");
     expect(sync.steps[2]?.argv).toEqual(["git", "merge", "--no-edit", "origin/HEAD"]);
+  });
+});
+
+const MERGE_HEAD = { ".git/MERGE_HEAD": "0123456789abcdef0123456789abcdef01234567\n" };
+const CONFLICTED = `${minimalContractYaml("alpha")}<<<<<<< HEAD\nnote: ours\n=======\nnote: theirs\n>>>>>>> origin/HEAD\n`;
+
+describe("continuum start — no origin remote (C1)", () => {
+  test("emits no sync plan, creates the files and says the sync was skipped", async () => {
+    // Arrange: a git repo with no remote
+    const root = await repos.create({ ".git/config": "[core]\n\tbare = false\n" });
+
+    // Act
+    const result = await json(root, ["start", "alpha"]);
+
+    // Assert
+    expect(result.exitCode).toBe(0);
+    expect(result.envelope.data).toEqual({
+      feature: "alpha",
+      currentStep: "elicit",
+      written: [CONFIG, CONTRACT, STATE],
+      syncSkipped: "no-remote",
+    });
+    expect(await read(root, STATE)).toContain("currentStep: elicit");
+  });
+
+  test("a folder that is not a git repo at all also skips the sync", async () => {
+    const root = await repos.create();
+
+    const result = await json(root, ["start", "alpha"]);
+
+    expect(result.envelope.data).toMatchObject({ currentStep: "elicit", syncSkipped: "no-remote" });
+  });
+
+  test("text output says it works locally, then lists the files", async () => {
+    const root = await repos.create();
+
+    const result = await cli(root, ["start", "alpha"]);
+
+    expect(result.stdout).toBe(
+      [
+        "no origin remote: nothing to sync, working locally",
+        `created ${CONFIG}`,
+        `created ${CONTRACT}`,
+        `created ${STATE}`,
+        "BA Step: elicit",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("--synced with no remote does not report a skipped sync", async () => {
+    const root = await repos.create();
+
+    const result = await json(root, ["start", "alpha", "--synced"]);
+
+    expect(result.envelope.data).not.toHaveProperty("syncSkipped");
+  });
+
+  test("with a remote the sync plan comes first and nothing is written", async () => {
+    const root = await repos.create(WITH_ORIGIN);
+
+    const result = await json(root, ["start", "alpha"]);
+
+    expect(result.envelope.data).toMatchObject({ currentStep: null, sync: { kind: "sync" } });
+    expect(result.envelope.data).not.toHaveProperty("syncSkipped");
+  });
+
+  test("is byte-identical across runs", async () => {
+    const first = await cli(await repos.create(), ["start", "alpha", "--json"]);
+    const second = await cli(await repos.create(), ["start", "alpha", "--json"]);
+
+    expect(second).toEqual(first);
+  });
+});
+
+const ABORT_PLAN = {
+  schemaVersion: 1,
+  kind: "merge-abort",
+  feature: "alpha",
+  steps: [{ id: "abort", argv: ["git", "merge", "--abort"] }],
+};
+
+describe("continuum start — merge in progress (H6)", () => {
+  const files = (contract: string) => ({
+    ...WITH_ORIGIN,
+    ...MERGE_HEAD,
+    [CONFIG]: CONFIG_YAML,
+    [CONTRACT]: contract,
+    [STATE]: BA_STATE("update"),
+  });
+
+  test("conflict markers left: exit 3, sync/merge-in-progress, the files and a merge-abort plan", async () => {
+    // Arrange
+    const root = await repos.create(files(CONFLICTED));
+
+    // Act
+    const result = await json(root, ["start", "alpha"]);
+
+    // Assert
+    expect(result.exitCode).toBe(3);
+    expect(result.envelope).toEqual({
+      ok: false,
+      data: {
+        feature: "alpha",
+        conflicts: [CONTRACT],
+        plan: ABORT_PLAN,
+        abortPlan: ABORT_PLAN,
+      },
+      errors: [
+        {
+          rule: "sync/merge-in-progress",
+          message: expect.stringContaining(CONTRACT) as unknown,
+        },
+      ],
+    });
+    expect(await read(root, CONTRACT)).toBe(CONFLICTED);
+  });
+
+  test("markers resolved: exit 3 with a merge-finish plan staging the feature's files", async () => {
+    // Arrange
+    const root = await repos.create(files(minimalContractYaml("alpha")));
+
+    // Act
+    const result = await json(root, ["start", "alpha", "--synced"]);
+
+    // Assert
+    expect(result.exitCode).toBe(3);
+    expect(result.envelope.data).toEqual({
+      feature: "alpha",
+      conflicts: [],
+      plan: {
+        schemaVersion: 1,
+        kind: "merge-finish",
+        feature: "alpha",
+        files: [CONFIG, CONTRACT, STATE],
+        steps: [
+          { id: "stage", argv: ["git", "add", "--", CONFIG, CONTRACT, STATE] },
+          { id: "commit", argv: ["git", "commit", "--no-edit"] },
+        ],
+      },
+      abortPlan: ABORT_PLAN,
+    });
+    expect(result.envelope.errors.map((e) => e.rule)).toEqual(["sync/merge-in-progress"]);
+  });
+
+  test("text output: the refusal on stderr, the plan on stdout", async () => {
+    const root = await repos.create(files(CONFLICTED));
+
+    const result = await cli(root, ["start", "alpha"]);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.stderr).toContain("merge is in progress");
+    expect(result.stdout).toBe(`conflicts: ${CONTRACT}\n  abort: git merge --abort\n`);
+  });
+
+  test("text output of a merge-finish plan lists its steps and no conflicts line", async () => {
+    const root = await repos.create(files(minimalContractYaml("alpha")));
+
+    const result = await cli(root, ["start", "alpha"]);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.stderr).toContain("no conflict markers");
+    expect(result.stdout).toBe(
+      `  stage: git add -- ${CONFIG} ${CONTRACT} ${STATE}\n  commit: git commit --no-edit\n`,
+    );
+  });
+
+  test("a feature file name outside the class is plan/unsafe-argument with no plan", async () => {
+    const root = await repos.create({
+      ...files(minimalContractYaml("alpha")),
+      [`${ALPHA}/notes/a b.yaml`]: "x\n",
+    });
+
+    const result = await json(root, ["start", "alpha"]);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.envelope.data).toBeNull();
+    expect(result.envelope.errors.map((e) => e.rule)).toEqual(["plan/unsafe-argument"]);
+  });
+
+  test("is byte-identical across runs", async () => {
+    const first = await cli(await repos.create(files(CONFLICTED)), ["start", "alpha", "--json"]);
+    const second = await cli(await repos.create(files(CONFLICTED)), ["start", "alpha", "--json"]);
+
+    expect(second).toEqual(first);
+  });
+});
+
+describe("continuum start — a conflict outside the feature (N1)", () => {
+  const OTHER = ".continuum/features/beta/contract.yaml";
+  /** No index file, so the CLI reads the Conflicts lines of MERGE_MSG. */
+  const mergeMsg = (...paths: string[]) => ({
+    ".git/MERGE_MSG": `Merge branch 'main'\n\n# Conflicts:\n${paths.map((p) => `#\t${p}\n`).join("")}`,
+  });
+  const files = (extra: Record<string, string>) => ({
+    ...WITH_ORIGIN,
+    ...MERGE_HEAD,
+    [CONFIG]: CONFIG_YAML,
+    [CONTRACT]: minimalContractYaml("alpha"),
+    [STATE]: BA_STATE("update"),
+    ...extra,
+  });
+
+  test("an unmerged path outside .continuum/: no merge-finish plan, only the abort plan", async () => {
+    // Arrange: the feature's files are clean, but src.txt is still unmerged
+    const root = await repos.create(files(mergeMsg(CONTRACT, "src.txt")));
+
+    // Act
+    const result = await json(root, ["start", "alpha"]);
+
+    // Assert
+    expect(result.exitCode).toBe(3);
+    expect(result.envelope.data).toEqual({
+      feature: "alpha",
+      conflicts: ["src.txt"],
+      outsideFeature: true,
+      plan: ABORT_PLAN,
+      abortPlan: ABORT_PLAN,
+    });
+    expect(result.envelope.errors[0]?.message).toContain("outside");
+  });
+
+  test("another feature's file counts as outside, next to this feature's markers", async () => {
+    const root = await repos.create(
+      files({ ...mergeMsg(OTHER, CONTRACT), [CONTRACT]: CONFLICTED }),
+    );
+
+    const result = await json(root, ["step", "alpha", "update"]);
+
+    expect(result.envelope.data).toMatchObject({
+      conflicts: [CONTRACT, OTHER],
+      outsideFeature: true,
+      plan: { kind: "merge-abort" },
+    });
+  });
+
+  test("unmerged paths inside the feature only: the merge-finish plan, no outside flag", async () => {
+    const root = await repos.create(files(mergeMsg(CONTRACT, CONFIG)));
+
+    const result = await json(root, ["start", "alpha"]);
+
+    expect(result.envelope.data).toMatchObject({ conflicts: [], plan: { kind: "merge-finish" } });
+    expect(result.envelope.data).not.toHaveProperty("outsideFeature");
+  });
+
+  test("text output names the outside files and the abort step", async () => {
+    const root = await repos.create(files(mergeMsg("src.txt")));
+
+    const result = await cli(root, ["start", "alpha"]);
+
+    expect(result.stdout).toBe(
+      "conflicts: src.txt (outside this feature)\n  abort: git merge --abort\n",
+    );
+  });
+
+  test("an odd outside path is reported as data only, never in a plan", async () => {
+    const root = await repos.create(files(mergeMsg("we ird$(id).txt")));
+
+    const result = await json(root, ["start", "alpha"]);
+
+    expect(result.envelope.data).toMatchObject({
+      conflicts: ["we ird$(id).txt"],
+      plan: ABORT_PLAN,
+    });
+  });
+
+  test("is byte-identical across runs", async () => {
+    const first = await cli(await repos.create(files(mergeMsg("src.txt"))), [
+      "start",
+      "alpha",
+      "--json",
+    ]);
+    const second = await cli(await repos.create(files(mergeMsg("src.txt"))), [
+      "start",
+      "alpha",
+      "--json",
+    ]);
+
+    expect(second).toEqual(first);
   });
 });

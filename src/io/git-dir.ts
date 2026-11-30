@@ -51,6 +51,30 @@ export async function findGitDir(root: string): Promise<string> {
   }
 }
 
+const COMMONDIR_FILE = "commondir";
+
+/** The absolute git dir serving `root` (a linked worktree's own one). */
+export async function absoluteGitDir(root: string): Promise<string> {
+  return resolve(root, await findGitDir(root));
+}
+
+/**
+ * The git dir holding the shared files (config, objects): a linked worktree names it in
+ * `commondir`; otherwise it is `gitDir` itself.
+ */
+export async function commonGitDir(gitDir: string): Promise<string> {
+  let text: string;
+  try {
+    text = await readFile(join(gitDir, COMMONDIR_FILE), "utf8");
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === "ENOENT" || code === "ENOTDIR" || code === "EISDIR") return gitDir;
+    throw error;
+  }
+  const common = text.trim();
+  return common === "" ? gitDir : resolve(gitDir, common);
+}
+
 function isInside(root: string, path: string): boolean {
   const rel = relative(root, path);
   return rel !== "" && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);

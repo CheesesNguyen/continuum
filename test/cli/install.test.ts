@@ -45,9 +45,26 @@ describe("continuum install claude-code", () => {
     expect(result.stdout.split("\n").filter(Boolean)).toEqual([
       "wrote .claude/skills/continuum-ba/.continuum-manifest.json",
       "wrote .claude/skills/continuum-ba/SKILL.md",
+      "wrote .claude/skills/continuum-ba/references/answering-from-code.md",
+      "wrote .claude/skills/continuum-ba/references/git-plans.md",
+      "wrote .claude/skills/continuum-ba/references/language.md",
+      "wrote .claude/skills/continuum-ba/references/slot-brief.md",
       "wrote .claude/skills/continuum-ba/references/steps.md",
+      "wrote .claude/skills/continuum-decompose/.continuum-manifest.json",
+      "wrote .claude/skills/continuum-decompose/SKILL.md",
+      "wrote .claude/skills/continuum-decompose/references/contract-format.md",
+      "wrote .claude/skills/continuum-decompose/references/ears.md",
+      "wrote .claude/skills/continuum-decompose/references/restructuring.md",
+      "wrote .claude/skills/continuum-decompose/references/self-review.md",
       "wrote .claude/skills/continuum-elicit/.continuum-manifest.json",
       "wrote .claude/skills/continuum-elicit/SKILL.md",
+      "wrote .claude/skills/continuum-elicit/references/contract-format.md",
+      "wrote .claude/skills/continuum-elicit/references/recording.md",
+      "wrote .claude/skills/continuum-elicit/references/taxonomy.md",
+      "wrote .claude/skills/continuum-resolve-review/.continuum-manifest.json",
+      "wrote .claude/skills/continuum-resolve-review/SKILL.md",
+      "wrote .claude/skills/continuum-resolve-review/references/comment-to-decision.md",
+      "wrote .claude/skills/continuum-resolve-review/references/decision-format.md",
       "wrote AGENTS.md",
     ]);
     const plan = planInstall({
@@ -68,7 +85,14 @@ describe("continuum install claude-code", () => {
       await read(root, ".claude/skills/continuum-ba/.continuum-manifest.json"),
     ) as { continuumVersion: string; files: Record<string, string> };
     expect(manifest.continuumVersion).toMatch(VERSION_PATTERN);
-    expect(Object.keys(manifest.files)).toEqual(["SKILL.md", "references/steps.md"]);
+    expect(Object.keys(manifest.files)).toEqual([
+      "SKILL.md",
+      "references/answering-from-code.md",
+      "references/git-plans.md",
+      "references/language.md",
+      "references/slot-brief.md",
+      "references/steps.md",
+    ]);
   });
 
   test("a second run changes nothing and reports every file as unchanged", async () => {
@@ -181,6 +205,34 @@ describe("continuum install claude-code", () => {
     expect(text.endsWith(after)).toBe(true);
     expect(text).toContain("use the continuum-ba skill.");
     expect(text).not.toContain("old-skill");
+  });
+
+  test("replaces an old six-line block with the three-line block, keeping the text around it", async () => {
+    // Arrange: the block an earlier install wrote, with the three Base Skill routing lines
+    const oldBlock = [
+      "<!-- continuum:begin -->",
+      "- When the user wants to start, write or change a requirement, use the continuum-ba skill.",
+      "- When a requirement still has open questions to ask the user, use the continuum-elicit skill.",
+      "- When the requirements are clear enough to split into acceptance criteria, use the continuum-decompose skill.",
+      "- When a review comment has to become a Decision, use the continuum-resolve-review skill.",
+      "- Rule: never run git yourself; follow the plans the CLI emits.",
+      "<!-- continuum:end -->",
+    ].join("\n");
+    const root = await repoWith(EN_CONFIG, { "AGENTS.md": `# Mine\n\n${oldBlock}\n\n## After\n` });
+
+    // Act
+    const result = await install(root);
+
+    // Assert
+    const text = await read(root, "AGENTS.md");
+    expect(result.exitCode).toBe(0);
+    expect(text.startsWith("# Mine\n\n<!-- continuum:begin -->\n")).toBe(true);
+    expect(text.endsWith("<!-- continuum:end -->\n\n## After\n")).toBe(true);
+    expect(text.match(/continuum:begin/g)).toHaveLength(1);
+    expect(text).not.toContain("continuum-elicit");
+    expect(text).not.toContain("continuum-decompose");
+    expect(text).not.toContain("continuum-resolve-review");
+    expect(text.split("\n").filter((line) => line.startsWith("- "))).toHaveLength(3);
   });
 
   test("appends the block after existing AGENTS.md text and is then idempotent", async () => {

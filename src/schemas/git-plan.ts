@@ -2,7 +2,8 @@ import { z } from "zod";
 import { ContractVersionRef, FeatureId, NonEmptyText, SchemaVersion } from "./common.ts";
 
 // Git plans (F4, D3, D25, ADR-0007): the git and gh commands `publish`, `start` and `step … update`
-// emit for the BA Workflow Skill to run. The CLI never runs them. A plan limits what an honest
+// emit for the BA Workflow Skill to run (publish, sync, and merge-finish or merge-abort while a
+// merge is in progress). The CLI never runs them. A plan limits what an honest
 // agent does; it enforces nothing. Output only: never stored in the repo.
 
 /**
@@ -63,5 +64,30 @@ export const SyncPlan = z.strictObject({
 });
 export type SyncPlan = z.infer<typeof SyncPlan>;
 
-export const GitPlan = z.discriminatedUnion("kind", [PublishPlan, SyncPlan]);
+/** Finishes a merge whose conflicts are resolved: stage the feature's files, then commit (H6). */
+export const MergeFinishPlan = z.strictObject({
+  schemaVersion: SchemaVersion,
+  kind: z.literal("merge-finish"),
+  feature: FeatureId,
+  /** Repo-relative, sorted, all under `.continuum/`. */
+  files: z.array(z.string().regex(/^\.continuum\/[A-Za-z0-9._/-]+$/)),
+  steps: z.array(GitPlanStep).min(1),
+});
+export type MergeFinishPlan = z.infer<typeof MergeFinishPlan>;
+
+/** Gives up a merge whose conflicts remain: `git merge --abort` (H6). */
+export const MergeAbortPlan = z.strictObject({
+  schemaVersion: SchemaVersion,
+  kind: z.literal("merge-abort"),
+  feature: FeatureId,
+  steps: z.array(GitPlanStep).min(1),
+});
+export type MergeAbortPlan = z.infer<typeof MergeAbortPlan>;
+
+export const GitPlan = z.discriminatedUnion("kind", [
+  PublishPlan,
+  SyncPlan,
+  MergeFinishPlan,
+  MergeAbortPlan,
+]);
 export type GitPlan = z.infer<typeof GitPlan>;

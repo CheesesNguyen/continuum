@@ -62,18 +62,6 @@ const ROUTING_LINES: readonly Line[] = [
     vi: "Khi người dùng hỏi hệ thống hiện đang hoạt động thế nào, dùng skill continuum-ba để trả lời từ mã nguồn.",
   },
   {
-    en: "When a requirement still has open questions to ask the user, use the continuum-elicit skill.",
-    vi: "Khi một yêu cầu còn câu hỏi mở cần hỏi người dùng, dùng skill continuum-elicit.",
-  },
-  {
-    en: "When the requirements are clear enough to split into acceptance criteria, use the continuum-decompose skill.",
-    vi: "Khi các yêu cầu đã đủ rõ để tách thành tiêu chí chấp nhận, dùng skill continuum-decompose.",
-  },
-  {
-    en: "When a review comment has to become a Decision, use the continuum-resolve-review skill.",
-    vi: "Khi một nhận xét review cần trở thành Decision, dùng skill continuum-resolve-review.",
-  },
-  {
     en: "Rule: never run git yourself; follow the plans the CLI emits.",
     vi: "Quy tắc: không bao giờ tự chạy git; làm theo các kế hoạch mà CLI đưa ra.",
   },

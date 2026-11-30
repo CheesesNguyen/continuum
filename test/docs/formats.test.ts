@@ -17,6 +17,7 @@ const FORMATS_DOC = join(REPO_ROOT, "docs", "formats.md");
 const RULE_CODE = /["'`]([a-z]+\/[a-z0-9]+(?:-[a-z0-9]+)*)["'`]/g;
 /** The rule groups; a quoted `a/b` literal in src/ outside these groups fails the test. */
 const RULE_GROUPS = new Set([
+  "sync",
   "yaml",
   "schema",
   "file",
@@ -35,7 +36,15 @@ const RULE_GROUPS = new Set([
   "plan",
 ]);
 /** Groups of command errors (usage, internal, a lost publish race): they carry no kind. */
-const COMMAND_GROUPS = new Set(["usage", "internal", "publish", "install", "step", "plan"]);
+const COMMAND_GROUPS = new Set([
+  "usage",
+  "internal",
+  "publish",
+  "install",
+  "step",
+  "plan",
+  "sync",
+]);
 /** Single codes in a file-finding group that are command errors: no kind, no file. */
 const COMMAND_CODES = new Set(["decision/id-conflict"]);
 const GATE_RULES_DIR = join(SRC_DIR, "gate", "rules");

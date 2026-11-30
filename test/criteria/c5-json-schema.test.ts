@@ -5,7 +5,11 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { parse } from "yaml";
 import { describe, expect, test } from "vitest";
 import { exportSchemas } from "../../src/cli/commands/schema-export.ts";
-import { buildSyncPlan } from "../../src/plan/git-plan.ts";
+import {
+  buildMergeAbortPlan,
+  buildMergeFinishPlan,
+  buildSyncPlan,
+} from "../../src/plan/git-plan.ts";
 import { SCHEMA_REGISTRY } from "../../src/schemas/registry.ts";
 
 // SC5 / CTRT-10: every exported JSON Schema compiles under Ajv (strict) and agrees with Zod on
@@ -331,6 +335,38 @@ describe("F2: Config.slots", () => {
     // Assert
     expect(zodOk).toBe(true);
     expect(ajvOk).toBe(true);
+  });
+});
+
+describe("F4: GitPlan merge kinds (H6)", () => {
+  const finish: unknown = JSON.parse(
+    JSON.stringify(
+      buildMergeFinishPlan("password-reset", [
+        ".continuum/config.yaml",
+        ".continuum/features/password-reset/contract.yaml",
+      ]),
+    ),
+  );
+  const abort: unknown = JSON.parse(JSON.stringify(buildMergeAbortPlan("password-reset")));
+
+  test.each([
+    ["merge-finish", finish],
+    ["merge-abort", abort],
+  ])("a %s plan is accepted by Zod and Ajv", (_kind, plan) => {
+    expect(zodByName.get("GitPlan")?.safeParse(plan).success).toBe(true);
+    expect(validators.get("GitPlan")?.(plan)).toBe(true);
+  });
+
+  test.each([
+    ["a staged file outside .continuum/", finish, ["files", 0], "src/x.ts"],
+    ["free text in a merge-finish argv", finish, ["steps", 0, "argv", 3], "a b"],
+    ["an abort argv with $(…)", abort, ["steps", 0, "argv", 2], "$(x)"],
+    ["files on a merge-abort plan", abort, ["files"], []],
+  ] as const)("%s is rejected by Zod and Ajv", (_what, base, path, value) => {
+    const broken = withValue(base, path, value);
+
+    expect(zodByName.get("GitPlan")?.safeParse(broken).success).toBe(false);
+    expect(validators.get("GitPlan")?.(broken)).toBe(false);
   });
 });
 

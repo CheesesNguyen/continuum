@@ -34,11 +34,19 @@ currentStep: ${step}
 gateResults: []
 `;
 
-const repoAt = (step: string | undefined, contract = minimalContractYaml("alpha")) =>
+/** A git config with the `origin` remote, so `step update` emits a sync plan (C1). */
+const WITH_ORIGIN = { ".git/config": '[remote "origin"]\n\turl = https://example.invalid/x.git\n' };
+
+const repoAt = (
+  step: string | undefined,
+  contract = minimalContractYaml("alpha"),
+  extra: Record<string, string> = WITH_ORIGIN,
+) =>
   repos.create({
     [CONFIG]: CONFIG_YAML,
     [CONTRACT]: contract,
     ...(step === undefined ? {} : { [STATE]: BA_STATE(step) }),
+    ...extra,
   });
 
 async function cli(root: string, args: readonly string[]) {
@@ -274,5 +282,116 @@ describe("continuum step — unsafe writes", () => {
     const result = await json(root, ["step", "alpha", "decompose"]);
 
     expect(result.exitCode).toBe(4);
+  });
+});
+
+describe("continuum step update — no origin remote (C1)", () => {
+  test("moves to update at once and says the sync was skipped", async () => {
+    // Arrange
+    const root = await repoAt("publish", undefined, {});
+
+    // Act
+    const result = await json(root, ["step", "alpha", "update"]);
+
+    // Assert
+    expect(result.exitCode).toBe(0);
+    expect(result.envelope.data).toEqual({
+      feature: "alpha",
+      from: "publish",
+      to: "update",
+      syncSkipped: "no-remote",
+    });
+    expect(await read(root, STATE)).toBe(BA_STATE("update"));
+  });
+
+  test("text output says it works locally", async () => {
+    const root = await repoAt("resolve-review", undefined, {});
+
+    const result = await cli(root, ["step", "alpha", "update"]);
+
+    expect(result.stdout).toBe(
+      "no origin remote: nothing to sync, working locally\nBA Step: resolve-review → update\n",
+    );
+  });
+
+  test("other moves never report a skipped sync", async () => {
+    const root = await repoAt("elicit", undefined, {});
+
+    const result = await json(root, ["step", "alpha", "decompose"]);
+
+    expect(result.envelope.data).not.toHaveProperty("syncSkipped");
+  });
+
+  test("is byte-identical across runs", async () => {
+    const first = await json(await repoAt("publish", undefined, {}), ["step", "alpha", "update"]);
+    const second = await json(await repoAt("publish", undefined, {}), ["step", "alpha", "update"]);
+
+    expect(second.stdout).toBe(first.stdout);
+  });
+});
+
+describe("continuum step update — merge in progress (H6)", () => {
+  const MERGING = { ...WITH_ORIGIN, ".git/MERGE_HEAD": "0123abcd\n" };
+  const CONFLICTED = `${minimalContractYaml("alpha")}<<<<<<< HEAD\nx: 1\n=======\nx: 2\n>>>>>>> origin/HEAD\n`;
+
+  test("markers left: exit 3, the conflicted files and a merge-abort plan", async () => {
+    const root = await repoAt("update", CONFLICTED, MERGING);
+
+    const result = await json(root, ["step", "alpha", "update", "--synced"]);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.envelope.errors.map((e) => e.rule)).toEqual(["sync/merge-in-progress"]);
+    expect(result.envelope.data).toMatchObject({
+      feature: "alpha",
+      conflicts: [CONTRACT],
+      plan: { kind: "merge-abort" },
+    });
+  });
+
+  test("markers resolved: a merge-finish plan, and the state is not touched", async () => {
+    const root = await repoAt("publish", undefined, MERGING);
+
+    const result = await json(root, ["step", "alpha", "update"]);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.envelope.data).toMatchObject({
+      conflicts: [],
+      plan: { kind: "merge-finish", files: [CONFIG, CONTRACT, STATE] },
+    });
+    expect(await read(root, STATE)).toBe(BA_STATE("publish"));
+  });
+
+  test.each([
+    ["elicit", "decompose"],
+    ["publish", "resolve-review"],
+  ])("every move is refused during a merge: %s → %s (N2)", async (from, to) => {
+    const root = await repoAt(from, undefined, MERGING);
+
+    const result = await json(root, ["step", "alpha", to]);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.envelope.errors.map((e) => e.rule)).toEqual(["sync/merge-in-progress"]);
+    expect(await read(root, STATE)).toBe(BA_STATE(from));
+  });
+
+  test("markers left in the files give sync/merge-in-progress, never yaml/syntax (N2)", async () => {
+    const root = await repoAt("publish", CONFLICTED, MERGING);
+
+    const result = await json(root, ["step", "alpha", "resolve-review"]);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.envelope.errors.map((e) => e.rule)).toEqual(["sync/merge-in-progress"]);
+    expect(result.envelope.data).toMatchObject({
+      conflicts: [CONTRACT],
+      abortPlan: { kind: "merge-abort" },
+    });
+  });
+
+  test("an unknown feature during a merge is still usage/unknown-feature", async () => {
+    const root = await repoAt("publish", undefined, MERGING);
+
+    const result = await json(root, ["step", "beta", "update"]);
+
+    expect(result.envelope.errors.map((e) => e.rule)).toEqual(["usage/unknown-feature"]);
   });
 });

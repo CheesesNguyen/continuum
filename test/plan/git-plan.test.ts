@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
+  buildMergeAbortPlan,
+  buildMergeFinishPlan,
   buildPublishPlan,
   buildSyncPlan,
   GH_CREDENTIAL_HELPER,
@@ -411,5 +413,65 @@ describe("no derived argument starts with - (L1)", () => {
     ];
 
     expect(derived.filter((value) => !isDerivedArgumentSafe(value))).toEqual([]);
+  });
+});
+
+describe("merge plans (H6)", () => {
+  const FEATURE_FILES = [
+    ".continuum/features/password-reset/state/ba.yaml",
+    ".continuum/config.yaml",
+    ".continuum/features/password-reset/contract.yaml",
+  ];
+
+  test("merge-finish stages the feature's files, sorted, then commits with --no-edit", () => {
+    expect(buildMergeFinishPlan("password-reset", FEATURE_FILES)).toEqual({
+      schemaVersion: 1,
+      kind: "merge-finish",
+      feature: "password-reset",
+      files: [...FEATURE_FILES].sort(),
+      steps: [
+        { id: "stage", argv: ["git", "add", "--", ...[...FEATURE_FILES].sort()] },
+        { id: "commit", argv: ["git", "commit", "--no-edit"] },
+      ],
+    });
+  });
+
+  test("merge-finish with no files only commits", () => {
+    const plan = buildMergeFinishPlan("password-reset", []);
+
+    expect("unsafe" in plan ? [] : plan.steps.map((s) => s.id)).toEqual(["commit"]);
+  });
+
+  test("merge-finish refuses a file outside the class or starting with -", () => {
+    expect(buildMergeFinishPlan("password-reset", [".continuum/a b.yaml", "-x"])).toEqual({
+      unsafe: ["-x", ".continuum/a b.yaml"],
+    });
+  });
+
+  test("merge-abort is one fixed step", () => {
+    expect(buildMergeAbortPlan("password-reset")).toEqual({
+      schemaVersion: 1,
+      kind: "merge-abort",
+      feature: "password-reset",
+      steps: [{ id: "abort", argv: ["git", "merge", "--abort"] }],
+    });
+  });
+
+  test("both validate under GitPlan, every element is in the class, and they never use -u", () => {
+    const finish = buildMergeFinishPlan("password-reset", FEATURE_FILES);
+    const abort = buildMergeAbortPlan("password-reset");
+
+    for (const plan of [finish, abort]) {
+      expect(GitPlan.safeParse(plan).success).toBe(true);
+      if ("unsafe" in plan) throw new Error("unexpected unsafe");
+      expect(elementsOf(plan).filter((e) => !SAFE.test(e))).toEqual([]);
+      expect(elementsOf(plan)).not.toContain("-u");
+    }
+  });
+
+  test("planText lists the merge steps", () => {
+    const plan = buildMergeAbortPlan("password-reset");
+
+    expect(planText(plan)).toBe("  abort: git merge --abort\n");
   });
 });
