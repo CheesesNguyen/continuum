@@ -1,0 +1,170 @@
+# Continuum handoff (template; HND-01, HND-02, REV-05). Copy it to `.github/workflows/` in your
+# repo and `fetch-comments.sh` to `.github/continuum/`, and merge both to the default branch first.
+#
+# Repo settings it needs:
+#   vars.CONTINUUM_BINARY_URL     the Linux x64 continuum binary to download
+#   vars.CONTINUUM_BINARY_SHA256  its SHA-256
+#   vars.CONFLUENCE_BASE_URL      such as https://confluence.example.invalid (Data Center)
+#   vars.JIRA_BASE_URL            such as https://jira.example.invalid (Data Center)
+#   secrets.CONFLUENCE_TOKEN      a read-only Confluence service token that no agent holds
+#   secrets.JIRA_TOKEN            a Jira service token allowed to transition the stories
+# Branch protection on the default branch requires the check `continuum/contract-ready`.
+#
+# Trust (review M1). The BA's agent writes the pull request branch, so nothing trusted comes from
+# it. The reviewer list and the review config are read from the base commit
+# (`git show <base sha>:.continuum/config.yaml`, passed as --trusted-config), and the fetch script
+# runs from the base commit too. The PR head is checked out only as data that `continuum` reads.
+# A PR that changes requiredReviewers, tieBreaker or review together with a Contract Version is
+# refused (ready/config-changed): a reviewer-list change goes in its own PR, merged by a DEV.
+# The event is `pull_request`, never `pull_request_target`. Protect `.github/` with CODEOWNERS, so
+# that no PR can change this file and be merged without a DEV.
+
+name: continuum-handoff
+
+on:
+  pull_request:
+    paths: [".continuum/**"]
+  push:
+    branches: [main, master]
+    paths: [".continuum/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  contract-ready:
+    # The required status check. A PR that also touches anything outside .continuum/ fails it
+    # (handoff/out-of-scope), so the handoff never merges code.
+    name: continuum/contract-ready
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      CONTINUUM_BINARY_URL: ${{ vars.CONTINUUM_BINARY_URL }}
+      CONTINUUM_BINARY_SHA256: ${{ vars.CONTINUUM_BINARY_SHA256 }}
+      CONFLUENCE_BASE_URL: ${{ vars.CONFLUENCE_BASE_URL }}
+    steps:
+      - name: Check out the PR head as data
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install continuum
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' \
+            --output "$RUNNER_TEMP/continuum" "$CONTINUUM_BINARY_URL"
+          echo "$CONTINUUM_BINARY_SHA256  $RUNNER_TEMP/continuum" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/continuum"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Read the trusted inputs from the base commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trusted"
+          git show "$BASE_SHA:.continuum/config.yaml" > "$RUNNER_TEMP/trusted/config.yaml"
+          git show "$BASE_SHA:.github/continuum/fetch-comments.sh" > "$RUNNER_TEMP/trusted/fetch-comments.sh"
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
+
+      - name: Fetch the Sign-off evidence and decide Contract Ready
+        shell: bash
+        env:
+          CONFLUENCE_TOKEN: ${{ secrets.CONFLUENCE_TOKEN }}
+        run: |
+          set -euo pipefail
+          features=$(sed -n 's#^\.continuum/features/\([a-z0-9-]*\)/.*#\1#p' "$RUNNER_TEMP/changed-files.txt" | sort -u)
+          if [ -z "$features" ]; then
+            echo "no feature changed in this pull request: a DEV reviews and merges it by hand" >&2
+            exit 1
+          fi
+          for feature in $features; do
+            page_id=$(yq -r '.pageId' ".continuum/features/$feature/state/review.yaml")
+            evidence="$RUNNER_TEMP/evidence/$feature"
+            bash "$RUNNER_TEMP/trusted/fetch-comments.sh" "$CONFLUENCE_BASE_URL" "$page_id" "$evidence"
+            continuum ready "$feature" --evidence "$evidence" --trusted-config "$RUNNER_TEMP/trusted/config.yaml"
+            continuum handoff plan "$feature" --evidence "$evidence" --trusted-config "$RUNNER_TEMP/trusted/config.yaml" --changed-files "$RUNNER_TEMP/changed-files.txt"
+          done
+
+  jira-transition:
+    # After the merge, move each handed-off feature's Jira story by transition name. Jira is a
+    # notification mirror (ADR-0002): a failed transition fails this job, never the handoff. The
+    # plan's jira.issue.upsert ops (Escalations, Defects) are only listed here: live mirroring
+    # comes in Phases 5 and 6.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      BEFORE_SHA: ${{ github.event.before }}
+      AFTER_SHA: ${{ github.sha }}
+      CONTINUUM_BINARY_URL: ${{ vars.CONTINUUM_BINARY_URL }}
+      CONTINUUM_BINARY_SHA256: ${{ vars.CONTINUUM_BINARY_SHA256 }}
+      CONFLUENCE_BASE_URL: ${{ vars.CONFLUENCE_BASE_URL }}
+      JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL }}
+    steps:
+      - name: Check out the default branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install continuum
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' \
+            --output "$RUNNER_TEMP/continuum" "$CONTINUUM_BINARY_URL"
+          echo "$CONTINUUM_BINARY_SHA256  $RUNNER_TEMP/continuum" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/continuum"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Read the trusted inputs from the commit before the merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/trusted"
+          git show "$BEFORE_SHA:.continuum/config.yaml" > "$RUNNER_TEMP/trusted/config.yaml"
+          git show "$BEFORE_SHA:.github/continuum/fetch-comments.sh" > "$RUNNER_TEMP/trusted/fetch-comments.sh"
+          git diff --name-only "$BEFORE_SHA...$AFTER_SHA" > "$RUNNER_TEMP/changed-files.txt"
+
+      - name: Plan the handoff and transition the Jira stories
+        shell: bash
+        env:
+          CONFLUENCE_TOKEN: ${{ secrets.CONFLUENCE_TOKEN }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
+        run: |
+          set -euo pipefail
+          jira() {
+            curl --fail --silent --show-error --proto '=https' \
+              --header @<(printf 'Authorization: Bearer %s\n' "$JIRA_TOKEN") \
+              --header 'Content-Type: application/json' "$@"
+          }
+          features=$(sed -n 's#^\.continuum/features/\([a-z0-9-]*\)/.*#\1#p' "$RUNNER_TEMP/changed-files.txt" | sort -u)
+          for feature in $features; do
+            state=".continuum/features/$feature/state/review.yaml"
+            [ -f "$state" ] || continue
+            page_id=$(yq -r '.pageId' "$state")
+            evidence="$RUNNER_TEMP/evidence/$feature"
+            bash "$RUNNER_TEMP/trusted/fetch-comments.sh" "$CONFLUENCE_BASE_URL" "$page_id" "$evidence"
+            if ! continuum handoff plan "$feature" --evidence "$evidence" --trusted-config "$RUNNER_TEMP/trusted/config.yaml" --json > "$RUNNER_TEMP/plan.json"; then
+              echo "$feature: not Contract Ready; no Jira transition"
+              continue
+            fi
+            jq -r '.data.steps[] | select(.op == "jira.issue.upsert") | "planned, not mirrored yet: \(.args.recordId)"' "$RUNNER_TEMP/plan.json"
+            jq -c '.data.steps[] | select(.op == "jira.transition") | .args' "$RUNNER_TEMP/plan.json" |
+              while read -r step; do
+                key=$(jq -r '.issueKey' <<< "$step")
+                name=$(jq -r '.transition' <<< "$step")
+                transitions="$JIRA_BASE_URL/rest/api/2/issue/$key/transitions"
+                id=$(jira "$transitions" | jq -r --arg name "$name" '.transitions[] | select(.name == $name) | .id')
+                if [ -z "$id" ]; then
+                  echo "$key: no transition named \"$name\" from its current status" >&2
+                  exit 1
+                fi
+                jira --request POST --data "$(jq -cn --arg id "$id" '{transition: {id: $id}}')" "$transitions"
+                echo "$key: moved by \"$name\""
+              done
+          done
