@@ -1223,8 +1223,8 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
-| `hook/tester-test-protected` | 2 | An edit tool's path is inside the protected Tester tests folder (`dev.testerTests.dir`, default `tests/continuum/`) | Leave Tester tests to the Tester; raise a `test-dispute` |
-| `hook/read-outside` | 2 | **Planned.** On a Tester's machine, a `Read`, `Grep`, `Glob` or `NotebookRead` path is outside `.continuum/`, the Tester folder and top-level repo files, or a `Grep`/`Glob` has no path (Phase 6) | Read only the Contract and the Tester's own files; ask DEV by Escalation |
+| `hook/tester-test-protected` | 2 | An edit tool's path is inside the protected Tester tests folder (`dev.testerTests.dir`, default `tests/continuum/`) or a feature's `test-spec.yaml`, `test-runs/` or `defects/` | Leave Tester tests and artifacts to the Tester; raise a `test-dispute` |
+| `hook/read-outside` | 2 | On a Tester's machine, a `Read`, `Grep`, `Glob` or `NotebookRead` path is outside `.continuum/`, the Tester folder and top-level repo files, or a `Grep`/`Glob` has no path | Read only the Contract and the Tester's own files; ask DEV by Escalation |
 
 ### Trace (Phase 5)
 

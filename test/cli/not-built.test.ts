@@ -26,9 +26,7 @@ describe("Phase 5 and 6 commands refuse bad arguments", () => {
 // The Phase 6 commands are registered with their final options (P6-07); their bodies come with
 // P6-08..P6-11, and until then each exits 3 with the rule `usage/not-built`.
 
-const PHASE6_COMMANDS: readonly (readonly [string, readonly string[]])[] = [
-  ["hook pre-read", ["hook", "pre-read", "--host", "claude-code"]],
-];
+const PHASE6_COMMANDS: readonly (readonly [string, readonly string[]])[] = [];
 
 describe("Phase 6 commands before their task fills them", () => {
   test.each(PHASE6_COMMANDS)("%s exits 3 with usage/not-built", async (name, argv) => {

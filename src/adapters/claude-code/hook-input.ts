@@ -7,6 +7,9 @@
 /** The edit tools the installed hook matches (`Edit|Write|MultiEdit|NotebookEdit`). */
 export const EDIT_TOOLS: readonly string[] = ["Edit", "Write", "MultiEdit", "NotebookEdit"];
 
+/** The read tools the Tester hook matches (`Read|Grep|Glob|NotebookRead`). */
+export const READ_TOOLS: readonly string[] = ["Read", "Grep", "Glob", "NotebookRead"];
+
 /** Every `tool_input` key that may hold the target path of an edit tool. */
 export const PATH_FIELDS: readonly string[] = [
   "file_path",
@@ -23,10 +26,10 @@ export const MAX_HOOK_INPUT_BYTES = 1024 * 1024;
 
 export type HookInput =
   | { readonly kind: "invalid"; readonly reason: string }
-  /** Not one of the four edit tools: nothing to check. */
+  /** Not one of the tools asked for: nothing to check. */
   | { readonly kind: "other-tool"; readonly tool: string }
-  /** An edit tool whose input has no path field Continuum knows. */
-  | { readonly kind: "no-path"; readonly tool: string }
+  /** A tool whose input has no path field Continuum knows. */
+  | { readonly kind: "no-path"; readonly tool: string; readonly cwd?: string }
   | {
       readonly kind: "edit";
       readonly tool: string;
@@ -38,8 +41,8 @@ export type HookInput =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Parses the hook's stdin text. Never throws. */
-export function parseHookInput(text: string): HookInput {
+/** Parses the hook's stdin text for the given `tools`. Never throws. */
+export function parseHookInput(text: string, tools: readonly string[] = EDIT_TOOLS): HookInput {
   if (Buffer.byteLength(text, "utf8") > MAX_HOOK_INPUT_BYTES) {
     return { kind: "invalid", reason: "the hook input is larger than 1 MiB" };
   }
@@ -54,15 +57,19 @@ export function parseHookInput(text: string): HookInput {
   if (typeof tool !== "string") {
     return { kind: "invalid", reason: "the hook input has no tool_name" };
   }
-  if (!EDIT_TOOLS.includes(tool)) return { kind: "other-tool", tool };
+  if (!tools.includes(tool)) return { kind: "other-tool", tool };
   const input = value["tool_input"];
   if (!isRecord(input)) return { kind: "invalid", reason: `${tool} has no tool_input object` };
   const paths = PATH_FIELDS.flatMap((field) => {
     const candidate = input[field];
     return typeof candidate === "string" && candidate !== "" ? [candidate] : [];
   });
-  if (paths.length === 0) return { kind: "no-path", tool };
   const cwd = value["cwd"];
+  if (paths.length === 0) {
+    return typeof cwd === "string" && cwd !== ""
+      ? { kind: "no-path", tool, cwd }
+      : { kind: "no-path", tool };
+  }
   const unique = [...new Set(paths)];
   return typeof cwd === "string" && cwd !== ""
     ? { kind: "edit", tool, paths: unique, cwd }
