@@ -1,0 +1,39 @@
+# Synthetic comment ledger (generic content, not from any BA document): every Confluence comment
+# and direct-edit suggestion on the password-reset page, with its resolution. Written only by
+# the CLI (`review pull`, `review edits`, `review map`).
+schemaVersion: 1
+feature: password-reset
+comments:
+  - ref: C1
+    confluenceId: "800010"
+    kind: footer
+    author: Reviewer One
+    onVersion: v1
+    anchor: REQ-002
+    text: Is the reset link valid for 30 or 60 minutes?
+    resolution: DEC-20261129-7f3a
+  - ref: C2
+    confluenceId: "800011"
+    kind: inline
+    author: Reviewer Two
+    onVersion: v1
+    anchor: REQ-001.AC-01
+    text: Should a locked account get the same message?
+    resolution: OQ-001
+  - ref: C3
+    confluenceId: "800012"
+    kind: footer
+    author: Reviewer One
+    onVersion: v1
+    anchor: null
+    parent: C1
+    text: Thanks, 60 minutes works.
+    resolution: null
+  - ref: C4
+    confluenceId: null
+    kind: direct-edit
+    author: Space admin
+    onVersion: v2
+    anchor: REQ-002.AC-01
+    text: reject a reset link older than 45 minutes
+    resolution: null

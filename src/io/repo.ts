@@ -1,16 +1,20 @@
 import { lstat, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { LineCounter, parseDocument } from "yaml";
 import type { z } from "zod";
+import { CommentLedger } from "../schemas/comment-ledger.ts";
 import { Config } from "../schemas/config.ts";
 import { Contract } from "../schemas/contract.ts";
 import { ContractVersion } from "../schemas/contract-version.ts";
 import { Decision } from "../schemas/decision.ts";
 import { Defect } from "../schemas/defect.ts";
 import { Escalation } from "../schemas/escalation.ts";
+import { ReviewState } from "../schemas/review-state.ts";
 import { SignoffRecord } from "../schemas/signoff.ts";
 import { TestSpec } from "../schemas/test-spec.ts";
 import { WorkflowState } from "../schemas/workflow-state.ts";
 import {
+  commentLedgerPath,
   configPath,
   contractPath,
   decisionsDir,
@@ -19,12 +23,14 @@ import {
   featureDir,
   featuresDir,
   repoRelative,
+  REVIEW_STATE_FILE,
+  reviewStatePath,
   signoffsDir,
   stateDir,
   testSpecPath,
   versionsDir,
 } from "./layout.ts";
-import type { RepoError } from "./listing.ts";
+import type { Listing, RepoError } from "./listing.ts";
 import {
   classify,
   compareText,
@@ -55,21 +61,39 @@ export interface LoadedFile<T> {
 
 type FeaturePath = (root: string, id: string) => string;
 
-/** Folders of one-item-per-file YAML. Adding one is one entry: its key becomes a typed list. */
+/**
+ * Folders of one-item-per-file YAML. Adding one is one entry: its key becomes a typed list.
+ * `skip` names a file in the folder that is loaded as a single file instead.
+ */
 const FEATURE_FOLDERS = {
   decisions: { dir: decisionsDir, schema: Decision },
   escalations: { dir: escalationsDir, schema: Escalation },
   defects: { dir: defectsDir, schema: Defect },
   signoffs: { dir: signoffsDir, schema: SignoffRecord },
-  states: { dir: stateDir, schema: WorkflowState },
+  states: { dir: stateDir, schema: WorkflowState, skip: REVIEW_STATE_FILE },
   /** Published Contract Versions; that each file is named after its `version` is a `check` rule. */
   versions: { dir: versionsDir, schema: ContractVersion },
-} as const satisfies Record<string, { dir: FeaturePath; schema: z.ZodType }>;
+} as const satisfies Record<string, { dir: FeaturePath; schema: z.ZodType; skip?: string }>;
 
 /** Optional single files. Adding one is one entry: its key becomes an optional typed file. */
 const FEATURE_FILES = {
   testSpec: { path: testSpecPath, schema: TestSpec },
+  /** `state/review.yaml`, written only by the CLI (Phase 4). */
+  reviewState: { path: reviewStatePath, schema: ReviewState },
+  /** `review/comments.yaml`, the comment ledger, written only by the CLI (Phase 4). */
+  commentLedger: { path: commentLedgerPath, schema: CommentLedger },
 } as const satisfies Record<string, { path: FeaturePath; schema: z.ZodType }>;
+
+/** The listing of a folder without the file it hands over to a single-file loader. */
+function withoutSkipped(listing: Listing, dir: string, root: string, skip: string | undefined) {
+  if (skip === undefined) return listing;
+  const skipped = repoRelative(root, join(dir, skip));
+  return {
+    files: listing.files.filter((name) => name !== skip),
+    dirs: listing.dirs,
+    errors: listing.errors.filter((error) => error.file !== skipped),
+  };
+}
 
 type FolderKind = keyof typeof FEATURE_FOLDERS;
 type FileKind = keyof typeof FEATURE_FILES;
@@ -185,8 +209,15 @@ interface Job {
 async function featureJobs(root: string, id: string) {
   const kinds = Object.keys(FEATURE_FOLDERS) as FolderKind[];
   const folders = await mapLimited(kinds, 1, async (kind) => {
-    const { dir, schema } = FEATURE_FOLDERS[kind];
-    const found = yamlFilesOf(root, dir(root, id), await listDir(root, dir(root, id)));
+    const folder: { dir: FeaturePath; schema: z.ZodType; skip?: string } = FEATURE_FOLDERS[kind];
+    const { dir, schema } = folder;
+    const listing = withoutSkipped(
+      await listDir(root, dir(root, id)),
+      dir(root, id),
+      root,
+      folder.skip,
+    );
+    const found = yamlFilesOf(root, dir(root, id), listing);
     const jobs = found.paths.map((path) => ({ source: kind, path, schema, isRequired: false }));
     return { kind, jobs, errors: found.errors };
   });

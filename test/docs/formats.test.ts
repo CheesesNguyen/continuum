@@ -34,6 +34,7 @@ const RULE_GROUPS = new Set([
   "state",
   "step",
   "plan",
+  "review",
 ]);
 /** Groups of command errors (usage, internal, a lost publish race): they carry no kind. */
 const COMMAND_GROUPS = new Set([
@@ -53,7 +54,7 @@ const TABLE_ROW = /^\| `([a-z]+\/[a-z0-9-]+)` \| ([^|]+) \|/gm;
 const MIN_RULE_CODES = 40;
 
 type Kind = "invalid" | "gate" | "none";
-const REGISTRY_FORMATS = 10;
+const REGISTRY_FORMATS = 12;
 
 /** The first fenced YAML block after `### <name>`, before the next heading of level 2 or 3. */
 function exampleOf(doc: string, name: string): string | undefined {

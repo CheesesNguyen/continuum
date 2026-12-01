@@ -12,6 +12,8 @@ const EXPECTED_LOCATIONS = [
   ["SignoffRecord", "signoffs/<reviewerId>--v<N>.yaml"],
   ["WorkflowState", "state/<role>.yaml"],
   ["ContractVersion", "versions/v<N>.yaml"],
+  ["ReviewState", "state/review.yaml"],
+  ["CommentLedger", "review/comments.yaml"],
   ["Config", ".continuum/config.yaml"],
   [
     "GitPlan",

@@ -36,6 +36,14 @@ export const defectsDir = (root: string, id: string): string =>
 export const signoffsDir = (root: string, id: string): string =>
   join(featureDir(root, id), "signoffs");
 export const stateDir = (root: string, id: string): string => join(featureDir(root, id), "state");
+/** `state/review.yaml`: the review state, in the state folder but not a Workflow state. */
+export const REVIEW_STATE_FILE = "review.yaml";
+export const reviewStatePath = (root: string, id: string): string =>
+  join(stateDir(root, id), REVIEW_STATE_FILE);
+export const reviewDir = (root: string, id: string): string => join(featureDir(root, id), "review");
+/** `review/comments.yaml`: the comment ledger. */
+export const commentLedgerPath = (root: string, id: string): string =>
+  join(reviewDir(root, id), "comments.yaml");
 
 /** `path` relative to the repo root, with `/` separators on every OS (for output). */
 export function repoRelative(root: string, path: string): string {

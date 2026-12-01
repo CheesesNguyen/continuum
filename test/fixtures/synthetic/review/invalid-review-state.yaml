@@ -1,0 +1,13 @@
+# Synthetic invalid review state: a page ID that is not a Confluence ID, no publisher, a bare
+# version number, a page version of zero, a lower-case Jira key and a host-specific key. Each
+# must be rejected.
+schemaVersion: 1
+feature: password-reset
+pageId: page-one
+publications:
+  - contractVersion: 2
+    contentHash: sha256:5e0f3a1c9b7d2e4f6a8c0b1d3e5f7a9c2b4d6e8f0a1c3e5b7d9f2a4c6e8b0d1f
+    pageVersion: 0
+    recordedAt: 2026-11-29T15:40:00Z
+jiraIssue: pay-101
+hostSessionId: 0f1e2d3c

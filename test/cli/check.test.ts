@@ -1,4 +1,4 @@
-import { mkdir, symlink } from "node:fs/promises";
+import { mkdir, readFile, symlink } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
@@ -13,6 +13,7 @@ import {
   copyFixtureFeature,
   copySyntheticFeature,
   minimalContractYaml,
+  SYNTHETIC_FEATURE,
   tempRepos,
   writeRepoFiles,
 } from "../helpers/temp-repo.ts";
@@ -21,6 +22,7 @@ const repos = tempRepos();
 afterEach(repos.cleanup);
 
 const FIXTURES = fileURLToPath(new URL("../fixtures/features/", import.meta.url));
+const SYNTHETIC_DIR = fileURLToPath(new URL("../fixtures/synthetic/", import.meta.url));
 const CONFIG = ".continuum/config.yaml";
 const ALPHA = ".continuum/features/alpha";
 
@@ -303,6 +305,76 @@ describe("continuum check — every format", () => {
         "2 features checked: 2 problems",
         "",
       ].join("\n"),
+    );
+  });
+});
+
+describe("continuum check — review state and comment ledger (P4-05)", () => {
+  const SYNTHETIC = `.continuum/features/${SYNTHETIC_FEATURE}`;
+  const reviewFixture = (name: string) => readFile(join(SYNTHETIC_DIR, "review", name), "utf8");
+
+  /** The synthetic feature plus both review files, bound to the computed v1 and v2 hashes. */
+  async function reviewRepo(edit: (state: string) => string = (state) => state) {
+    const root = await repos.create({ [CONFIG]: CONFIG_YAML });
+    await copySyntheticFeature(root);
+    const hashOf = async (version: string) => {
+      const text = await readFile(join(root, SYNTHETIC, "versions", `${version}.yaml`), "utf8");
+      return /^contentHash: (\S+)$/m.exec(text)?.[1] ?? "";
+    };
+    const [v1, v2] = [await hashOf("v1"), await hashOf("v2")];
+    const hashes = [v1, v2];
+    const state = (await reviewFixture("review-state.yaml")).replace(
+      /contentHash: \S+/g,
+      () => `contentHash: ${hashes.shift() ?? ""}`,
+    );
+    await writeRepoFiles(root, {
+      [`${SYNTHETIC}/state/review.yaml`]: edit(state),
+      [`${SYNTHETIC}/review/comments.yaml`]: await reviewFixture("comments.yaml"),
+    });
+    return root;
+  }
+
+  test("valid review files add no finding: only the synthetic Gate findings remain", async () => {
+    const root = await reviewRepo();
+
+    const result = await check(root, ["--json"]);
+
+    const errors = (JSON.parse(result.stdout) as { errors: Finding[] }).errors;
+    expect(result.exitCode).toBe(1);
+    expect(errors.every((e) => e.kind === "gate")).toBe(true);
+  });
+
+  test("review/unknown-version: the review state names a version that was never published", async () => {
+    const root = await reviewRepo((state) =>
+      state.replace("contractVersion: v2", "contractVersion: v3"),
+    );
+
+    const result = await check(root, ["--json"]);
+
+    const errors = (JSON.parse(result.stdout) as { errors: Finding[] }).errors;
+    expect(result.exitCode).toBe(2);
+    expect(errors.filter((e) => e.kind === "invalid").map((e) => [e.rule, e.file])).toEqual([
+      ["review/unknown-version", `${SYNTHETIC}/state/review.yaml`],
+    ]);
+  });
+
+  test("reports an invalid review state and ledger as schema findings", async () => {
+    const root = await repos.create({
+      [CONFIG]: CONFIG_YAML,
+      [`${ALPHA}/contract.yaml`]: minimalContractYaml("alpha"),
+      [`${ALPHA}/state/review.yaml`]: "garbage: true\n",
+      [`${ALPHA}/review/comments.yaml`]: "garbage: true\n",
+    });
+
+    const result = await check(root, ["--json"]);
+
+    expect(result.exitCode).toBe(2);
+    const errors = (JSON.parse(result.stdout) as { errors: Finding[] }).errors;
+    expect(new Set(errors.map((e) => `${e.rule} ${e.file}`))).toEqual(
+      new Set([
+        `schema/invalid ${ALPHA}/review/comments.yaml`,
+        `schema/invalid ${ALPHA}/state/review.yaml`,
+      ]),
     );
   });
 });

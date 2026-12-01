@@ -39,6 +39,8 @@ Everything for one feature lives in one folder (GATE 1 decision 3). The folder n
       defects/DEF-YYYYMMDD-xxxx.yaml       Defect: one per file
       signoffs/<reviewerId>--v<N>.yaml     SignoffRecord: unverified mirror of one Sign-off
       state/<role>.yaml                    WorkflowState: ba.yaml, dev.yaml or tester.yaml
+      state/review.yaml                    ReviewState: the Review Surface page (written only by the CLI)
+      review/comments.yaml                 CommentLedger: every review comment (written only by the CLI)
       test-spec.yaml                       TestSpec: optional, schema only in Phase 1
   .work/                                   the agent's Decision drafts; never read, never staged (D36)
     .gitignore                             `*`: git ignores the whole folder
@@ -387,6 +389,65 @@ contract:
 
 The hashes in this example are synthetic. A real file carries the hashes `publish` computed; any other value makes `check` report `version/hash-mismatch`.
 
+### ReviewState
+
+**File:** `state/review.yaml`. It is in the `state/` folder but is not a Workflow state: the loader reads it on its own, never as `state/<role>.yaml`. **Purpose:** where the feature's Contract is published on the Review Surface (Confluence Data Center), and which page version holds which Contract Version. It is written only by the CLI (`review record`) and is bookkeeping: it never counts as Sign-off evidence.
+
+Required: `schemaVersion`, `feature`, `pageId` (the Confluence content ID, digits, as a string), `publishedBy` (the publisher's Confluence username; their own comments never count as a Sign-off) and `publications`, at least one, in the order they were recorded. Each publication requires `contractVersion`, `contentHash`, `pageVersion` (a positive integer) and `recordedAt`. `jiraIssue` (a key such as `PAY-101`) is optional. `check` reports a publication that names a version with no `versions/` file (`review/unknown-version`) or a hash that is not that version's (`review/hash-mismatch`).
+
+```yaml
+schemaVersion: 1
+feature: password-reset
+pageId: "700001"
+publishedBy: ba.example
+publications:
+  - contractVersion: v1
+    contentHash: sha256:1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b
+    pageVersion: 1
+    recordedAt: 2026-11-29T15:05:00Z
+jiraIssue: PAY-101
+```
+
+### CommentLedger
+
+**File:** `review/comments.yaml`. **Purpose:** the comment ledger (REV-02): one entry per Confluence comment or direct-edit suggestion on the feature's page, and how it was resolved. It is written only by the CLI (`review pull`, `review edits`, `review map`). The text comes from the org's own Confluence and stays in the org's own repo; it is never sent anywhere else.
+
+Required: `schemaVersion`, `feature` and `comments`, in `ref` order. Each comment requires every key below except `parent`; an empty value is written as `null`, never left out.
+
+- `ref`: `C1`, `C2`, … Stable across Contract Versions and never reused (`review/duplicate-ref`).
+- `confluenceId`: the Confluence comment ID, or `null` for a direct-edit suggestion. One Confluence comment has one entry (`review/duplicate-comment`).
+- `kind`: `footer`, `inline`, `direct-edit` or `signoff`.
+- `author`: as the Review Surface shows it. It is never used to confirm a Sign-off.
+- `onVersion`: the Contract Version the comment was made on. An unresolved comment carries forward to later versions and keeps this origin.
+- `anchor`: the Contract item the comment is about, or `null` when it cannot be placed.
+- `parent`: optional; the `ref` this comment replies to.
+- `text`.
+- `resolution`: the Decision or Open Question it was turned into, or `null` while it is open.
+
+`check` reports an `onVersion` with no `versions/` file (`review/unknown-version`), and a `parent` or `resolution` that names nothing (`review/dangling-reference`). A resolution may name an Open Question of `contract.yaml` or of any published version.
+
+```yaml
+schemaVersion: 1
+feature: password-reset
+comments:
+  - ref: C1
+    confluenceId: "800010"
+    kind: footer
+    author: Reviewer One
+    onVersion: v1
+    anchor: REQ-002
+    text: Is the reset link valid for 30 or 60 minutes?
+    resolution: DEC-20261129-7f3a
+  - ref: C2
+    confluenceId: null
+    kind: direct-edit
+    author: Space admin
+    onVersion: v2
+    anchor: REQ-002.AC-01
+    text: reject a reset link older than 45 minutes
+    resolution: null
+```
+
 ### Config
 
 **File:** `.continuum/config.yaml` (required). **Purpose:** repo-wide settings. Required: `schemaVersion` and `language` (`vi` or `en`), the language Contracts are written and rendered in. `init` writes `vi` unless `--language` says otherwise.
@@ -625,7 +686,7 @@ Every finding and every command error carries a stable rule code `<group>/<name>
 | `integrity/item-id-date` | invalid | The date in a `DEC`/`ESC`/`DEF` ID does not exist (for example 20260231) | Use the real UTC date the item was created |
 | `integrity/dangling-reference` | invalid | `relatesTo`, `resolvedBy`, `resolves`, `acId` or `acs` names an item or Decision that does not exist | Correct the ID, or add the missing item or Decision |
 
-### Version: Contract Versions and Sign-off records
+### Version: Contract Versions, Sign-off records and review files
 
 | Code | Kind | Meaning | Fix |
 |---|---|---|---|
@@ -638,6 +699,11 @@ Every finding and every command error carries a stable rule code `<group>/<name>
 | `signoff/file-name` | invalid | A Sign-off record is not named `<reviewerId>--<contractVersion>.yaml` | Rename the file |
 | `signoff/unknown-version` | invalid | A Sign-off record names a version that does not exist | Correct `contractVersion` or remove the record |
 | `signoff/hash-mismatch` | invalid | A Sign-off record's `contentHash` is not the hash of the version it names | Record the Sign-off against the right version and hash |
+| `review/unknown-version` | invalid | The review state, or a ledger comment's `onVersion`, names a Contract Version with no `versions/` file | Restore the version, or correct the entry through `continuum review` |
+| `review/hash-mismatch` | invalid | A review state publication's `contentHash` is not the hash of the version it names | Restore `state/review.yaml` from git history; never edit it by hand |
+| `review/duplicate-ref` | invalid | Two ledger comments have the same `ref` | Restore `review/comments.yaml` from git history; refs are never reused |
+| `review/duplicate-comment` | invalid | One Confluence comment has two ledger entries | Restore `review/comments.yaml` from git history |
+| `review/dangling-reference` | invalid | A ledger comment's `parent` is not in the ledger, or its `resolution` names no Decision or Open Question of the feature | Correct the resolution with `continuum review map`, or add the missing Decision |
 | `state/unknown-step` | invalid | A BA state's `currentStep` is not one of `elicit`, `decompose`, `publish`, `resolve-review`, `update` | Set it with `continuum step`; never edit state by hand |
 | `publish/conflict` | none (exit 3) | Another `publish` wrote the same version number at the same moment | Run `publish` again |
 

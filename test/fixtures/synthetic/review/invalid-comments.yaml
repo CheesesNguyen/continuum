@@ -1,0 +1,15 @@
+# Synthetic invalid comment ledger: a ref that is not C<n>, a numeric Confluence ID, an unknown
+# kind, an empty author, an anchor that is not a Contract item, a resolution that is neither a
+# Decision nor an Open Question, and an unknown key. Each must be rejected.
+schemaVersion: 1
+feature: password-reset
+comments:
+  - ref: comment-1
+    confluenceId: 800010
+    kind: reply
+    author: " "
+    onVersion: v1
+    anchor: section-2
+    text: Is the reset link valid for 30 or 60 minutes?
+    resolution: ESC-20261129-a1b2
+    resolved: true

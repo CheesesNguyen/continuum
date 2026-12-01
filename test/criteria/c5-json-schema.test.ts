@@ -27,6 +27,8 @@ const FORMAT_BY_PATH: readonly (readonly [RegExp, string])[] = [
   [/^synthetic\/test-specs\//, "TestSpec"],
   [/^synthetic\/signoffs\//, "SignoffRecord"],
   [/^synthetic\/state\//, "WorkflowState"],
+  [/^synthetic\/review\/(invalid-)?review-state\.yaml$/, "ReviewState"],
+  [/^synthetic\/review\/(invalid-)?comments\.yaml$/, "CommentLedger"],
   [/^synthetic\/versions\//, "ContractVersion"],
   [/^synthetic\/gate\/open-questions\/decisions\//, "Decision"],
   [/^synthetic\/gate\/.*\.yaml$/, "Contract"],
@@ -251,6 +253,30 @@ const FORMAT_CASES: readonly FormatCase[] = [
       extraKey,
       { what: "a bad algorithm", path: ["algorithm"], value: "md5" },
       { what: "a bad Decision ID", path: ["decisions", 0, "id"], value: "DEC-1" },
+    ],
+  },
+  {
+    format: "ReviewState",
+    base: readFixture("synthetic/review/review-state.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad page ID", path: ["pageId"], value: "page-1" },
+      { what: "a page version of zero", path: ["publications", 0, "pageVersion"], value: 0 },
+      { what: "a bad Jira key", path: ["jiraIssue"], value: "pay-101" },
+    ],
+  },
+  {
+    format: "CommentLedger",
+    base: readFixture("synthetic/review/comments.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad comment ref", path: ["comments", 0, "ref"], value: "C01" },
+      { what: "a bad comment kind", path: ["comments", 0, "kind"], value: "reply" },
+      {
+        what: "an Escalation as a resolution",
+        path: ["comments", 0, "resolution"],
+        value: "ESC-20261129-a1b2",
+      },
     ],
   },
   {
