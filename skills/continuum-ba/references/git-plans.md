@@ -55,7 +55,7 @@ Each step is `{ id, argv, skipIf?, ifFails? }`.
 ## Running a plan
 
 1. Check the characters (rule 2).
-2. Publish plan only: run the step with `id: auth` (`gh auth status`) first. If it fails, see "Login and sandbox" and stop.
+2. Publish plan only: run the step with `id: auth` (`gh auth status`) first. If it fails, see [host.md](host.md) and stop.
 3. For each step in order:
    1. If it has `skipIf`, run it. Exit 0 means skip this step and go on.
    2. Run `argv`.
@@ -84,8 +84,7 @@ or outside the sandbox. A sandbox failure is not a reason to move the command el
 this instead, every time:
 
 1. Explain it in business terms, with the table below.
-2. Triage it: `x509` or `OSStatus` in the output means the sandbox (see "Login and sandbox"); a
-   login failure means offer `! gh auth login`, the only `!` command you may ever suggest;
+2. Triage it with [host.md](host.md);
    anything else means stop and hand it to a DEV, with the branch name `ba/<feature>`.
 3. Leave the work in the working folder. Never undo, delete or move the BA's edits.
 
@@ -98,7 +97,7 @@ ba/room-booking in plain text, outside the quoted sentence.
 
 | What failed                | Say, in substance                                                         |
 | -------------------------- | ------------------------------------------------------------------------- |
-| `fetch`                    | First apply "Login and sandbox"; otherwise: "I could not get the team's latest copy from GitHub, so nothing changed." |
+| `fetch`                    | First apply host.md; otherwise: "I could not get the team's latest copy from GitHub, so nothing changed." |
 | `branch` and its `ifFails` | "I could not open your working copy for this requirement."                |
 | `merge` with a conflict    | Use "Merge conflicts" below.                                              |
 | `commit`                   | "Your edits are saved in the folder but could not be recorded."           |
@@ -115,28 +114,6 @@ not safe, so I stopped. Your edits are safe in the folder. A DEV must clean up t
 in the message." Then stop. The DEV removes the link, or takes the tracked file out of git; never
 ask the BA to do either, never delete, move or replace anything in either folder yourself, and
 never run a git command for it.
-
-## Login and sandbox
-
-Apply this triage when the publish plan's `auth` step (`gh auth status`) fails, and when a sync
-plan's `fetch` fails. Fetch logs in through `gh` as well, so the same two causes apply; the sync
-plan has no `auth` step of its own, and you never run `gh auth status` outside a plan. Tell the
-causes apart by the text:
-
-- **`x509` or `OSStatus` in the output:** the assistant's safety box (the sandbox) is blocking
-  the connection to GitHub. The message may say the token is invalid; it is not. Tell the BA
-  that the safety box is blocking GitHub and that they or their DEV must add one setting, and
-  point to "macOS sandbox note" below. Never tell them to log in again, and never edit settings
-  yourself.
-- **The text points to the login** (not logged in, the token is invalid without `x509`,
-  authentication failed, could not read a username): the login is missing or expired. Ask the
-  BA to type `! gh auth login` and follow its prompts. This is the only `!` command you may ever
-  suggest. Then repeat the command that emitted the plan and run the new plan from the start.
-- **Any other `fetch` failure** (for example the remote cannot be reached): explain it with the
-  table above, stop, and hand it to a DEV. Never ask the BA to fetch it themselves.
-- **Still failing after a login:** stop. Tell the BA the Contract edits are saved in the
-  working folder but not sent yet, and give them the branch name `ba/<feature>` to pass to a
-  DEV.
 
 ## Merge conflicts
 
@@ -180,65 +157,3 @@ run any git command themselves.
 8. **If the BA wants to give up** at any point, carry out `data.abortPlan` from the latest
    output. Tell the BA their copy is back as it was before the sync, and that the team's edits
    are not in it yet.
-
-## Suggested permission rules (D29)
-
-Neither `continuum install claude-code` nor any skill writes settings. A BA or DEV who wants
-fewer permission prompts can add rules like these to their own `.claude/settings.local.json`.
-They allow the CLI and ask before anything leaves the computer:
-
-```json
-{
-  "permissions": {
-    "allow": ["Bash(continuum *)"],
-    "ask": [
-      "Bash(git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push *)",
-      "Bash(gh pr create *)"
-    ]
-  }
-}
-```
-
-The push rule names the full prefix: the plan's push command starts with the credential-helper
-options, so a plain `git push *` rule would not match it. It matches only the exact text you
-type, with the exception element in single quotes as rule 3 says. Fetch is deliberately left
-unprompted: it only reads. Clicking a permission prompt is not typing a command.
-
-## macOS sandbox note
-
-This matters only on macOS, and only when the sandbox is turned on in Claude Code. With the
-sandbox on, `gh` cannot check GitHub's certificate, because the sandbox blocks the macOS trust
-service; `gh auth status` then fails with `x509: OSStatus -26276`. Push worked in the local
-test, because the plan uses `gh` only as its credential helper; fetch uses the same helper and
-was not tested under the sandbox, so it gets the same triage.
-
-Two options, both added by the BA or DEV to their own `.claude/settings.local.json`, in this
-order:
-
-1. **Let only the three `gh` commands run outside the sandbox, and ask each time:**
-
-   ```json
-   {
-     "sandbox": {
-       "excludedCommands": ["gh auth status", "gh pr view *", "gh pr create *"]
-     },
-     "permissions": {
-       "ask": ["Bash(gh auth status)", "Bash(gh pr view *)", "Bash(gh pr create *)"]
-     }
-   }
-   ```
-
-   A command stays sandboxed if it is chained, redirected or wrapped, which is one more reason
-   to run each plan step as a bare command.
-
-2. **Only if option 1 does not work, or on a network with a TLS-inspecting proxy:**
-
-   ```json
-   { "sandbox": { "enableWeakerNetworkIsolation": true } }
-   ```
-
-   Trade-off: this opens the macOS trust service to every sandboxed command, a possible path for
-   data to leave the computer.
-
-The local evidence for this note is from macOS only. Linux, Windows and setups that log `gh` in
-with `GH_TOKEN` are untested.

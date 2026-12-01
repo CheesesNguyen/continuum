@@ -1,0 +1,50 @@
+{
+  "skills": {
+    "zeta-skill/SKILL.md": "---\nname: zeta-skill\ndescription: Z.\n---\n\n# Zeta\nBody ünïcode.\n",
+    "alpha-skill/references/b/deep-1.md": "deep\n",
+    "alpha-skill/SKILL.md": "---\nname: alpha-skill\ndescription: A.\n---\n# Alpha\n",
+    "alpha-skill/references/a.md": "no newline at end"
+  },
+  "plan": {
+    "skills": [
+      {
+        "name": "alpha-skill",
+        "dir": ".claude/skills/alpha-skill",
+        "files": [
+          {
+            "path": ".claude/skills/alpha-skill/SKILL.md",
+            "text": "---\nname: alpha-skill\ndescription: A.\nargument-hint: \"[feature id or request]\"\n---\n# Alpha\n"
+          },
+          {
+            "path": ".claude/skills/alpha-skill/references/a.md",
+            "text": "no newline at end"
+          },
+          {
+            "path": ".claude/skills/alpha-skill/references/b/deep-1.md",
+            "text": "deep\n"
+          }
+        ],
+        "manifest": {
+          "path": ".claude/skills/alpha-skill/.continuum-manifest.json",
+          "text": "{\n  \"continuumVersion\": \"1.2.3\",\n  \"files\": {\n    \"SKILL.md\": \"sha256:7aeda79b87796c06ba70d232f9481ece00d12926fe26afdfa4e4481844fabf11\",\n    \"references/a.md\": \"sha256:fb6a17a09578175d2f04634b6639304ab0efdaf4ff2f94078797653a61a1fd62\",\n    \"references/b/deep-1.md\": \"sha256:64896f89fd11190013b70103e603a1c5826e56b7fb7d2197ab279b0690043599\"\n  }\n}\n"
+        }
+      },
+      {
+        "name": "zeta-skill",
+        "dir": ".claude/skills/zeta-skill",
+        "files": [
+          {
+            "path": ".claude/skills/zeta-skill/SKILL.md",
+            "text": "---\nname: zeta-skill\ndescription: Z.\nargument-hint: \"[feature id or request]\"\n---\n\n# Zeta\nBody ünïcode.\n"
+          }
+        ],
+        "manifest": {
+          "path": ".claude/skills/zeta-skill/.continuum-manifest.json",
+          "text": "{\n  \"continuumVersion\": \"1.2.3\",\n  \"files\": {\n    \"SKILL.md\": \"sha256:729afc3ee3f007348b0832eedeecb8f52f3eb0cf9cc812ccc27c5a11e89e3aed\"\n  }\n}\n"
+        }
+      }
+    ],
+    "agentsBlock": "<!-- continuum:begin -->\n- When the user wants to start, write or change a requirement, use the continuum-ba skill.\n- Khi người dùng muốn bắt đầu, viết hoặc thay đổi một yêu cầu, dùng skill continuum-ba.\n- When the user asks how the system works today, use the continuum-ba skill to answer from the code.\n- Khi người dùng hỏi hệ thống hiện đang hoạt động thế nào, dùng skill continuum-ba để trả lời từ mã nguồn.\n- Rule: never run git yourself; follow the plans the CLI emits.\n- Quy tắc: không bao giờ tự chạy git; làm theo các kế hoạch mà CLI đưa ra.\n<!-- continuum:end -->",
+    "claudeImport": "@AGENTS.md"
+  }
+}

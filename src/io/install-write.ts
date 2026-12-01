@@ -3,10 +3,9 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   BLOCK_BEGIN,
   BLOCK_END,
-  CLAUDE_IMPORT,
   hashContent,
   MANIFEST_FILE,
-} from "../adapters/claude-code/install-plan.ts";
+} from "../adapters/shared/skill-install.ts";
 import {
   ensureDirInside,
   findSymlinkBelow,
@@ -14,12 +13,11 @@ import {
   writeFileAtomic,
 } from "./atomic-write.ts";
 
-// Writes what `install claude-code` planned (P2-12, D18). Two passes: first every target is
+// Writes what a host's `install` planned (P2-12, D18; host-neutral since P3-01). Two passes: first every target is
 // checked (no symlink on the way, nothing of the user's would be replaced), then, only if all
 // checks pass, the files are written. A refusal therefore writes nothing at all.
 
 const AGENTS_FILE = "AGENTS.md";
-const CLAUDE_FILE = "CLAUDE.md";
 const NEWLINE = "\n";
 const REFUSAL_REASON = "changed by hand, not written by Continuum, or malformed markers";
 /** Invalid UTF-8 in a file we would rewrite is a refusal, not a silent U+FFFD. */
@@ -36,9 +34,17 @@ export interface InstallSkill {
   readonly manifest: InstallFile;
 }
 
+/** A line added to a file that already exists; the file is never created (Claude Code only). */
+export interface InstallPointer {
+  readonly path: string;
+  readonly line: string;
+}
+
 export interface InstallWrites {
   readonly skills: readonly InstallSkill[];
   readonly agentsBlock: string;
+  /** Absent: no pointer file is read, checked or written. */
+  readonly pointer?: InstallPointer;
 }
 
 export type InstallOutcome =
@@ -176,13 +182,13 @@ export function withBlock(current: string, block: string): string | undefined {
   return `${current.slice(0, begin)}${text}${current.slice(end + BLOCK_END.length)}`;
 }
 
-/** CLAUDE.md with an `@AGENTS.md` line; the text unchanged when it already has one. */
-export function withImport(current: string): string {
-  const hasImport = current.split(/\r?\n/).some((line) => line.trim() === CLAUDE_IMPORT);
+/** The pointer file with its line (e.g. `@AGENTS.md`); unchanged when it already has one. */
+export function withImport(current: string, importLine: string): string {
+  const hasImport = current.split(/\r?\n/).some((line) => line.trim() === importLine);
   if (hasImport) return current;
   const ending = lineEndingOf(current);
   const gap = current === "" || current.endsWith(NEWLINE) ? "" : ending;
-  return `${current}${gap}${CLAUDE_IMPORT}${ending}`;
+  return `${current}${gap}${importLine}${ending}`;
 }
 
 async function checkText(
@@ -202,7 +208,8 @@ async function checkText(
 
 function targetPaths(input: InstallWrites): string[] {
   const skillPaths = input.skills.flatMap((s) => [...s.files.map((f) => f.path), s.manifest.path]);
-  return [...skillPaths, AGENTS_FILE, CLAUDE_FILE];
+  const pointerPaths = input.pointer === undefined ? [] : [input.pointer.path];
+  return [...skillPaths, AGENTS_FILE, ...pointerPaths];
 }
 
 /** A repo-relative `/` path that stays under `root`: no absolute, empty, `.` or `..` segment. */
@@ -240,8 +247,12 @@ async function writeAll(root: string, actions: readonly Action[]): Promise<void>
 async function check(root: string, input: InstallWrites): Promise<Checked> {
   const skills = await Promise.all(input.skills.map((skill) => checkSkill(root, skill)));
   const agents = await checkText(root, AGENTS_FILE, (t) => withBlock(t, input.agentsBlock), true);
-  const claude = await checkText(root, CLAUDE_FILE, withImport, false);
-  return merge([...skills, agents, claude]);
+  const { pointer } = input;
+  const pointed =
+    pointer === undefined
+      ? NOTHING
+      : await checkText(root, pointer.path, (t) => withImport(t, pointer.line), false);
+  return merge([...skills, agents, pointed]);
 }
 
 /**

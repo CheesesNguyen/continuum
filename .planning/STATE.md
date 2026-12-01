@@ -87,6 +87,7 @@ None currently.
 
 **Last session:** 2026-12-01 — P2-28 closed (scorer review fixed after 4 rounds, founder signed); W4 counted runs started. Before that, 2026-11-30 — Wave 5 committed (`509fe39`); Phase 1 close-out (P1-22): audit, `--help` for every command, `docs/formats.md`, traceability in REQUIREMENTS.md
 **Previous session:** 2026-11-29 — real BA documents analysed; Phase 1 decisions settled (ADR-0005 CLI, ADR-0006 YAML + EARS parts; Field, Message, Supporting material; CTRT-11); GATE 1 approved
+**Phase 3:** planned (GATE 1 approved 2026-12-01, `phases/03-kiro-adapter/PLAN.md`). W1 (P3-01..P3-03) done, Opus review findings fixed: install split into shared and Claude Code parts with unchanged `install claude-code` output; Claude Code text moved from `continuum-ba` into `hosts/<host>/.../host.md`; one-way Kiro `requirements.md` renderer. 2,416 tests, line coverage ~99.3%. Nothing has run in Kiro; Phase 3 SC1 and SC2 wait for the manual script.
 **Next action:** W4 counted runs (P2-29 to P2-34) on freeze `813b537`; send the BA question list
 
 ---
