@@ -42,6 +42,16 @@ const CAST = new RegExp(
   String.raw`\bas\s+(?:const\b)?[^;,)=\n]*?\b(?:${CARRIERS})\b|<\s*(?:readonly\s+)?(?:${CARRIERS})\b[^>]*>\s*[\w({[]`,
 );
 
+/**
+ * A type alias or interface that mentions a carrier: `type S = ChainInput["signoffs"]` lets a
+ * later `x as S` reach the type without naming it, so the alias itself is flagged (review N4).
+ */
+const ALIAS = new RegExp(
+  String.raw`\btype\s+\w+(?:<[^>]*>)?\s*=[^;]*?\b(?:${CARRIERS})\b|\binterface\s+\w+[^{]*\bextends\b[^{]*\b(?:${CARRIERS})\b`,
+);
+/** `as any` (or `<any>`): it reaches every type, so it is refused anywhere in src/ (review N4). */
+const ANY_CAST = /\bas\s+any\b|<\s*any\s*>\s*[\w({[]/;
+
 /** A comment line: it starts with `//`, `/*` or the `*` of a block comment. */
 const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
 
@@ -65,6 +75,8 @@ function violations(files: readonly SourceFile[]): string[] {
   return files.flatMap(({ file, text }) => [
     ...(NAMED.test(text) && !ALLOWED.has(file) ? [`${file}: names ${TYPE_NAME}`] : []),
     ...(CAST.test(codeOnly(text)) ? [`${file}: casts to ${TYPE_NAME}`] : []),
+    ...(ALIAS.test(codeOnly(text)) ? [`${file}: aliases a type that carries ${TYPE_NAME}`] : []),
+    ...(ANY_CAST.test(codeOnly(text)) ? [`${file}: casts to any`] : []),
   ]);
 }
 
@@ -194,6 +206,44 @@ describe("VerifiedSignoff guard — src/ never constructs a verified Sign-off", 
   test("does not flag a longer identifier that only contains the name", () => {
     // Act
     const found = violations([{ file: "src/io/x.ts", text: "const isVerifiedSignoffs = 1;" }]);
+
+    // Assert
+    expect(found).toEqual([]);
+  });
+
+  test.each([
+    'type S = ChainInput["signoffs"];',
+    "type Input = ContractReadyInput;",
+    "export type Many = readonly VerifiedSignoff[];",
+    "type P<T> = Parameters<typeof isContractReady>[0];",
+    "interface Loose extends ContractReadyInput { extra: string }",
+  ])("flags an alias that would let a cast reach the type (N4): %s", (text) => {
+    // Act
+    const found = violations([{ file: DEFINITION, text }]);
+
+    // Assert
+    expect(found).toEqual([`${DEFINITION}: aliases a type that carries ${TYPE_NAME}`]);
+  });
+
+  test.each(["const x = loaded as any;", "const y = <any>loaded;"])(
+    "flags a cast to any anywhere (N4): %s",
+    (text) => {
+      // Act
+      const found = violations([{ file: "src/io/x.ts", text }]);
+
+      // Assert
+      expect(found).toEqual(["src/io/x.ts: casts to any"]);
+    },
+  );
+
+  test.each([
+    "type Kind = keyof typeof FEATURE_FOLDERS;",
+    "export type EvidenceRule = 'ready/evidence-no-line';",
+    "const anyway = 1;",
+    "const many = items as AnyValue;",
+  ])("does not flag an unrelated alias or word (N4): %s", (text) => {
+    // Act
+    const found = violations([{ file: DEFINITION, text }]);
 
     // Assert
     expect(found).toEqual([]);

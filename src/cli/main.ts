@@ -15,6 +15,8 @@ import type { InstallOptions } from "./commands/install.ts";
 import { runInstall } from "./commands/install.ts";
 import type { PublishOptions } from "./commands/publish.ts";
 import { runPublish } from "./commands/publish.ts";
+import type { ReadyOptions } from "./commands/ready.ts";
+import { runReady } from "./commands/ready.ts";
 import { registerReviewCommands } from "./commands/review/register.ts";
 import type { SchemaExportOptions } from "./commands/schema-export.ts";
 import { runSchemaExport } from "./commands/schema-export.ts";
@@ -166,6 +168,34 @@ function registerPublish(program: Command, context: CliContext, setExitCode: Set
     });
 }
 
+const READY_HELP_AFTER = `
+Reads the raw Confluence Data Center REST responses CI or the DEV fetched:
+<dir>/page.json, <dir>/comments.json and <dir>/versions.json. Required
+Reviewers, tieBreaker and review come from --trusted-config, the base branch's
+config.yaml; a PR head that changes them is refused (ready/config-changed).
+Without it the result is advisory. Exits 0 when Ready, 1 when not, 2 when a
+file is unreadable or invalid, 3 on a usage error.`;
+
+function registerReady(program: Command, context: CliContext, setExitCode: SetExitCode): void {
+  program
+    .command("ready")
+    .description(
+      "Decide Contract Ready from Sign-off evidence fetched from Confluence by CI or the DEV; read-only",
+    )
+    .argument("<feature>", "the feature to check")
+    .argument("[version]", "a published version such as v2 (default: the latest)")
+    .requiredOption("--evidence <dir>", "the folder holding the fetched REST responses")
+    .option(
+      "--trusted-config <file>",
+      "the base branch's config.yaml (git show <base>:.continuum/config.yaml)",
+    )
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", READY_HELP_AFTER)
+    .action(async (feature: string, version: string | undefined, options: ReadyOptions) => {
+      setExitCode(await runReady(feature, version, options, context));
+    });
+}
+
 function registerStatus(program: Command, context: CliContext, setExitCode: SetExitCode): void {
   program
     .command("status")
@@ -312,6 +342,7 @@ const REGISTRATIONS = [
   registerCheck,
   registerPublish,
   registerReviewCommands,
+  registerReady,
   registerStatus,
   registerDiff,
   registerDecision,

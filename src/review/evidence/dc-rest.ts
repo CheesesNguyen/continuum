@@ -4,6 +4,7 @@ import { z } from "zod";
 // a trusted party fetched (the CI handoff job, or the DEV before a manual merge):
 //   page:     GET /rest/api/content/{pageId}?expand=history,version
 //   comments: GET /rest/api/content/{pageId}/child/comment?expand=body.storage,version,history,…
+//   versions: GET /rest/api/content/{pageId}/version?limit=200 (who saved each page version)
 // Only raw REST keeps the author's `username`, the comment version and a zoned `createdDate`.
 // mcp-atlassian output drops all three (SPIKES W0-1), so MCP-shaped JSON never parses here.
 // Pure: the caller reads the files. A Cloud parser (`cloud-v2.ts`) would sit next to this one.
@@ -38,6 +39,12 @@ const DcCommentResponse = z.object({
   container: z.object({ id: ContentId, type: z.string() }),
 });
 
+/** The page's version list: every page version and who saved it (review N1). */
+const DcVersionsResponse = z.object({
+  results: z.array(DcVersion),
+  _links: z.object({ next: z.string().optional() }).optional(),
+});
+
 const DcCommentsResponse = z.object({
   results: z.array(DcCommentResponse),
   _links: z.object({ next: z.string().optional() }).optional(),
@@ -66,21 +73,26 @@ export interface DcComment {
   readonly hasHidingMarkup: boolean;
 }
 
+/** One saved page version. `when` is epoch milliseconds. */
+export interface DcPageVersion {
+  readonly number: number;
+  readonly when: number;
+  readonly by: string;
+}
+
 export interface DcPage {
   readonly id: string;
   /** The account that created the page, from `history.createdBy.username`. */
   readonly createdBy: string;
-  readonly version: {
-    readonly number: number;
-    /** When that page version was saved, epoch milliseconds. */
-    readonly when: number;
-    readonly by: string;
-  };
+  /** The fetched (current) page version. */
+  readonly version: DcPageVersion;
 }
 
 export interface DcEvidence {
   readonly page: DcPage;
   readonly comments: readonly DcComment[];
+  /** Every page version from 1 to the current one, in order: complete, so no saver is hidden. */
+  readonly history: readonly DcPageVersion[];
 }
 
 export type EvidenceParse =
@@ -156,36 +168,73 @@ function duplicateIds(comments: readonly DcComment[]): string[] {
   );
 }
 
-/** Parses the two raw DC REST responses; anything else, MCP output included, is refused. */
-export function parseDcEvidence(page: unknown, comments: unknown): EvidenceParse {
+const toPageVersion = (raw: z.infer<typeof DcVersion>): DcPageVersion => ({
+  number: raw.number,
+  when: Date.parse(raw.when),
+  by: raw.by.username,
+});
+
+const sameVersion = (a: DcPageVersion | undefined, b: DcPageVersion): boolean =>
+  a?.number === b.number && a.when === b.when && a.by === b.by;
+
+/**
+ * Problems with the version list: it must hold every page version from 1 to the current one
+ * exactly once, end with the fetched page version, and start with the page creator. A list with
+ * a gap could hide the account that published the Contract Version (review N1).
+ */
+function historyProblems(history: readonly DcPageVersion[], page: DcPage): string[] {
+  const complete = history.every((version, index) => version.number === index + 1);
+  if (!complete || history.length !== page.version.number) {
+    const listed = String(history.length);
+    return [
+      `versions: the list must hold every page version from 1 to ${String(page.version.number)} once (it holds ${listed}); fetch it again in one page`,
+    ];
+  }
+  if (!sameVersion(history.at(-1), page.version)) {
+    return ["versions: the last page version does not match the fetched page; fetch both again"];
+  }
+  if (history[0]?.by !== page.createdBy) {
+    return ["versions: page version 1 was not saved by the page creator; fetch both again"];
+  }
+  return [];
+}
+
+const PAGED = (label: string): string =>
+  `${label}: the response has a next page; fetch everything in one response`;
+
+/** Parses the three raw DC REST responses; anything else, MCP output included, is refused. */
+export function parseDcEvidence(
+  page: unknown,
+  comments: unknown,
+  versions: unknown,
+): EvidenceParse {
   const pageResult = DcPageResponse.safeParse(page);
   const commentsResult = DcCommentsResponse.safeParse(comments);
-  if (!pageResult.success || !commentsResult.success) {
+  const versionsResult = DcVersionsResponse.safeParse(versions);
+  if (!pageResult.success || !commentsResult.success || !versionsResult.success) {
     const errors = [
       ...(pageResult.success ? [] : issues("page", pageResult.error)),
       ...(commentsResult.success ? [] : issues("comments", commentsResult.error)),
+      ...(versionsResult.success ? [] : issues("versions", versionsResult.error)),
     ];
     return { ok: false, errors };
   }
-  if (commentsResult.data._links?.next !== undefined) {
-    const paged = "comments: the response has a next page; fetch every comment in one response";
-    return { ok: false, errors: [paged] };
-  }
+  const paged = [
+    ...(commentsResult.data._links?.next === undefined ? [] : [PAGED("comments")]),
+    ...(versionsResult.data._links?.next === undefined ? [] : [PAGED("versions")]),
+  ];
+  if (paged.length > 0) return { ok: false, errors: paged };
   const parsed = commentsResult.data.results.map(toComment);
   const duplicates = duplicateIds(parsed);
   if (duplicates.length > 0) return { ok: false, errors: duplicates };
   const { id, history, version } = pageResult.data;
-  const when = Date.parse(version.when);
-  const by = version.by.username;
-  return {
-    ok: true,
-    value: {
-      page: {
-        id,
-        createdBy: history.createdBy.username,
-        version: { number: version.number, when, by },
-      },
-      comments: parsed,
-    },
+  const value: DcPage = {
+    id,
+    createdBy: history.createdBy.username,
+    version: toPageVersion(version),
   };
+  const saved = versionsResult.data.results.map(toPageVersion).sort((a, b) => a.number - b.number);
+  const problems = historyProblems(saved, value);
+  if (problems.length > 0) return { ok: false, errors: problems };
+  return { ok: true, value: { page: value, comments: parsed, history: saved } };
 }

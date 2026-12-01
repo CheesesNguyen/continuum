@@ -2,7 +2,7 @@ import { VERIFIED_SIGNOFF } from "../ready/contract-ready.ts";
 import type { VerifiedSignoff } from "../ready/contract-ready.ts";
 import type { RequiredReviewer } from "../schemas/config.ts";
 import type { Publication, ReviewState } from "../schemas/review-state.ts";
-import type { DcComment, DcEvidence } from "./evidence/dc-rest.ts";
+import type { DcComment, DcEvidence, DcPageVersion } from "./evidence/dc-rest.ts";
 import { parseSignoffLine, signoffLine } from "./signoff-line.ts";
 
 // The only VerifiedSignoff factory (REV-05, SC3). Pure: it decides on raw Data Center REST evidence
@@ -14,10 +14,13 @@ import { parseSignoffLine, signoffLine } from "./signoff-line.ts";
 //      could hide it from a reader (review L1);
 //   3. its author, and the account that saved its current text, is the reviewer's `confluenceUser`;
 //   4. its author is not a publisher: the page creator (`history.createdBy` in the fetched page),
-//      the account that saved the fetched page version, or the recorded `publishedBy`. The BA's
-//      agent can only post as the BA, and the server, not the repo, names who created the page.
-//      A recorded `publishedBy` that is neither of the server's two names is refused (review H1);
-//   5. it was created after the page version that carries the Contract Version.
+//      any account that saved a page version (the page's version list, review N1), or the
+//      recorded `publishedBy`. The BA's agent can only post as the BA, and the server, not the
+//      repo, names who saved the page. A recorded `publishedBy` that is neither the creator nor
+//      the current saver is refused (review H1);
+//   5. it was created while the page showed that Contract Version: after the page version that
+//      carries it, and before the next page version was saved (an older version can be verified
+//      too, so Clarification-only inheritance works on verified Sign-offs).
 // Repo Sign-off records never enter here, so they can never count. MCP output never parses as
 // evidence (W0-1), so an in-host Sign-off stays advisory.
 
@@ -63,6 +66,20 @@ function publicationOf(input: SignoffVerifyInput): Publication | undefined {
   return input.review.publications.filter((p) => p.contractVersion === version).at(-1);
 }
 
+/**
+ * Every account the server names as a publisher: the creator, each account that saved any page
+ * version (the page's version list), and the recorded `publishedBy` (already checked against the
+ * server). The window is the whole list, not "from the version's first publication": that start
+ * would come from `state/review.yaml`, which the BA's agent writes, so leaving a publication out
+ * would hide the account that saved it (review N1). An account that saved the page may have
+ * published or changed what reviewers sign, so its comment never counts.
+ */
+function publishersOf(input: SignoffVerifyInput): ReadonlySet<string> {
+  const { review, evidence } = input;
+  const savers = evidence.history.map((saved) => saved.by);
+  return new Set([review.publishedBy, evidence.page.createdBy, ...savers]);
+}
+
 /** Check 1 and the evidence's fit to the recorded state; a finding refuses every reviewer. */
 function evidenceProblem(input: SignoffVerifyInput): EvidenceFinding | undefined {
   const { review, evidence, feature, version } = input;
@@ -95,12 +112,43 @@ function evidenceProblem(input: SignoffVerifyInput): EvidenceFinding | undefined
     const message = `state/review.yaml says ${q(review.publishedBy)} published page ${review.pageId}, but the server says it was created by ${q(createdBy)} and saved by ${q(pageVersion.by)}`;
     return invalid(message);
   }
-  if (evidence.page.version.number !== publication.pageVersion) {
-    const seen = String(evidence.page.version.number);
-    const message = `the evidence shows page version ${seen}, but ${version.version} is page version ${String(publication.pageVersion)}: fetch again, or publish ${version.version} again`;
+  const current = evidence.page.version.number;
+  if (isOnPage(input, publication) && current !== publication.pageVersion) {
+    const message = `the evidence shows page version ${String(current)}, but ${version.version} is page version ${String(publication.pageVersion)}: fetch again, or publish ${version.version} again`;
+    return invalid(message);
+  }
+  if (savedVersion(evidence, publication.pageVersion) === undefined) {
+    const message = `${version.version} is recorded as page version ${String(publication.pageVersion)}, which the page's version list does not hold`;
     return invalid(message);
   }
   return undefined;
+}
+
+/** Whether the publication is the newest one recorded: the version the page should show now. */
+function isOnPage(input: SignoffVerifyInput, publication: Publication): boolean {
+  const newest = Math.max(...input.review.publications.map((p) => p.pageVersion));
+  return publication.pageVersion === newest;
+}
+
+const savedVersion = (evidence: DcEvidence, number: number): DcPageVersion | undefined =>
+  evidence.history.find((saved) => saved.number === number);
+
+/**
+ * When the page showed this version unchanged: from its page version until the next page version
+ * was saved (a later Contract Version, or any edit). A Sign-off counts only inside it, so the
+ * reviewer saw exactly what they signed. The newest version's window is still open.
+ */
+function windowOf(evidence: DcEvidence, publication: Publication): Window {
+  const from = savedVersion(evidence, publication.pageVersion)?.when ?? Number.POSITIVE_INFINITY;
+  const until = savedVersion(evidence, publication.pageVersion + 1)?.when;
+  return { from, until: until ?? Number.POSITIVE_INFINITY };
+}
+
+interface Window {
+  /** When the page version that holds the Contract Version was saved, epoch milliseconds. */
+  readonly from: number;
+  /** When the next page version was saved; infinite while none was. */
+  readonly until: number;
 }
 
 interface Context {
@@ -109,7 +157,7 @@ interface Context {
   readonly publishers: ReadonlySet<string>;
   /** The `confluenceUser` of every Required Reviewer. */
   readonly reviewerUsers: ReadonlySet<string>;
-  readonly pageSavedAt: number;
+  readonly window: Window;
 }
 
 /** Top-level footer comments on the page whose text is exactly the Sign-off line (check 2). */
@@ -141,8 +189,12 @@ function ownFailure(
     const message = `comment ${comment.id} was last saved by ${q(comment.lastEditedBy)}, not ${who}`;
     return { rule: "ready/evidence-wrong-author", ...at, message };
   }
-  if (comment.createdAt <= context.pageSavedAt) {
+  if (comment.createdAt <= context.window.from) {
     const message = `comment ${comment.id} by ${who} is older than the page version that holds ${context.input.version.version}`;
+    return { rule: "ready/evidence-stale", ...at, message };
+  }
+  if (comment.createdAt >= context.window.until) {
+    const message = `comment ${comment.id} by ${who} was posted after the page stopped showing ${context.input.version.version}`;
     return { rule: "ready/evidence-stale", ...at, message };
   }
   return undefined;
@@ -185,15 +237,21 @@ interface Outcome {
   readonly finding?: EvidenceFinding;
 }
 
-/** The one place a VerifiedSignoff is made: only after a comment passed every check. */
+/**
+ * The one place a VerifiedSignoff is made: only after a comment passed every check. The brand is
+ * non-enumerable, so a spread such as `{ ...signoff, reviewerId: "other" }` does not copy it, and
+ * the object is frozen, so its fields cannot be changed after the checks (review N3).
+ */
 function mint(context: Context, reviewer: RequiredReviewer): VerifiedSignoff {
   const { version, contentHash } = context.input.version;
-  return {
+  const signoff: VerifiedSignoff = {
     reviewerId: reviewer.id,
     contractVersion: version,
     contentHash,
     [VERIFIED_SIGNOFF]: true,
   };
+  Object.defineProperty(signoff, VERIFIED_SIGNOFF, { enumerable: false });
+  return Object.freeze(signoff);
 }
 
 /** The reviewer's VerifiedSignoff, or the most telling reason there is none. */
@@ -213,13 +271,14 @@ function verifyReviewer(context: Context, reviewer: RequiredReviewer): Outcome {
 export function verifySignoffs(input: SignoffVerifyInput): SignoffVerification {
   const problem = evidenceProblem(input);
   if (problem !== undefined) return { signoffs: [], findings: [problem] };
-  const { review, evidence, version } = input;
+  const { evidence, version } = input;
   const context: Context = {
     input,
     line: signoffLine(input.feature, version.version, version.contentHash),
-    publishers: new Set([review.publishedBy, evidence.page.createdBy, evidence.page.version.by]),
+    publishers: publishersOf(input),
     reviewerUsers: new Set(input.reviewers.map((reviewer) => reviewer.confluenceUser)),
-    pageSavedAt: evidence.page.version.when,
+    // evidenceProblem found the publication, so it is defined here.
+    window: windowOf(evidence, publicationOf(input) as Publication),
   };
   const outcomes = input.reviewers.map((reviewer) => verifyReviewer(context, reviewer));
   return {

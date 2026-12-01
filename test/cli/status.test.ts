@@ -498,6 +498,7 @@ describe("continuum status --json", () => {
       "draft",
       "gate",
       "contractReady",
+      "signoffsSeen",
       "open",
       "steps",
     ]);
@@ -649,5 +650,67 @@ describe("continuum status — language and BA Step (F6)", () => {
     const result = await jsonStatus(root, ["alpha"]);
 
     expect(result.features[0]?.steps).toEqual({ BA: "decompose", DEV: null, Tester: null });
+  });
+});
+
+describe("continuum status with a Sign-off seen through review pull (advisory)", () => {
+  const REVIEWERS_CONFIG = `${CONFIG_YAML}review: { edition: dc, spaceKey: CONT }
+requiredReviewers:
+  - { id: business-owner, name: Lan Tran, confluenceUser: lan.tran }
+  - { id: qa-lead, name: Minh Le, role: Tester, confluenceUser: minh.le }
+`;
+
+  async function withSeenSignoffs(root: string) {
+    const text = await readFile(join(root, ALPHA, "versions", "v1.yaml"), "utf8");
+    const hash = /^contentHash: (\S+)$/m.exec(text)?.[1] ?? "";
+    for (const id of ["business-owner", "qa-lead"]) {
+      await writeRepoFiles(root, {
+        [`${ALPHA}/signoffs/${id}--v1.yaml`]: `schemaVersion: 1
+feature: alpha
+reviewerId: ${id}
+reviewer: Someone
+contractVersion: v1
+contentHash: "${hash}"
+recordedAt: "2026-11-29T15:00:00Z"
+verification: unverified
+`,
+      });
+    }
+  }
+
+  test("shows the Sign-off as seen, to be confirmed at merge, and never Ready", async () => {
+    // Arrange
+    const root = await alphaRepo(PASSING_YAML, { [CONFIG]: REVIEWERS_CONFIG });
+    await cli(root, ["publish", "alpha"]);
+    await withSeenSignoffs(root);
+
+    // Act
+    const text = await status(root, ["alpha"]);
+    const json = await jsonStatus(root, ["alpha"]);
+
+    // Assert
+    expect(text.stdout).toContain("  Contract Ready: no\n");
+    expect(text.stdout).toContain(
+      "  Sign-off seen (to be confirmed at merge): business-owner, qa-lead\n",
+    );
+    expect(json.features[0]?.contractReady.ready).toBe(false);
+    expect((json.features[0] as unknown as { signoffsSeen: string[] }).signoffsSeen).toEqual([
+      "business-owner",
+      "qa-lead",
+    ]);
+  });
+
+  test("a feature with no Sign-off seen prints no such line", async () => {
+    // Arrange
+    const root = await alphaRepo(PASSING_YAML, { [CONFIG]: REVIEWERS_CONFIG });
+    await cli(root, ["publish", "alpha"]);
+
+    // Act
+    const text = await status(root, ["alpha"]);
+    const json = await jsonStatus(root, ["alpha"]);
+
+    // Assert
+    expect(text.stdout).not.toContain("Sign-off seen");
+    expect((json.features[0] as unknown as { signoffsSeen: string[] }).signoffsSeen).toEqual([]);
   });
 });

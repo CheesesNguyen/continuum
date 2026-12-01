@@ -22,7 +22,9 @@ import { escapeControls, jsonEnvelope } from "../output.ts";
 // `--json` also gives the repo's `language` (F6), so a skill never reads config.yaml itself.
 // Read-only and information only: exit 0 whatever the Gate says, 2 when files are invalid.
 // Readiness is recomputed from each snapshot against the Required Reviewers in config.yaml; no
-// Sign-off is verified here, so no version is Ready yet (src/ready/contract-ready.ts).
+// Sign-off is verified here, so no version is Ready yet (src/ready/contract-ready.ts). A Sign-off
+// `review pull` saw is listed as "Sign-off seen (to be confirmed at merge)", never as Ready:
+// only `ready --evidence` on a trusted fetch decides.
 
 export interface StatusOptions {
   readonly json?: boolean;
@@ -47,6 +49,11 @@ interface FeatureStatus {
     readonly draft: GateCount;
   };
   readonly contractReady: ContractReady;
+  /**
+   * Reviewers whose Sign-off of the latest version `review pull` saw on the Review Surface
+   * (`signoffs/*.yaml`, unverified). Advisory: never counted for Contract Ready.
+   */
+  readonly signoffsSeen: readonly string[];
   readonly open: {
     readonly openQuestions: number;
     readonly escalations: number;
@@ -60,6 +67,7 @@ const NOT_PUBLISHED_REASON = "no Contract Version published";
 const UNAVAILABLE = "status unavailable: fix the problems above first";
 const NO_FEATURES = "no features";
 const NO_STEP = "—";
+const SIGNOFF_SEEN = "Sign-off seen (to be confirmed at merge)";
 const OPEN_STATUS = "open";
 
 /** The draft Contract; present because `status` refuses a repo with any invalid file. */
@@ -79,6 +87,16 @@ function latestGate(
 ): FeatureStatus["gate"]["latest"] {
   if (latest === undefined || entry === undefined) return null;
   return { passed: entry.gate.passed, findings: entry.gate.findings, recorded: latest.readiness };
+}
+
+/** Reviewers with an advisory Sign-off record of exactly the latest version and its hash. */
+function signoffsSeen(feature: LoadedFeature, latest: ContractVersion | undefined): string[] {
+  if (latest === undefined) return [];
+  const seen = feature.signoffs
+    .map((source) => source.value)
+    .filter((s) => s.contractVersion === latest.version && s.contentHash === latest.contentHash)
+    .map((s) => s.reviewerId);
+  return [...new Set(seen)].sort();
 }
 
 function openCounts(feature: LoadedFeature): FeatureStatus["open"] {
@@ -125,6 +143,7 @@ function featureStatus(
       draft: { passed: draftFindings === 0, findings: draftFindings },
     },
     contractReady: entry?.ready ?? { ready: false, reasons: [NOT_PUBLISHED_REASON] },
+    signoffsSeen: signoffsSeen(feature, latest),
     open: openCounts(feature),
     steps: stepsOf(feature),
   };
@@ -167,6 +186,11 @@ function openLine({ open }: FeatureStatus): string {
   return `  open: ${counts.join(", ")}`;
 }
 
+function seenLine({ signoffsSeen: seen }: FeatureStatus): string[] {
+  if (seen.length === 0) return [];
+  return [`  ${SIGNOFF_SEEN}: ${seen.map(escapeControls).join(", ")}`];
+}
+
 function featureText(status: FeatureStatus): string {
   const { steps, contractReady } = status;
   const stepText = ROLES.map((role) => `${role} ${escapeControls(steps[role] ?? NO_STEP)}`);
@@ -176,6 +200,7 @@ function featureText(status: FeatureStatus): string {
     `  Readiness Gate on draft: ${gateText(status.gate.draft)}`,
     `  Contract Ready: ${contractReady.ready ? "yes" : "no"}`,
     ...contractReady.reasons.map((reason) => `    - ${escapeControls(reason)}`),
+    ...seenLine(status),
     openLine(status),
     `  current Step: ${stepText.join(", ")}`,
   ];

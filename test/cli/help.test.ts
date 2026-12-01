@@ -31,6 +31,9 @@ Commands:
                                         state/ba.yaml
   review                                Publish a Contract Version to the Review
                                         Surface and record the result
+  ready [options] <feature> [version]   Decide Contract Ready from Sign-off
+                                        evidence fetched from Confluence by CI
+                                        or the DEV; read-only
   status [options] [feature]            Show each feature's latest Contract
                                         Version, draft edits, Readiness Gate,
                                         Contract Ready, open items and current
@@ -312,6 +315,30 @@ Options:
   -h, --help   display help for command
 `;
 
+const READY_HELP = `Usage: continuum ready [options] <feature> [version]
+
+Decide Contract Ready from Sign-off evidence fetched from Confluence by CI or
+the DEV; read-only
+
+Arguments:
+  feature                  the feature to check
+  version                  a published version such as v2 (default: the latest)
+
+Options:
+  --evidence <dir>         the folder holding the fetched REST responses
+  --trusted-config <file>  the base branch's config.yaml (git show
+                           <base>:.continuum/config.yaml)
+  --json                   write a { ok, data, errors } envelope on stdout
+  -h, --help               display help for command
+
+Reads the raw Confluence Data Center REST responses CI or the DEV fetched:
+<dir>/page.json, <dir>/comments.json and <dir>/versions.json. Required
+Reviewers, tieBreaker and review come from --trusted-config, the base branch's
+config.yaml; a PR head that changes them is refused (ready/config-changed).
+Without it the result is advisory. Exits 0 when Ready, 1 when not, 2 when a
+file is unreadable or invalid, 3 on a usage error.
+`;
+
 const WIDE_TERMINAL_COLUMNS = 200;
 
 const CASES: readonly (readonly [string, readonly string[], string])[] = [
@@ -321,6 +348,7 @@ const CASES: readonly (readonly [string, readonly string[], string])[] = [
   ["start", ["start", "--help"], START_HELP],
   ["step", ["step", "--help"], STEP_HELP],
   ["publish", ["publish", "--help"], PUBLISH_HELP],
+  ["ready", ["ready", "--help"], READY_HELP],
   ["status", ["status", "--help"], STATUS_HELP],
   ["diff", ["diff", "--help"], DIFF_HELP],
   ["decision", ["decision", "--help"], DECISION_HELP],
