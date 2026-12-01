@@ -81,7 +81,7 @@ Quy tắc khi test: nói với trợ lý bằng lời của mình. Nếu trợ l
 - [ ] Trang được ghi đè về nội dung Contract
 - [ ] Lịch sử trang còn bản đã sửa
 
-**SC2.4 Sign-off cũ hết hiệu lực (M5).** Làm theo thứ tự: (1) một reviewer đăng dòng Sign-off (xem SC3.1); (2) admin sửa trang; (3) BA đăng lại. _Mong đợi:_ Sign-off đó giờ là `ready/evidence-stale`; trợ lý nói **ai phải ký lại**; reviewer đăng lại dòng và lần này qua.
+**SC2.4 Sign-off cũ hết hiệu lực (M5).** Làm theo thứ tự: (1) một reviewer đăng dòng Sign-off (xem SC3.1); (2) admin sửa trang; (3) BA đăng lại. _Mong đợi:_ Sign-off đó giờ là `ready/evidence-stale`; trợ lý báo BA rằng **mọi Required Reviewer phải đăng lại dòng**; reviewer đăng lại dòng và lần này qua.
 - [ ] Sign-off trước khi sửa bị coi là cũ (`ready/evidence-stale`)
 - [ ] BA được báo ai phải ký lại
 - [ ] Sau khi reviewer đăng lại, Sign-off qua

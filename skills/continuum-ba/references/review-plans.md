@@ -50,7 +50,9 @@ Each step is `{ id, op, args, ifFails? }`. Carry out the steps in order, one too
 **Arguments.** Pass each argument exactly as the plan gives it. `content_file` is the absolute
 path the CLI printed (`bodyFile`); never write, edit or open that file. A `pageId` of
 `{ fromStep: upsert }` means the page ID the `upsert` step returned. Check every argument
-against `^[A-Za-z0-9._/@:=-]+$` first; if one fails, stop and run nothing.
+first; if one fails, stop and run nothing. IDs, keys, usernames and paths must match
+`^[A-Za-z0-9._/@:=-]+$`. The one exception is `transition`, a Jira transition name such as
+`Ready for Dev`: it must match `^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$` instead.
 
 If the server refuses `content_file` (a path error), call the same tool once more with the
 file's text as `content` instead.
