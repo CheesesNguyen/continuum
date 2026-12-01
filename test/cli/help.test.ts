@@ -34,6 +34,10 @@ Commands:
   ready [options] <feature> [version]   Decide Contract Ready from Sign-off
                                         evidence fetched from Confluence by CI
                                         or the DEV; read-only
+  handoff                               Plan the handoff of a Contract Ready
+                                        version
+  jira                                  Record the Jira story a feature mirrors
+                                        to
   status [options] [feature]            Show each feature's latest Contract
                                         Version, draft edits, Readiness Gate,
                                         Contract Ready, open items and current

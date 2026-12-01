@@ -17,6 +17,7 @@ import type { PublishOptions } from "./commands/publish.ts";
 import { runPublish } from "./commands/publish.ts";
 import type { ReadyOptions } from "./commands/ready.ts";
 import { runReady } from "./commands/ready.ts";
+import { registerHandoffCommands } from "./commands/handoff.ts";
 import { registerReviewCommands } from "./commands/review/register.ts";
 import type { SchemaExportOptions } from "./commands/schema-export.ts";
 import { runSchemaExport } from "./commands/schema-export.ts";
@@ -343,6 +344,7 @@ const REGISTRATIONS = [
   registerPublish,
   registerReviewCommands,
   registerReady,
+  registerHandoffCommands,
   registerStatus,
   registerDiff,
   registerDecision,

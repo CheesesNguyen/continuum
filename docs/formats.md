@@ -21,6 +21,7 @@ Every example below is synthetic and generic. It comes from `test/fixtures/synth
 - [Install: `continuum install claude-code`](#install-claude-code)
 - [Git plans](#git-plans)
 - [Review plans: `continuum review publish` and `review record`](#review-plans-continuum-review-publish-and-review-record)
+- [Handoff: `continuum handoff plan` and `jira record`](#handoff-continuum-handoff-plan-and-jira-record)
 - [Export: `continuum export docx`](#export-continuum-export-docx)
 - [Rule codes](#rule-codes)
 - [Exit codes and the `--json` envelope](#exit-codes-and-the---json-envelope)
@@ -680,6 +681,33 @@ The CLI writes every Step change but never runs git or `gh` (ADR-0007, D3). Wher
 - `continuum review edits <feature> --base <file> --edited <file> --editor <name> --page-version <n> [--json]` diffs two page texts from the same converter and appends one `direct-edit` entry per changed hunk to the ledger, with the nearest item ID. The same suggestion twice changes nothing.
 - `continuum review map <feature> --input <file|-> [--json]` applies the comment map the resolve-review skill prints (`C1 → DEC-20261130-8c7f, intended class: clarification`, `C3 → OQ-003, open`; `->` also works) to the ledger's `resolution`. One bad line refuses the whole map and writes nothing.
 
+## Handoff: `continuum handoff plan` and `jira record`
+
+`continuum handoff plan <feature> [v<N>] --evidence <dir> --trusted-config <file> [--changed-files <file|->] [--pr <number>] [--json]` (HND-01, HND-02) decides Contract Ready exactly as [`ready`](#ready-sign-off-evidence) does, on the base branch's config, and then prints the handoff plan. It makes no GitHub or Jira call and writes nothing: CI (`gh`, `curl`) or the BA Workflow Skill (mcp-atlassian) carries the plan out. `--trusted-config` is required: a plan is a merge decision, never advisory.
+
+- **No plan unless Ready.** A version that is not Contract Ready gives `handoff/not-ready` (exit 1) with the reasons, and no plan.
+- **Scope.** With `--changed-files` (the pull request's paths, one per line, from `git diff --name-only <base>...<head>`), any path outside `.continuum/` gives `handoff/out-of-scope` (exit 1) and no plan. A path with `..`, a backslash or a control character counts as outside.
+- **Ops.** `git.merge-auto` has an argv `gh pr merge [<number>] --auto --merge`: GitHub merges when the required check passes. `jira.transition` has `{ issueKey, transition }`, the transition **by name** from `jira.readyTransition` in the trusted config and the story from `jiraIssue` in `state/review.yaml`; without either, the plan has no transition step and says so. Each open Escalation and open Defect gives a `jira.issue.upsert` step `{ recordKind, recordId, file, ownerRole, projectKey?, parentKey? }` with `ifFails: continue`. `ownerRole` is the Escalation's `ownerRole`, or for a Defect its classification's Role (`code-fault` DEV, `requirement-gap` BA, `wrong-test` Tester). The record's text is read from `file`, never carried in the plan. This is the thin slice: live mirroring is shown in Phases 5 and 6.
+- **Arguments** pass the git plans' character test (the pull request is digits only; the transition name is letters, digits, spaces and `._-`). Otherwise `plan/unsafe-argument` (exit 3) and no plan.
+- **Plan shape.** `{ schemaVersion, kind: handoff, feature, version, steps }`.
+
+```yaml
+schemaVersion: 1
+kind: handoff
+feature: checkout
+version: v2
+steps:
+  - id: merge
+    op: git.merge-auto
+    argv: [gh, pr, merge, "42", --auto, --merge]
+  - id: transition
+    op: jira.transition
+    args: { issueKey: PAY-101, transition: Ready for Dev }
+    ifFails: continue
+```
+
+`continuum jira record <feature> --issue <key> [--json]` stores the Jira story key (such as `PAY-101`) as `jiraIssue` in `state/review.yaml`. The same key again changes nothing; another key than the recorded one is refused with `handoff/jira-issue-changed` (exit 3).
+
 ## Export: `continuum export docx`
 
 `continuum export docx <feature> [v<N>] [--json]` writes a published Contract Version as a Word document at `.continuum/.work/export/<feature>-v<N>.docx` (REV-07). With no version it exports the latest; `draft` is not a version. It reads the repo and writes only that file; it runs no process and makes no network call. The folder is the work folder, so git ignores it.
@@ -787,6 +815,14 @@ The Readiness Gate checks form, not meaning. It runs only on a feature whose fil
 | `ready/evidence-publisher` | none | The line was posted by a publisher: the page creator, an account that saved any page version, or the recorded `publishedBy` | Another Required Reviewer signs off; a publisher cannot sign off their own version |
 | `ready/evidence-stale` | none | The reviewer's comment is not newer than the latest page version that holds the Contract Version, for example after a direct edit was overwritten by a re-publish, or it was posted after the page moved on to a later page version | The reviewer signs off again on the current page |
 | `ready/evidence-deleted` | none | The reviewer's comment holding the line is deleted or trashed: the Sign-off was withdrawn | The reviewer posts the line again if they still sign off |
+
+### Handoff: plan and Jira record
+
+| Code | Exit | Meaning | Fix |
+|---|---|---|---|
+| `handoff/not-ready` | 1 | The Contract Version is not Contract Ready on the trusted check (a missing Sign-off, a failing Gate, a changed reviewer list), so `handoff plan` prints no plan | Fix what the message lists, then run it again |
+| `handoff/out-of-scope` | 1 | The pull request changes a file outside `.continuum/` (`--changed-files`) | Hand off only a pull request that touches `.continuum/` alone |
+| `handoff/jira-issue-changed` | 3 | `jira record` was given another key than the one in `state/review.yaml` | Edit `state/review.yaml` by hand if the story really changed |
 
 ### Usage and internal errors
 

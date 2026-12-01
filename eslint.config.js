@@ -139,7 +139,7 @@ export default tseslint.config(
     ),
   },
   {
-    files: ["src/export/*.ts"],
+    files: ["src/{export,handoff}/*.ts"],
     ignores: ["src/export/docx.ts"],
     rules: restrict(
       [...NETWORK_AND_BUN, ...IO_MODULES],

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { Finding } from "../../gate/report.ts";
-import type { LoadedFeature } from "../../io/repo.ts";
+import type { LoadedFeature, LoadedRepo } from "../../io/repo.ts";
 import { loadYaml } from "../../io/yaml.ts";
 import type { ContractReady } from "../../ready/contract-ready.ts";
 import { readinessByVersion } from "../../ready/contract-ready.ts";
@@ -46,7 +46,7 @@ const TRUSTED_KEYS = ["requiredReviewers", "tieBreaker", "review"] as const;
 const READY_TO_MERGE = "Ready to merge";
 const ADVISORY = "yes, advisory only: without --trusted-config this is not a merge decision";
 
-interface ReadyError {
+export interface ReadyError {
   readonly rule: string;
   readonly message: string;
 }
@@ -165,7 +165,7 @@ function verifyChain(
 }
 
 /** The `--json` data; the key order here is the output's key order. */
-interface ReadyData {
+export interface ReadyData {
   readonly feature: string;
   readonly version: string;
   readonly ready: boolean;
@@ -176,7 +176,7 @@ interface ReadyData {
   readonly reasons: readonly string[];
 }
 
-interface Decided {
+export interface Decided {
   readonly data: ReadyData;
   readonly errors: readonly ReadyError[];
 }
@@ -241,14 +241,24 @@ function textReport({ data, errors }: Decided): string {
   return `${lines.join("\n")}\n`;
 }
 
-export async function runReady(
+export interface ReadyDecision {
+  readonly repo: LoadedRepo;
+  readonly feature: LoadedFeature;
+  readonly checked: ContractVersion;
+  readonly review: ReviewState;
+  /** The trusted config: the base branch's when given, else the PR head's. */
+  readonly config: Config;
+  readonly decided: Decided;
+}
+
+/** Decides Contract Ready for a feature, or the exit code after writing why it could not. */
+export async function decideReady(
   featureId: string,
   versionName: string | undefined,
   options: ReadyOptions,
-  context: CliContext,
-): Promise<number> {
-  const isJson = options.json === true;
-  const output: Output = { context, isJson };
+  output: Output,
+): Promise<ReadyDecision | number> {
+  const { context, isJson } = output;
   const loaded = await loadFeature(featureId, isJson, context);
   if (typeof loaded === "number") return loaded;
   const { repo, feature } = loaded;
@@ -277,7 +287,19 @@ export async function runReady(
     evidence: evidence.value,
     trusted,
   };
-  const decided = decide(inputs);
+  return { repo, feature, checked, review, config: base.value, decided: decide(inputs) };
+}
+
+export async function runReady(
+  featureId: string,
+  versionName: string | undefined,
+  options: ReadyOptions,
+  context: CliContext,
+): Promise<number> {
+  const isJson = options.json === true;
+  const decision = await decideReady(featureId, versionName, options, { context, isJson });
+  if (typeof decision === "number") return decision;
+  const { decided } = decision;
   context.writeOut(
     isJson ? jsonEnvelope(decided.data.ready, decided.data, decided.errors) : textReport(decided),
   );
