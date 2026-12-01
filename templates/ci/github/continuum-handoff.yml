@@ -35,8 +35,9 @@
 #      agent, `gh run rerun <run id>`) or a DEV re-runs the PR's `continuum/contract-ready` job
 #      once every Required Reviewer has signed. To see first whether a re-run will pass, start
 #      this workflow by hand (`gh workflow run continuum-handoff.yml -f pr=<number>`): the same
-#      job re-checks that PR, read-only, with the same base-SHA reads. A manual run's check is
-#      attached to the default branch commit, not to the PR, so it never turns the PR green.
+#      job re-checks that PR, read-only, with the same base-SHA reads. A manual run is named
+#      `continuum/contract-ready-preview`, runs only from the default branch, and refuses a PR
+#      whose head is the commit it runs on, so it never reports the required check on a PR.
 
 name: continuum-handoff
 
@@ -62,8 +63,14 @@ jobs:
     # (handoff/out-of-scope), so the handoff never merges code.
     # A manual run (workflow_dispatch) re-checks one PR; it reads the PR's SHAs with a read-only
     # token and then runs exactly the same steps.
-    name: continuum/contract-ready
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    # The check name is the event's: only a pull_request run reports the required check. A manual
+    # run reports a preview, and only from the default branch (workflow_dispatch can name any
+    # branch, the PR's included).
+    name: ${{ github.event_name == 'pull_request' && 'continuum/contract-ready' || 'continuum/contract-ready-preview' }}
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -99,6 +106,10 @@ jobs:
           fi
           if [ "$(grep -cE '^(BASE|HEAD)_SHA=[0-9a-f]{40}$' "$RUNNER_TEMP/shas.env")" -ne 2 ]; then
             echo "could not read the pull request's base and head SHAs" >&2
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ] && grep -qx "HEAD_SHA=$GITHUB_SHA" "$RUNNER_TEMP/shas.env"; then
+            echo "the PR head is the commit this run is on: a preview run never checks it" >&2
             exit 1
           fi
           cat "$RUNNER_TEMP/shas.env" >> "$GITHUB_ENV"

@@ -101,11 +101,23 @@ describe("continuum-handoff.yml", () => {
   });
 
   test("the PR job is the required check continuum/contract-ready", () => {
-    expect(prJob.name).toBe("continuum/contract-ready");
+    expect(prJob.name).toBe(
+      "${{ github.event_name == 'pull_request' && 'continuum/contract-ready' || 'continuum/contract-ready-preview' }}",
+    );
     expect(prJob.if).toBe(
-      "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'",
+      "github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))",
     );
     expect(pushJob.if).toBe("github.event_name == 'push'");
+  });
+
+  test("only a pull_request run carries the required check name; a manual run is a preview", () => {
+    expect(prJob.name).toContain(
+      "github.event_name == 'pull_request' && 'continuum/contract-ready'",
+    );
+    expect(prJob.if).toContain(
+      "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+    );
+    expect(WORKFLOW_TEXT.match(/'continuum\/contract-ready'/g)).toHaveLength(1);
   });
 
   test("every run block is bash and starts with set -euo pipefail", () => {
@@ -258,6 +270,8 @@ describe("continuum-handoff.yml", () => {
       expect(text).toContain('if [ "$state" != "open" ]; then');
       expect(text).toContain("^[1-9][0-9]{0,9}$");
       expect(text).toContain("^(BASE|HEAD)_SHA=[0-9a-f]{40}$");
+      // A preview run never reports a check on the PR head itself.
+      expect(text).toContain('grep -qx "HEAD_SHA=$GITHUB_SHA" "$RUNNER_TEMP/shas.env"');
       const verify = prJob.steps.find(
         (step) => step.name === "Check that the checkout is the PR head",
       );
