@@ -2,7 +2,7 @@
 
 **Status:** v1-draft, Phase 1 close-out (2026-11-30). Formats may still break compatibility until the end of Phase 2 (GATE 1 decision 5).
 **For:** Phase 2 Base Skill and Workflow Skill authors, and Host Agents that read or write `.continuum/`.
-**Terms:** as defined in [GLOSSARY.md](../GLOSSARY.md). **Decisions behind the formats:** [ADR-0005](adr/0005-cli-is-typescript-and-zod-shipped-as-one-binary.md), [ADR-0006](adr/0006-contract-is-yaml-and-acs-are-stored-as-ears-parts.md).
+**Terms:** as defined in [GLOSSARY.md](../GLOSSARY.md). **Decisions behind the formats:** [ADR-0005](adr/0005-cli-is-typescript-and-zod-shipped-as-one-binary.md), [ADR-0006](adr/0006-contract-is-yaml-and-acs-are-stored-as-ears-parts.md), [ADR-0008](adr/0008-review-surface-and-jira-calls-run-in-the-host-agent-and-ci.md) (Review Surface and Jira). Setup: [setup/atlassian.md](setup/atlassian.md).
 
 The source of truth is the Zod schemas in `src/schemas/`. `continuum schema export` prints the same formats as JSON Schema (Draft 2020-12). Schemas are structural only: they accept an incomplete draft. Completeness and cross-file rules are checked by `continuum check` (integrity rules and the Readiness Gate), and every finding has a stable rule code (see [Rule codes](#rule-codes)).
 
@@ -23,6 +23,7 @@ Every example below is synthetic and generic. It comes from `test/fixtures/synth
 - [Review plans: `continuum review publish` and `review record`](#review-plans-continuum-review-publish-and-review-record)
 - [Handoff: `continuum handoff plan` and `jira record`](#handoff-continuum-handoff-plan-and-jira-record)
 - [Export: `continuum export docx`](#export-continuum-export-docx)
+- [Known limits of the Review Surface](#known-limits-of-the-review-surface)
 - [Rule codes](#rule-codes)
 - [Exit codes and the `--json` envelope](#exit-codes-and-the---json-envelope)
 
@@ -606,7 +607,7 @@ A Contract Version is **Contract Ready** when both of these hold (CTRT-07):
 
 **Inheritance.** A version that is not Ready on its own inherits Contract Ready from v(N-1) when three things hold: v(N-1) is Ready, the version's own Gate passes, and every difference from v(N-1) is a Clarification after classification Decisions. Any Change resets it, and the version needs fresh Sign-off.
 
-**In Phase 1 no version is ever Ready.** Required Reviewers cannot be configured yet, and a verified Sign-off can only come from the Review Surface. The CLI has a type for a verified Sign-off that only one factory creates, from raw Review Surface evidence (see [Ready: Sign-off evidence](#ready-sign-off-evidence)). A test guards that no other file names it or casts to it, and Contract Ready also checks its brand at run time, so an object read from a file never counts. Neither a `signoffs/*.yaml` file nor a `readiness: { passed: true }` written by an agent can make a version Ready. `status` lists the reasons, for example "no Required Reviewers configured" and "a Sign-off counts only when `continuum ready --evidence` verifies it on the Review Surface". `publish` does not require the Gate to pass (GATE 1 decision 2), but Contract Ready does.
+**A version is Ready only on trusted evidence.** Required Reviewers are configured in `config.yaml`, and a verified Sign-off can only come from the Review Surface, fetched by CI or the DEV (see [Ready: Sign-off evidence](#ready-sign-off-evidence)). Computed in the BA's host without that fetch, Ready is advisory. The CLI has a type for a verified Sign-off that only one factory creates, from raw Review Surface evidence (see [Ready: Sign-off evidence](#ready-sign-off-evidence)). A test guards that no other file names it or casts to it, and Contract Ready also checks its brand at run time, so an object read from a file never counts. Neither a `signoffs/*.yaml` file nor a `readiness: { passed: true }` written by an agent can make a version Ready. `status` lists the reasons, for example "no Required Reviewers configured" and "a Sign-off counts only when `continuum ready --evidence` verifies it on the Review Surface". `publish` does not require the Gate to pass (GATE 1 decision 2), but Contract Ready does.
 
 ## Install: `continuum install claude-code`
 
@@ -715,6 +716,17 @@ steps:
 - **Content.** A cover (feature, version, content hash, `publishedAt`, the recorded Readiness Gate result), a table of contents, each Requirement with its story, Fields as a table and acceptance criteria in the `language` of `config.yaml`, then the Messages, Open Questions, the Decisions the version published, the Supporting material, and a Sign-off table with one row per Required Reviewer (name, ID, Role) and blank Signature and Date columns for paper. Item IDs are written as stored. The table of contents is a Word field: Word asks to update it on opening.
 - **Same bytes every time.** The `docx` library writes the clock into `docProps/core.xml` and into every zip entry. The export freezes the clock at the version's `publishedAt` while it builds the file, so two exports of one version are byte-identical.
 - **Safe paths.** `.continuum/.work/`, its `export/` folder and the target file are never symlinks and stay inside the repo; anything else is `export/unsafe-path` (exit 3) and nothing is written. An older export of the same name is replaced.
+
+## Known limits of the Review Surface
+
+Accepted by the founder on 2026-12-01 for the first release. Each one is a limit of what Phase 4 checks, not a bug to be fixed in Phase 4.
+
+- **The page body is not checked against the Contract Version (M2).** Nothing checks that the Confluence page a reviewer reads holds the text of the Contract Version they sign. A BA's agent holds the BA's Confluence token and could save different page content. The Sign-off line names the version and hash, so reviewers sign that version, but they may have read other text. The page body is rendered by the CLI and published through the plan, and the repo version stays the source of truth (ADR-0002). A reviewer or the DEV who needs certainty compares the page with `continuum export docx` output. No fix is built.
+- **With CI off, Sign-off protection rests on the DEV.** The trusted check runs where the evidence is fetched independently: the CI handoff job, or the DEV's own fetch before a hand merge. Without CI, nothing stops a merge except the DEV running `continuum ready --evidence --trusted-config` first.
+- **A direct edit makes earlier Sign-offs stale (M5).** A direct edit on the page makes the plan re-publish it as a new page version, so every Sign-off posted before then fails with `ready/evidence-stale` and each Required Reviewer signs again. See [Ready: Sign-off evidence](#ready-sign-off-evidence).
+- **A Review Surface downgrade of a Change to a Clarification is deferred.** The trusted `ready` and `handoff plan` use the default classification table only, so a Change always needs fresh Sign-off. Classification Decisions in files still apply to `diff`, `check` and `status`, but nothing trusted uses them.
+- **In-host comment capture is advisory.** mcp-atlassian drops the author's username and the comment's page version, so a Sign-off seen through MCP is "author unconfirmed" and never makes a version Ready.
+- **Live behaviour is not proven.** Publish, restrict, comment capture, auto-merge, the Jira transition and the docx look in Word are shown only by tests on fixtures until the manual check script (`docs/validation/phase4-manual-check.md`) is run.
 
 ## Rule codes
 
