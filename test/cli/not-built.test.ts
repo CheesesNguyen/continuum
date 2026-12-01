@@ -8,13 +8,10 @@ import { captureOutput } from "../helpers/capture.ts";
 const COMMANDS: readonly (readonly [string, readonly string[]])[] = [
   ["gate brief", ["gate", "brief", "demo"]],
   ["gate record", ["gate", "record", "demo", "--input", "findings.yaml"]],
-  ["escalation answer", ["escalation", "answer", "demo", "ESC-0a1b", "--input", "d.yaml"]],
   [
     "verify",
     ["verify", "--base-dir", "b", "--trusted-config", "b/c.yaml", "--changed-files", "c.txt"],
   ],
-  ["trace", ["trace", "demo", "AC-001"]],
-  ["hook pre-edit", ["hook", "pre-edit", "--host", "claude-code"]],
 ];
 
 describe("Phase 5 commands before their task fills them", () => {
@@ -33,27 +30,21 @@ describe("Phase 5 commands before their task fills them", () => {
     });
   });
 
-  // `hook pre-edit` speaks exit codes and stderr to the host, so it has no --json.
-  const JSON_COMMANDS = COMMANDS.filter(([name]) => name !== "hook pre-edit");
+  test.each(COMMANDS)("%s under --json writes a usage/not-built envelope", async (name, argv) => {
+    // Arrange
+    const io = captureOutput();
 
-  test.each(JSON_COMMANDS)(
-    "%s under --json writes a usage/not-built envelope",
-    async (name, argv) => {
-      // Arrange
-      const io = captureOutput();
+    // Act
+    const exitCode = await run([...argv, "--json"], io.context);
 
-      // Act
-      const exitCode = await run([...argv, "--json"], io.context);
-
-      // Assert
-      expect(exitCode).toBe(3);
-      expect(JSON.parse(io.stdout())).toEqual({
-        ok: false,
-        data: null,
-        errors: [{ rule: "usage/not-built", message: `continuum ${name} is not built yet` }],
-      });
-    },
-  );
+    // Assert
+    expect(exitCode).toBe(3);
+    expect(JSON.parse(io.stdout())).toEqual({
+      ok: false,
+      data: null,
+      errors: [{ rule: "usage/not-built", message: `continuum ${name} is not built yet` }],
+    });
+  });
 
   test("verify refuses a missing trusted input with exit 3", async () => {
     const io = captureOutput();

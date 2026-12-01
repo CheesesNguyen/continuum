@@ -989,10 +989,7 @@ The Readiness Gate checks form, not meaning. It runs only on a feature whose fil
 
 ### Escalation: answers (Phase 5)
 
-`escalation answer` codes. None yet; the command arrives later in Phase 5.
-
-| Code | Exit | Meaning | Fix |
-|---|---|---|---|
+`escalation answer <feature> <ESC-id> --input <file|->` writes one Decision with `answers: [<ESC-id>]` and prints the BA git plan (branch `ba/<feature>`). It applies the `decision add` draft rules, so a draft that makes the feature invalid is refused with those rule codes (exit 2). It has no codes of its own: a malformed Escalation ID, or a draft whose `answers` names another Escalation, is `usage/invalid-arguments` (exit 3).
 
 ### Verify: the pull request check (Phase 5)
 
@@ -1013,7 +1010,7 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 
 ### Hook: the Tester-test guard (Phase 5)
 
-`hook pre-edit` codes. The path check (`src/gate/tester-paths.ts`) is pure: it ignores letter case, resolves `.` and `..`, and treats the folder itself, with or without a trailing slash, as protected. A path that resolves outside the repo is not protected. Symlinks are checked by the command, not by the path check. The command arrives later in Phase 5.
+`hook pre-edit` codes. The path check (`src/gate/tester-paths.ts`) is pure: it ignores letter case, resolves `.` and `..`, and treats the folder itself, with or without a trailing slash, as protected. A path that resolves outside the repo is not protected. Symlinks are checked by the command, not by the path check: `hook pre-edit` refuses (exit 2) a path with a symlink at any level under the repo root, turns `\` into `/`, reads at most 1 MiB of stdin, and on unparseable input exits 0 with a warning on stderr (verify is the authoritative check). It reads `tool_input.file_path`, `notebook_path` and the other plausible path fields; an edit tool with none is warned about and allowed.
 
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
@@ -1021,8 +1018,7 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 
 ### Trace (Phase 5)
 
-`trace` codes. The trace core (`src/diff/trace.ts`) reads test cases only from the Test Spec; with no Test Spec the test cases show as `none yet` and no `no test case` gap is listed. A phase's files are those of its last `passed` Phase Gate result. The command arrives later in Phase 5.
-
+`trace` codes. The trace core (`src/diff/trace.ts`) reads test cases only from the Test Spec; with no Test Spec the test cases show as `none yet` and no `no test case` gap is listed. A phase's files are those of its last `passed` Phase Gate result. 
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
 | `trace/unknown-id` | 1 | The Requirement or AC ID given to `trace` is not in the DEV's Contract Version | Use an ID from the Contract |
@@ -1069,7 +1065,7 @@ These are errors about the command, not findings in files. They carry no kind, f
 | `usage/unknown-version` | 3 | `diff`, `export docx` or `ready` was given a version with no `versions/` file | Name a published version or `draft` |
 | `usage/no-version` | 3 | `diff` with no `from`, or `export docx` or `ready`, on a feature with no published version | Run `publish` first, or name both sides |
 | `usage/unsafe-path` | 3 | `publish` or `install` would write through a symlink or outside the repo | Replace the symlink with a real folder |
-| `usage/not-built` | 3 | A Phase 5 command (`dev`, `gate`, `escalation answer`, `verify`, `trace`, `hook pre-edit`) is registered but its task has not filled it yet; nothing was read or written | Use a build that includes the command |
+| `usage/not-built` | 3 | A Phase 5 command (`gate`, `verify`) is registered but its task has not filled it yet; nothing was read or written | Use a build that includes the command |
 | `install/user-content` | 3 | `install` would replace a skill file you changed or that has no manifest entry, or `AGENTS.md` has malformed Continuum markers; nothing was written | Move or restore the listed files, or fix the markers, then run `install` again |
 | `step/illegal-transition` | 3 | `step` or `publish` would move the BA Step along a move the table does not allow; the message lists the legal targets | Move through the listed Steps first |
 | `plan/unsafe-argument` | 3 | A git plan argument (the git dir path, a file path) has characters outside `[A-Za-z0-9._/@:=-]`, or a derived one starts with `-`; nothing was written and no plan was emitted | Move the repo or worktree to a path without spaces or special characters |
