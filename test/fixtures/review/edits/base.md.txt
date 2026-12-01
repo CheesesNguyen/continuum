@@ -1,0 +1,25 @@
+# Password reset
+
+Intro paragraph from the BA.
+
+## REQ-001 Request a reset link
+
+### REQ-001.AC-01
+
+When the user submits a registered email, the system shall send a reset link.
+
+### REQ-001.AC-02
+
+When the user submits an unknown email, the system shall show the same message.
+
+## REQ-002 Reset links expire
+
+### REQ-002.AC-01
+
+When a link is older than 30 minutes, the system shall refuse it.
+
+## Messages
+
+### MSG-001 error
+
+The link has expired.
