@@ -971,8 +971,8 @@ The Readiness Gate checks form, not meaning. It runs only on a feature whose fil
 
 | Code | Kind | Meaning | Fix |
 |---|---|---|---|
-| `gate/unknown-id` | invalid | **Planned.** A finding's `relatesTo` names an ID that is not in the DEV's Contract Version or its Decisions; the whole input is refused | Cite only IDs from the gate brief |
-| `gate/tests-not-run` | invalid | **Planned.** `testsPassed: not-run` while the Tester tests folder holds tests | Run the Tester tests and record their result |
+| `gate/unknown-id` | invalid | A finding's `relatesTo` names an ID that is not in the DEV's Contract Version or its Decisions; the whole input is refused | Cite only IDs from the gate brief |
+| `gate/tests-not-run` | invalid | `testsPassed: not-run` while the Tester tests folder holds tests | Run the Tester tests and record their result |
 
 ### DEV: Workflow commands (Phase 5)
 
