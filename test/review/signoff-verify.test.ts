@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { isContractReady } from "../../src/ready/contract-ready.ts";
+import { isContractReady, isVerifiedSignoff } from "../../src/ready/contract-ready.ts";
 import { commentText, parseDcEvidence } from "../../src/review/evidence/dc-rest.ts";
 import type { DcEvidence } from "../../src/review/evidence/dc-rest.ts";
 import { verifySignoffs } from "../../src/review/signoff-verify.ts";
@@ -420,8 +420,8 @@ describe("verifySignoffs: the only VerifiedSignoff factory", () => {
     ]);
   });
 
-  test("the account that saved the page version is a publisher even if the record names another", () => {
-    // Arrange: the recorded publishedBy was written through an agent; the fetched page says ba.person
+  test("a recorded publishedBy the server does not confirm refuses the evidence (H1)", () => {
+    // Arrange: an agent rewrote publishedBy; the fetched page says ba.person created and saved it
     const review = { ...REVIEW, publishedBy: "someone.else" };
     const reviewers = [{ ...OWNER, confluenceUser: "ba.person" }, TESTER];
 
@@ -430,7 +430,86 @@ describe("verifySignoffs: the only VerifiedSignoff factory", () => {
 
     // Assert
     expect(result.signoffs).toEqual([]);
-    expect(rules(result)[0]).toBe("business-owner ready/evidence-publisher");
+    expect(rules(result)).toEqual(["- ready/evidence-invalid"]);
+    expect(result.findings[0]?.message).toContain('created by "ba.person"');
+  });
+
+  test("the page creator is a publisher even when another account saved the page version (H1 probe)", () => {
+    // Arrange: review probe input. The BA is a reviewer, publishedBy is forged to "nobody", a
+    // space admin saved the current page version, and the BA posted the line.
+    const page = edited("page-version", (value) => {
+      field(value, "version")["by"] = { type: "known", username: "space.admin" };
+    });
+    const comments = edited("comments-signed-off", (value) => {
+      const comment = first(value);
+      field(comment, "history")["createdBy"] = { type: "known", username: "ba.person" };
+      field(comment, "version")["by"] = { type: "known", username: "ba.person" };
+      value["results"] = [comment];
+    });
+    const reviewers = [{ ...OWNER, confluenceUser: "ba.person" }, TESTER];
+    const evidence = parsed(page, comments);
+
+    // Act: with the forged publishedBy, and with it naming the space admin who really saved it
+    const forged = verifySignoffs(
+      input(evidence, { reviewers, review: { ...REVIEW, publishedBy: "nobody" } }),
+    );
+    const saver = verifySignoffs(
+      input(evidence, { reviewers, review: { ...REVIEW, publishedBy: "space.admin" } }),
+    );
+
+    // Assert
+    expect(forged.signoffs).toEqual([]);
+    expect(rules(forged)).toEqual(["- ready/evidence-invalid"]);
+    expect(saver.signoffs).toEqual([]);
+    expect(rules(saver)).toEqual([
+      "business-owner ready/evidence-publisher",
+      "tester ready/evidence-publisher",
+    ]);
+  });
+
+  test("refuses a page response with no creator in history", () => {
+    // Arrange
+    const page = edited("page-version", (value) => {
+      delete value["history"];
+    });
+
+    // Act
+    const result = parseDcEvidence(page, fixture("comments-signed-off"));
+
+    // Assert
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors.join("\n")).toContain("history");
+  });
+
+  test.each([
+    ['<p><span style="display:none">LINE</span></p>'],
+    ['<p style="color:white">LINE</p>'],
+    [
+      '<ac:structured-macro ac:name="expand"><ac:rich-text-body><p>LINE</p></ac:rich-text-body></ac:structured-macro>',
+    ],
+  ])("a line inside styling or a macro that can hide it does not count (L1): %s", (storage) => {
+    // Arrange
+    const line = "continuum sign-off checkout v3 sha256:0123456789abcdef";
+    const comments = edited("comments-signed-off", (value) => {
+      field(field(first(value), "body"), "storage")["value"] = storage.replace("LINE", line);
+    });
+
+    // Act
+    const result = verifySignoffs(input(withComments(comments)));
+
+    // Assert
+    expect(result.signoffs.map((s) => s.reviewerId)).toEqual(["tester"]);
+    expect(rules(result)).toEqual(["business-owner ready/evidence-no-line"]);
+  });
+
+  test("every Sign-off the factory makes carries the runtime brand", () => {
+    // Act
+    const result = verifySignoffs(input("comments-signed-off"));
+
+    // Assert
+    expect(result.signoffs).toHaveLength(2);
+    expect(result.signoffs.every(isVerifiedSignoff)).toBe(true);
   });
 
   test("a line last edited by someone else is not the reviewer's", () => {

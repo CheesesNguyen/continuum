@@ -25,7 +25,8 @@ const CONFIG = ".continuum/config.yaml";
 const ALPHA = ".continuum/features/alpha";
 const CONTRACT = `${ALPHA}/contract.yaml`;
 const NOW = new Date("2026-11-29T15:04:05.678Z");
-const PHASE_4 = "Sign-off verification on the Review Surface arrives in Phase 4";
+const EVIDENCE_NEEDED =
+  "a Sign-off counts only when `continuum ready --evidence` verifies it on the Review Surface";
 const NO_REVIEWERS = "no Required Reviewers configured";
 
 /** A Contract that passes the Readiness Gate. */
@@ -184,7 +185,7 @@ describe("continuum status — text", () => {
     );
     expect(result.stdout).toContain("  Readiness Gate on draft: passed\n");
     expect(result.stdout).toContain(
-      `  Contract Ready: no\n    - ${NO_REVIEWERS}\n    - ${PHASE_4}\n`,
+      `  Contract Ready: no\n    - ${NO_REVIEWERS}\n    - ${EVIDENCE_NEEDED}\n`,
     );
   });
 
@@ -356,7 +357,7 @@ describe("continuum status — Contract Ready", () => {
     const [feature] = result.features;
     expect(feature?.latestVersion).toBe("v2");
     expect(feature?.contractReady.ready).toBe(false);
-    expect(feature?.contractReady.reasons).toContain(PHASE_4);
+    expect(feature?.contractReady.reasons).toContain(EVIDENCE_NEEDED);
   });
 
   test("a version whose recomputed Gate fails says so first", async () => {
@@ -370,7 +371,7 @@ describe("continuum status — Contract Ready", () => {
     // Assert
     expect(result.features[0]?.contractReady).toEqual({
       ready: false,
-      reasons: ["Readiness Gate fails on v1: 2 findings", NO_REVIEWERS, PHASE_4],
+      reasons: ["Readiness Gate fails on v1: 2 findings", NO_REVIEWERS, EVIDENCE_NEEDED],
     });
   });
 });

@@ -10,10 +10,13 @@ import { parseSignoffLine, signoffLine } from "./signoff-line.ts";
 // Reviewer's Sign-off of a Contract Version is verified when one comment passes all five checks:
 //   1. the evidence is for the page bound to the feature (`state/review.yaml` `pageId`);
 //   2. a live, top-level footer comment whose current text is exactly the Sign-off line for that
-//      version and hash (markup removed, whitespace collapsed);
+//      version and hash (markup removed, whitespace collapsed), with no styling or macro that
+//      could hide it from a reader (review L1);
 //   3. its author, and the account that saved its current text, is the reviewer's `confluenceUser`;
-//   4. its author is not the publisher (the recorded `publishedBy`, or the account that saved the
-//      fetched page version): the BA's agent can only post as the BA;
+//   4. its author is not a publisher: the page creator (`history.createdBy` in the fetched page),
+//      the account that saved the fetched page version, or the recorded `publishedBy`. The BA's
+//      agent can only post as the BA, and the server, not the repo, names who created the page.
+//      A recorded `publishedBy` that is neither of the server's two names is refused (review H1);
 //   5. it was created after the page version that carries the Contract Version.
 // Repo Sign-off records never enter here, so they can never count. MCP output never parses as
 // evidence (W0-1), so an in-host Sign-off stays advisory.
@@ -87,6 +90,11 @@ function evidenceProblem(input: SignoffVerifyInput): EvidenceFinding | undefined
       `${version.version} with this hash was never recorded as published on page ${review.pageId}`,
     );
   }
+  const { createdBy, version: pageVersion } = evidence.page;
+  if (review.publishedBy !== createdBy && review.publishedBy !== pageVersion.by) {
+    const message = `state/review.yaml says ${q(review.publishedBy)} published page ${review.pageId}, but the server says it was created by ${q(createdBy)} and saved by ${q(pageVersion.by)}`;
+    return invalid(message);
+  }
   if (evidence.page.version.number !== publication.pageVersion) {
     const seen = String(evidence.page.version.number);
     const message = `the evidence shows page version ${seen}, but ${version.version} is page version ${String(publication.pageVersion)}: fetch again, or publish ${version.version} again`;
@@ -110,6 +118,7 @@ const holdsLine =
   (comment: DcComment): boolean =>
     comment.location === FOOTER &&
     comment.containerType === ON_PAGE &&
+    !comment.hasHidingMarkup &&
     comment.text === context.line;
 
 /** Why the reviewer's own comment holding the line fails checks 3–5; `undefined` when it passes. */
@@ -208,7 +217,7 @@ export function verifySignoffs(input: SignoffVerifyInput): SignoffVerification {
   const context: Context = {
     input,
     line: signoffLine(input.feature, version.version, version.contentHash),
-    publishers: new Set([review.publishedBy, evidence.page.version.by]),
+    publishers: new Set([review.publishedBy, evidence.page.createdBy, evidence.page.version.by]),
     reviewerUsers: new Set(input.reviewers.map((reviewer) => reviewer.confluenceUser)),
     pageSavedAt: evidence.page.version.when,
   };

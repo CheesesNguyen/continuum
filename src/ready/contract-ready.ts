@@ -26,7 +26,11 @@ import { decisionHash, versionName, versionNumber } from "../version/publish.ts"
  */
 export const VERIFIED_SIGNOFF: unique symbol = Symbol("VerifiedSignoff");
 
-/** A Sign-off confirmed on the Review Surface, made only by `verifySignoffs`. */
+/**
+ * A Sign-off confirmed on the Review Surface, made only by `verifySignoffs`. The brand is also
+ * checked at run time: a symbol key never survives JSON, YAML or a spread of a parsed file, so an
+ * object read from a file never counts, whatever a cast says (review M2).
+ */
 export interface VerifiedSignoff {
   readonly reviewerId: string;
   readonly contractVersion: string;
@@ -58,7 +62,7 @@ export interface ContractReadyInput {
 
 export const NO_REQUIRED_REVIEWERS = "no Required Reviewers configured";
 export const SIGNOFF_VERIFICATION_LATER =
-  "Sign-off verification on the Review Surface arrives in Phase 4";
+  "a Sign-off counts only when `continuum ready --evidence` verifies it on the Review Surface";
 export const CLARIFICATION_ONLY = (previous: string): string =>
   `inherits Contract Ready from ${previous}: Clarification only`;
 
@@ -114,9 +118,19 @@ function gateReasons(version: string, gate: SnapshotGate): string[] {
   return [summary, ...gate.reasons];
 }
 
+/** Whether a value carries the brand only `verifySignoffs` sets; checked at run time. */
+export function isVerifiedSignoff(value: unknown): value is VerifiedSignoff {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Object.getOwnPropertyDescriptor(value, VERIFIED_SIGNOFF)?.value === true
+  );
+}
+
 const signs =
   (input: ContractReadyInput, reviewer: string) =>
   (signoff: VerifiedSignoff): boolean =>
+    isVerifiedSignoff(signoff) &&
     signoff.reviewerId === reviewer &&
     signoff.contractVersion === input.version.version &&
     signoff.contentHash === input.version.contentHash;

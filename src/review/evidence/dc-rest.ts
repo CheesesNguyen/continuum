@@ -2,7 +2,7 @@ import { z } from "zod";
 
 // The edition seam for Sign-off evidence (Data Center). Reads the raw Confluence DC REST JSON that
 // a trusted party fetched (the CI handoff job, or the DEV before a manual merge):
-//   page:     GET /rest/api/content/{pageId}?expand=version
+//   page:     GET /rest/api/content/{pageId}?expand=history,version
 //   comments: GET /rest/api/content/{pageId}/child/comment?expand=body.storage,version,history,…
 // Only raw REST keeps the author's `username`, the comment version and a zoned `createdDate`.
 // mcp-atlassian output drops all three (SPIKES W0-1), so MCP-shaped JSON never parses here.
@@ -22,6 +22,8 @@ const DcVersion = z.object({ number: z.int().positive(), when: DateTime, by: DcU
 const DcPageResponse = z.object({
   id: ContentId,
   type: z.literal("page"),
+  /** The page creator: the account that first published it, recorded only by the server. */
+  history: z.object({ createdBy: DcUser }),
   version: DcVersion,
 });
 
@@ -57,10 +59,17 @@ export interface DcComment {
   readonly createdAt: number;
   /** Who saved the comment's current version. */
   readonly lastEditedBy: string;
+  /**
+   * The body holds styling or macros (`style=`, `<ac:…>`, `<ri:…>`) that can hide text from a
+   * reader. A Sign-off line is plain text, so such a comment never holds one (review L1).
+   */
+  readonly hasHidingMarkup: boolean;
 }
 
 export interface DcPage {
   readonly id: string;
+  /** The account that created the page, from `history.createdBy.username`. */
+  readonly createdBy: string;
   readonly version: {
     readonly number: number;
     /** When that page version was saved, epoch milliseconds. */
@@ -122,6 +131,9 @@ function issues(label: string, error: z.ZodError): string[] {
   });
 }
 
+/** Attributes and namespaced elements that can hide or restyle text in storage XHTML. */
+const HIDING_MARKUP = /\bstyle\s*=|<\/?(?:ac|ri):/iu;
+
 function toComment(raw: z.infer<typeof DcCommentResponse>): DcComment {
   return {
     id: raw.id,
@@ -133,6 +145,7 @@ function toComment(raw: z.infer<typeof DcCommentResponse>): DcComment {
     createdBy: raw.history.createdBy.username,
     createdAt: Date.parse(raw.history.createdDate),
     lastEditedBy: raw.version.by.username,
+    hasHidingMarkup: HIDING_MARKUP.test(raw.body.storage.value),
   };
 }
 
@@ -161,12 +174,17 @@ export function parseDcEvidence(page: unknown, comments: unknown): EvidenceParse
   const parsed = commentsResult.data.results.map(toComment);
   const duplicates = duplicateIds(parsed);
   if (duplicates.length > 0) return { ok: false, errors: duplicates };
-  const { id, version } = pageResult.data;
+  const { id, history, version } = pageResult.data;
   const when = Date.parse(version.when);
+  const by = version.by.username;
   return {
     ok: true,
     value: {
-      page: { id, version: { number: version.number, when, by: version.by.username } },
+      page: {
+        id,
+        createdBy: history.createdBy.username,
+        version: { number: version.number, when, by },
+      },
       comments: parsed,
     },
   };
