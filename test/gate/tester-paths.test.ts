@@ -67,6 +67,14 @@ describe("checkTesterPath", () => {
     expect(checkTesterPath("src/a.ts", ROOT, DIR)).toEqual({ protected: false, path: "src/a.ts" });
   });
 
+  test("a relative path that leaves the repo and comes back in is still protected", () => {
+    expect(checkTesterPath("../repo/tests/continuum/a.ts", ROOT, DIR)).toEqual({
+      protected: true,
+      path: "tests/continuum/a.ts",
+    });
+    expect(checkTesterPath("../tests/continuum/a.ts", ROOT, DIR)).toEqual({ protected: false });
+  });
+
   test("an absolute path outside the repo is not protected", () => {
     expect(checkTesterPath("/etc/passwd", ROOT, DIR)).toEqual({ protected: false });
     expect(checkTesterPath("/repo-other/tests/continuum/a.ts", ROOT, DIR)).toEqual({

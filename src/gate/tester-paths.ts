@@ -52,15 +52,13 @@ export function checkTesterPath(
   dir: string = DEFAULT_TESTER_TESTS_DIR,
 ): TesterPathCheck {
   if (filePath === "") return { protected: false };
-  const target = segmentsOf(filePath);
-  if (target === undefined) return { protected: false };
-  let relative = target;
-  if (filePath.startsWith("/")) {
-    const root = segmentsOf(repoRoot);
-    if (root === undefined || !startsWith(target, root)) return { protected: false };
-    relative = target.slice(root.length);
+  const absolute = filePath.startsWith("/") ? filePath : `${repoRoot}/${filePath}`;
+  const target = segmentsOf(absolute);
+  const root = segmentsOf(repoRoot);
+  if (target === undefined || root === undefined || !startsWith(target, root)) {
+    return { protected: false };
   }
-  const path = relative.join("/");
+  const path = target.slice(root.length).join("/");
   return { protected: isTesterTestPath(path, dir), path };
 }
 
