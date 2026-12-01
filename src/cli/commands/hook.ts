@@ -54,11 +54,7 @@ async function testerDir(root: string, context: CliContext): Promise<string> {
   return loaded.value.dev?.testerTests?.dir ?? DEFAULT_TESTER_TESTS_DIR;
 }
 
-/**
- * The first level of `relative` (under `root`) that is a symlink, as written; else undefined.
- * Levels are joined as text, not normalised, so the file system resolves each `..` after the
- * link before it: with the folder lk a link, lk/../x is caught at lk.
- */
+/** The first level of `relative` (under `root`) that is a symlink, as a repo path; else undefined. */
 async function firstSymlink(root: string, relative: string): Promise<string | undefined> {
   const parts = relative.split("/").filter((part) => part !== "" && part !== ".");
   for (let i = 1; i <= parts.length; i += 1) {
@@ -72,10 +68,22 @@ async function firstSymlink(root: string, relative: string): Promise<string | un
   return undefined;
 }
 
-/** `path` relative to `root` as written (no `..` resolved), when it is relative or under `root`. */
-function asWritten(path: string, root: string): string | undefined {
-  if (!path.startsWith("/")) return path;
-  return path.startsWith(`${root}/`) ? path.slice(root.length + 1) : undefined;
+/**
+ * Where the OS would put `path` (absolute, or relative to `base`): the deepest existing ancestor
+ * goes through `realpath`, which resolves links and each `..` in order, and the missing rest is
+ * appended (a folder that does not exist yet holds no link). Undefined when nothing resolves.
+ */
+async function osTarget(path: string, base: string): Promise<string | undefined> {
+  const parts = (path.startsWith("/") ? path : `${base}/${path}`).split("/");
+  for (let keep = parts.length; keep > 0; keep -= 1) {
+    try {
+      const real = await realpath(parts.slice(0, keep).join("/") || "/");
+      return [real, ...parts.slice(keep)].join("/");
+    } catch {
+      // this prefix does not exist (or cannot be read); try its parent
+    }
+  }
+  return undefined;
 }
 
 async function realRoot(root: string): Promise<string> {
@@ -100,17 +108,17 @@ async function blockOf(
   }
   for (const root of roots) {
     const checked = checkTesterPath(normalised, root, dir);
-    const written = asWritten(normalised, root);
-    const candidates = [
-      ...("path" in checked ? [checked.path] : []),
-      ...(written ? [written] : []),
-    ];
-    for (const relative of candidates) {
-      const link = await firstSymlink(root, relative);
-      if (link !== undefined) return `hook/tester-test-protected: ${link} ${HOOK_SYMLINK_MESSAGE}`;
-    }
+    if (!("path" in checked)) continue;
+    const link = await firstSymlink(root, checked.path);
+    if (link !== undefined) return `hook/tester-test-protected: ${link} ${HOOK_SYMLINK_MESSAGE}`;
   }
-  return undefined;
+  // The text check above resolves `..` before links; the OS resolves links first. Check where
+  // the write really lands, inside the real repo root.
+  const realRootPath = roots.at(-1) ?? "";
+  const target = await osTarget(normalised, roots[0] ?? realRootPath);
+  if (target === undefined) return undefined;
+  const real = checkTesterPath(target, realRootPath, dir);
+  return real.protected ? testerPathMessage(real.path, dir) : undefined;
 }
 
 export async function runHookPreEdit(

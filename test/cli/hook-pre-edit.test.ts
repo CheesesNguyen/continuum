@@ -124,7 +124,8 @@ describe("hook pre-edit", () => {
     await symlink(join(root, "tests/continuum/sub"), join(root, "src/lk"));
 
     // The OS resolves `src/lk/..` to tests/continuum; a text-only `..` makes it src/x.ts.
-    for (const path of ["src/lk/../x.ts", `${root}/src/lk/../x.ts`]) {
+    const detour = `/usr/..${root}/src/lk/../x.ts`; // the root not written as the root text
+    for (const path of ["src/lk/../x.ts", `${root}/src/lk/../x.ts`, detour]) {
       const result = await hook(root, input("Write", { file_path: path }, root));
       expect(result.exitCode).toBe(2);
     }
