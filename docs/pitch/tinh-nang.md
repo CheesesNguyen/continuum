@@ -307,7 +307,7 @@ Ngoài mười luật trên, `verify` dừng với mã 2 trước khi chạy lu�
 - **Plan coverage:** một AC không nằm trong phase nào bị báo `dev/ac-uncovered`, liệt kê theo thứ tự Contract; AC không có trong Contract Version, phase rỗng, phase hoặc AC bị liệt kê hai lần đều bị báo; thông báo chỉ chứa ID, không chứa tiêu đề phase.
 - **Định tuyến của Phase Gate:** phát hiện nghiêm trọng về lệch hoặc Decision làm Gate trượt và sinh một bản nháp Escalation gửi BA (mỗi phát hiện một Escalation, theo thứ tự đầu vào, bản nháp hoàn thiện thành Escalation hợp lệ); test của Tester trượt làm Gate trượt nhưng không sinh Escalation; phát hiện nhỏ chỉ được đếm; `not-run` chỉ qua khi thư mục test của Tester còn trống; một ID lạ làm cả đầu vào bị từ chối; ký tự điều khiển và bidi bị escape khi hiện câu hỏi. Quyết định không bao giờ phụ thuộc vào lời tóm tắt của reviewer.
 - **Bảo vệ đường dẫn Tester:** hàm kiểm tra coi đường dẫn nằm trong thư mục Tester là được bảo vệ kể cả khi đổi hoa/thường, có `..`, có dấu `/` cuối, hoặc đường dẫn tương đối đi ra khỏi repo rồi quay lại; đường dẫn tuyệt đối ngoài repo thì không bị chặn. Đây mới là hàm kiểm tra, **chưa gắn vào hook** nào.
-- **Truy vết (trace):** nối được AC với Requirement, test case, phase và file; liệt kê AC chưa có test case hay chưa có code; kết quả Gate trượt không tính là code; lọc theo Requirement hoặc AC; ID lạ bị từ chối. Mới là lõi, **chưa có lệnh `trace`**.
+- **Truy vết (trace):** nối được AC với Requirement, test case, phase và file; liệt kê AC chưa có test case hay chưa có code; kết quả Gate trượt không tính là code; lọc theo Requirement hoặc AC; ID lạ bị từ chối. Lệnh `trace` đã có (xem bên dưới).
 - **Bước của DEV:** bảng chuyển bước từ chối mọi bước không hợp lệ và nêu các đích hợp lệ; `finish` là ngõ cụt; `escalated` chỉ thoát qua `resume`.
 - **Git plan cho DEV:** các bước đồng bộ nhánh `dev/<feature>`, đẩy Escalation và Decision sinh ra giống hệt nhau giữa các lần chạy, mọi đối số qua kiểm tra ký tự, thông điệp commit và nội dung PR chỉ chứa ID. Đây mới là kế hoạch in ra, CLI không chạy git.
 - **Hạ tầng:** `check` biết Step DEV lạ; hai fixture mẫu (plan, findings) hợp lệ và hai fixture sai bị từ chối; schema xuất JSON Schema khớp Zod.
@@ -457,8 +457,8 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 
 | Chỉ số | Giá trị | Nguồn |
 |---|---|---|
-| Số test | 3.634 test pass, 1 bỏ qua có chủ đích (sau W2 của Phase 5, chưa qua rà soát độc lập; chạy trên worktree dùng chung) | `vitest run --coverage` |
-| Độ phủ | 98,45% dòng, 93,83% nhánh (sau W2 của Phase 5, chưa qua rà soát độc lập) | `vitest run --coverage` |
+| Số test | 3.635 test pass, 1 bỏ qua có chủ đích (sau W2 của Phase 5, đã qua rà soát P5-14) | `vitest run --coverage` |
+| Độ phủ | 98,45% dòng, 93,84% nhánh (sau W2 của Phase 5, đã qua rà soát P5-14) | `vitest run --coverage` |
 | Skill BA | 4 (1 Workflow Skill và 3 Base Skill), nhúng trong binary | `skills/`, `NOTICE` |
 | Bộ Eval Base Skill (đã dựng, chưa chạy trên skill thật) | Elicit 12/12, Decompose 18/18, Resolve Review 7/7 mẫu cho kết quả như mong đợi | `docs/validation/eval-*.md` |
 | Độ dài hàm | Không hàm nào quá 50 dòng | Kiểm toán đóng Phase 1, `.planning/phases/01-protocol-cli-core/PLAN.md` |
@@ -467,7 +467,7 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 | Tài liệu BA thật đã phân tích | 6 | Mục 2 |
 | Fixture dựng từ tài liệu thật (đã ẩn danh) | 2 (một tính năng đầy đủ; một cặp hai phiên bản liên tiếp) | `test/fixtures/features/` |
 | Dependency lúc chạy | 3 | `package.json` |
-| Lệnh CLI | 11 (`init`, `check`, `publish`, `status`, `diff`, `schema export`, `start`, `step`, `decision add`, `slots`, `install claude-code`) | `src/cli/main.ts` |
+| Lệnh CLI | 22 lệnh cấp đầu (`init`, `start`, `step`, `check`, `publish`, `review`, `ready`, `handoff`, `jira`, `status`, `diff`, `decision`, `slots`, `install`, `export`, `schema`, và của Phase 5: `dev`, `gate`, `escalation`, `verify`, `trace`, `hook`) | `continuum --help`, `src/cli/main.ts` |
 | Tiêu chí đã chứng minh bằng test | SC2, SC3, SC4, SC5; SC6 khớp 30/30 mục và phần đã đổi, kết quả khớp bản nháp | `test/criteria/`, `test/gate/readiness.test.ts` |
 | SC1 (kiểm với agent thật) | Đạt: 3/3 lần tính điểm, 8/8 chỗ lệch mỗi lần, đúng ID Contract | `docs/validation/criterion-1.md` |
 

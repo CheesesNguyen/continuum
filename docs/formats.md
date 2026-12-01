@@ -850,7 +850,7 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 
 ## DEV Workflow
 
-**Status: Phase 5, being built.** The formats below are fixed; the commands that write them arrive in later Phase 5 tasks. Codes whose command does not exist yet are marked **Planned** in [Rule codes](#rule-codes).
+**Status: Phase 5, being built.** The formats below are fixed and the commands that write them exist; the DEV skills, the Adapter and the CI template arrive in later Phase 5 tasks.
 
 **Branch.** DEV work for a feature is done on the branch `dev/<feature>`. `verify` keys on that name (`verify/no-feature`). `ba/<feature>` is unchanged.
 
@@ -1010,7 +1010,7 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 | `verify/no-feature` | 1 | A changed path is outside `.continuum/` and outside the trusted `dev.exemptPaths`, and the branch is not `dev/<feature>` for an existing feature | Work on `dev/<feature>`, or add the path prefix to `exemptPaths` in its own pull request |
 | `verify/not-handed-off` | 1 | `state/dev.yaml` names a Contract Version that is not in the base, or whose file differs from the base copy | Start from a version on the base branch |
 | `verify/stale-contract` | 1 | The base has a newer Contract Version whose diff from the DEV's version is a Change | Sync, re-plan on the new version and pass its Gates |
-| `verify/escalation-open` | 1 | An Escalation is `open`, or `answered` without a `resolvedBy` Decision in the head that names it in `answers` | Get the answer, then `continuum dev resume` |
+| `verify/escalation-open` | 1 | An Escalation is `open`, or `answered` without a `resolvedBy` Decision on the base branch that names it in `answers` | Get the answer, then `continuum dev resume` |
 | `verify/plan-uncovered` | 1 | `dev/plan.yaml` fails plan coverage against the DEV's Contract Version | Fix the plan with `continuum dev plan` |
 | `verify/gate-missing` | 1 | The DEV state is not at `finish`, a phase has no `passed` Phase Gate after its last `failed` one, a trusted `extraChecks` entry has no `passed` result, or plan approval is on and has no result | Run the missing Gates |
 | `verify/gate-loosened` | 1 | Compared with the trusted config, the head config turns `planApproval` off, removes an `extraChecks` entry or a Tester, or changes `testerTests.dir` or `exemptPaths` | Change `dev` config in its own pull request |
@@ -1082,7 +1082,7 @@ These are errors about the command, not findings in files. They carry no kind, f
 | `sync/merge-in-progress` | 3 | `start` or `step` found a merge in progress (`MERGE_HEAD` in the git dir); `data` lists the conflicted files (`outsideFeature: true` when any is outside the feature), carries a merge-abort or merge-finish `plan`, and always the merge-abort `abortPlan`; nothing was written | Resolve the markers and repeat the command, then run the merge-finish plan; or run the merge-abort plan |
 | `plan/unsafe-path` | 3 | `.continuum/.work/` (D36) is a symlink, sits behind one, or is not a folder; or a work file in it (`.gitignore`, `commit-message.txt`, `pr-body.md`, `decision-draft.yaml`) is not a plain file; or git tracks a path under it; or, for `publish`, the git dir, `<git dir>/continuum` or a message file in it is a symlink or not a folder or plain file. or, for `review publish`, `.continuum/.work/review/` or `page-body.xhtml` is a symlink or not a folder or plain file. `start`, `step`, `publish`, `review publish`, and `decision add` or `review record` (for an `--input` inside it) wrote nothing and emitted no plan | Replace the symlink or file with a real folder or plain file; a DEV removes tracked files from git (`git rm --cached`) |
 | `step/no-state` | 3 | `step` on a feature with no `state/ba.yaml` | Run `continuum start <feature>` |
-| `decision/id-conflict` | 3 | `decision add` drew 8 Decision IDs in a row that already exist | Run the command again |
+| `decision/id-conflict` | 3 | `decision add` or `escalation answer` drew 8 Decision IDs in a row that already exist, or `gate record` drew 8 Escalation IDs in a row that already exist | Run the command again |
 | `usage/no-review-config` | 3 | `review publish` on a repo whose `config.yaml` has no `review` section | Add `review` (`edition`, `spaceKey`) to `config.yaml` |
 | `usage/no-review-state` | 3 | `review pull`, `edits`, `map` or `ready` on a feature with no `state/review.yaml` | Publish for review and run `review record` first |
 | `usage/no-ledger` | 3 | `review map` on a feature with no `review/comments.yaml` | Run `review pull` first |

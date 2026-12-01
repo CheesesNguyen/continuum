@@ -1,7 +1,6 @@
 import type { Command } from "commander";
 import { Option } from "commander";
 import { lstat, readFile, realpath } from "node:fs/promises";
-import { join } from "node:path";
 import { parseHookInput } from "../../adapters/claude-code/hook-input.ts";
 import { checkTesterPath, testerPathMessage } from "../../gate/tester-paths.ts";
 import { configPath } from "../../io/layout.ts";
@@ -55,19 +54,28 @@ async function testerDir(root: string, context: CliContext): Promise<string> {
   return loaded.value.dev?.testerTests?.dir ?? DEFAULT_TESTER_TESTS_DIR;
 }
 
-/** The first level of `relative` (under `root`) that is a symlink, as a repo path; else undefined. */
+/**
+ * The first level of `relative` (under `root`) that is a symlink, as written; else undefined.
+ * Levels are joined as text, not normalised, so the file system resolves each `..` after the
+ * link before it: with the folder lk a link, lk/../x is caught at lk.
+ */
 async function firstSymlink(root: string, relative: string): Promise<string | undefined> {
-  const parts = relative.split("/").filter((part) => part !== "");
+  const parts = relative.split("/").filter((part) => part !== "" && part !== ".");
   for (let i = 1; i <= parts.length; i += 1) {
+    const level = parts.slice(0, i).join("/");
     try {
-      if ((await lstat(join(root, ...parts.slice(0, i)))).isSymbolicLink()) {
-        return parts.slice(0, i).join("/");
-      }
+      if ((await lstat(`${root}/${level}`)).isSymbolicLink()) return level;
     } catch {
       return undefined; // this level does not exist yet, so neither does anything below it
     }
   }
   return undefined;
+}
+
+/** `path` relative to `root` as written (no `..` resolved), when it is relative or under `root`. */
+function asWritten(path: string, root: string): string | undefined {
+  if (!path.startsWith("/")) return path;
+  return path.startsWith(`${root}/`) ? path.slice(root.length + 1) : undefined;
 }
 
 async function realRoot(root: string): Promise<string> {
@@ -92,9 +100,15 @@ async function blockOf(
   }
   for (const root of roots) {
     const checked = checkTesterPath(normalised, root, dir);
-    if (!("path" in checked)) continue;
-    const link = await firstSymlink(root, checked.path);
-    if (link !== undefined) return `hook/tester-test-protected: ${link} ${HOOK_SYMLINK_MESSAGE}`;
+    const written = asWritten(normalised, root);
+    const candidates = [
+      ...("path" in checked ? [checked.path] : []),
+      ...(written ? [written] : []),
+    ];
+    for (const relative of candidates) {
+      const link = await firstSymlink(root, relative);
+      if (link !== undefined) return `hook/tester-test-protected: ${link} ${HOOK_SYMLINK_MESSAGE}`;
+    }
   }
   return undefined;
 }

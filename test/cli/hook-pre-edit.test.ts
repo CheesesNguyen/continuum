@@ -117,6 +117,19 @@ describe("hook pre-edit", () => {
     expect(result.stderr).toContain("symlink");
   });
 
+  test("a symlink then `..` that lands in the Tester folder exits 2", async () => {
+    const root = await repos.create(await devRepoFiles());
+    await mkdir(join(root, "tests/continuum/sub"), { recursive: true });
+    await mkdir(join(root, "src"), { recursive: true });
+    await symlink(join(root, "tests/continuum/sub"), join(root, "src/lk"));
+
+    // The OS resolves `src/lk/..` to tests/continuum; a text-only `..` makes it src/x.ts.
+    for (const path of ["src/lk/../x.ts", `${root}/src/lk/../x.ts`]) {
+      const result = await hook(root, input("Write", { file_path: path }, root));
+      expect(result.exitCode).toBe(2);
+    }
+  });
+
   test("a symlink anywhere under the repo is refused even when it points elsewhere", async () => {
     const root = await repos.create(await devRepoFiles());
     await mkdir(join(root, "tests"), { recursive: true });
