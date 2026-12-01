@@ -39,6 +39,11 @@ const FORMAT_BY_PATH: readonly (readonly [RegExp, string])[] = [
   [/^features\/directory-search\/(as-found|resolved)\/contract\.yaml$/, "Contract"],
   [/^features\/directory-search\/resolved\/decisions\//, "Decision"],
   [/^features\/room-booking-series\/v\d+\.contract\.yaml$/, "Contract"],
+  [/^features\/dev-demo\/repo\/\.continuum\/config\.yaml$/, "Config"],
+  [/^features\/dev-demo\/repo\/\.continuum\/features\/[^/]+\/contract\.yaml$/, "Contract"],
+  [/^features\/dev-demo\/repo\/\.continuum\/features\/[^/]+\/decisions\//, "Decision"],
+  [/^features\/dev-demo\/repo\/\.continuum\/features\/[^/]+\/versions\//, "ContractVersion"],
+  [/^features\/dev-demo\/repo\/\.continuum\/features\/[^/]+\/test-spec\.yaml$/, "TestSpec"],
 ];
 
 /** YAML fixtures that are not a protocol format (expected results, not files a user writes). */

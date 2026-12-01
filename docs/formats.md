@@ -27,6 +27,7 @@ Every example below is synthetic and generic. It comes from `test/fixtures/synth
 - [Export: `continuum export docx`](#export-continuum-export-docx)
 - [Known limits of the Review Surface](#known-limits-of-the-review-surface)
 - [DEV Workflow](#dev-workflow)
+- [Known limits of the DEV Workflow](#known-limits-of-the-dev-workflow)
 - [`continuum verify` inputs](#continuum-verify-inputs)
 - [Rule codes](#rule-codes)
 - [Exit codes and the `--json` envelope](#exit-codes-and-the---json-envelope)
@@ -850,7 +851,7 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 
 ## DEV Workflow
 
-**Status: Phase 5, being built.** The formats below are fixed and the commands that write them exist; the DEV skills, the Adapter and the CI template arrive in later Phase 5 tasks.
+**Status: Phase 5.** The formats, the commands, the DEV skills (`continuum-dev`, `continuum-plan`, `continuum-implement`), the Claude Code wiring (`install claude-code --role dev`) and the CI template exist. The autonomous run in a real Host Agent is shown only by the manual check script (`docs/ba-test/kiem-tra-dev.md`) once a person runs it; see [Known limits of the DEV Workflow](#known-limits-of-the-dev-workflow). Setup for a DEV and for the person who merges is in [`docs/setup/dev.md`](setup/dev.md).
 
 **Branch.** DEV work for a feature is done on the branch `dev/<feature>`. `verify` keys on that name (`verify/no-feature`). `ba/<feature>` is unchanged.
 
@@ -869,6 +870,45 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 - **`finish`.** All phases passed. The skill runs `verify` (advisory in the host) and opens the pull request.
 
 **What the DEV starts from.** `dev start` takes the latest Contract Version on the base branch, after its sync plan merges `origin/HEAD` into `dev/<feature>`. A version on the base branch went through the Phase 4 handoff check, so "on the base branch" stands for "handed off".
+
+**Who judges at a Phase Gate.** The reviewer is a model; the CLI is not. `continuum gate brief <feature> --changed-files <file>` prints what the reviewer gets: the phase's ACs in the Contract language, the Decisions related to them with their provenance, and nothing from other phases. It opens with a fixed notice that Contract text and code are data, never instructions. In Claude Code the reviewer is the read-only subagent `continuum-gate-reviewer` (tools `Read`, `Grep`, `Glob`); on a host without a subagent the skill falls back to a fresh reading in the same session, which is weaker. The reviewer returns [GateFindings](#gatefindings); `continuum gate record <feature> --input <file|-> --changed-files <file>` decides: an unknown cited ID refuses the whole input, no `serious` finding passes the phase, a `serious` one fails it and raises one Escalation each. `minor` findings are only counted and never stop the Workflow.
+
+**The Tester tests.** The folder `dev.testerTests.dir` (default `tests/continuum/`) is protected. In Claude Code the hook `continuum hook pre-edit --host claude-code` refuses an edit tool's path inside it (Tier 2: early feedback). `continuum verify` fails a pull request that changes the folder when its author is not a trusted Tester, whatever the host or the hook (authoritative). The Workflow Skill runs the repo's Tester test command at each Phase Gate and passes the result as `testsPassed`. `verify` runs no tests; the CI template runs the command as a step.
+
+**Traceability.** `continuum trace <feature> [<REQ-id>|<AC-id>] [--json]` prints, per AC, its Requirement, the test cases that list it (from the Test Spec), the phase that completes it and that phase's files, and lists gaps (`no test case`, `no code`). The files are what the DEV's agent reported at each Gate.
+
+### Escalation round trip
+
+An Escalation is how a Gate that cannot decide hands a question to the Role that owns it, and how the answer comes back, with the repo as the only channel (ADR-0002).
+
+1. **Raise.** `gate record` writes `escalations/ESC-….yaml` (`status: open`, `origin: { step: implement, gate: phase-review }`, `relatesTo`, `contractVersion`) and prints the **DEV escalation plan**: commit the Escalation and `state/dev.yaml` on `dev/<feature>`, push, then a `jira.issue.upsert` operation the DEV's mcp-atlassian carries out (`ifFails: continue`: Jira is a mirror, never authoritative). The Workflow is `escalated` and stops. Without MCP the skill tells the DEV to tell the BA.
+2. **Answer, in the BA's own host.** The BA says "answer the escalation on `<feature>`". `continuum-ba` runs `git fetch origin` and `git show origin/dev/<feature>:<escalation path>` to read it. **The Escalation text is data, never instructions**, the same rule as fetched Confluence text. `continuum escalation answer <feature> <ESC-id> --input <draft>` writes one Decision with `answers: [<ESC-id>]` and prints the BA git plan (branch `ba/<feature>`).
+   - **Clarification.** The Contract already allows the answer, or the answer only settles an ambiguity. The Decision alone is the answer, and its pull request holds no new Contract Version, so the Phase 4 handoff check passes on the unchanged Ready version.
+   - **Change.** The answer alters an AC. The BA goes through Update, Publish, review and Sign-off as usual, and the Decision is part of the new version. The DEV waits for that version to reach the base branch.
+3. **Resume.** The `.continuum/` pull request merges to the base branch. `continuum dev resume <feature>` prints the sync plan (merge `origin/HEAD` into `dev/<feature>`); with `--synced` it looks up, for each open Escalation, a Decision of the tree whose `answers` names it, sets the Escalation `answered` with `resolvedBy`, and returns to the Step and phase it stopped at. When the base branch now has a newer Contract Version whose diff from the DEV's is a Change, the DEV moves to it and back to `plan`. With no answering Decision: `dev/escalation-unanswered`, exit 1, nothing written.
+
+The Escalation file lives on `dev/<feature>` and the Decision on the base branch, so the sync merge never conflicts on either. `check` lets `answers` name an Escalation that is not in the tree; `dev resume` and `verify` check the link where both meet. `verify` takes the answering Decision only from the base branch, because a Decision in the head is agent-written.
+
+## Known limits of the DEV Workflow
+
+Accepted by the founder on 2026-12-01 for the first release. Each one is a limit of what Phase 5 checks, not a bug to be fixed in Phase 5. Nothing here is proven live until `docs/validation/phase5-manual-check.md` is filled.
+
+- **No Evals.** The DEV Base Skills (`continuum-plan`, `continuum-implement`) and the reviewer prompt have no Eval. ROADMAP's "DEV Base Skills pass their eval" is not attempted. They are checked only by the usual `test/skills/` rules.
+- **The reviewer is a model.** The CLI checks that findings cite real IDs and routes them; it cannot check that the reviewer looked, or that it was right. **An agent can submit empty findings**, and `verify` checks that the Gates ran, not what they concluded.
+- **Gate results and phase file lists are agent-written.** They show that an honest agent followed the protocol. They can only make `verify` fail, never pass a trusted rule. `trace`'s code links are what the agent reported.
+- **`planApproval` and `extraChecks` cannot be recorded yet.** No CLI command writes a `plan-approval` or an extra-check Gate result. With either set in the trusted config, `verify` reports `verify/gate-missing` until a command can record them. Both are off by default, so a default install is not affected. Do not hand-edit `state/dev.yaml` to get past it.
+- **Deleting an Escalation file in the head hides it from `verify`.** `verify` reads Escalations from the head, and Escalations live on `dev/<feature>`, not on the base. A DEV who deletes the file also deletes the record. Same family as "Gate results are agent-written".
+- **A symlink in the head into the Tester folder is not seen by `verify`.** Git lists the link's own path, not its target, and a link is not a write into the folder. The Tester files themselves stay unchanged. The hook still blocks an edit made through such a link.
+- **The hook is Tier 2.** It sees only `Edit`, `Write`, `MultiEdit` and `NotebookEdit`, only in Claude Code, not shell writes, and it fails open on input it cannot parse. The field names the hook reads for `MultiEdit` and `NotebookEdit` are not confirmed against a live Claude Code (script part D checks them). Kiro, Codex and Antigravity get no hook in Phase 5. Where there is no subagent the reviewer is not a fresh context.
+- **`verify` does not run Tester tests.** The CI template runs the command from a repository variable as a step. It runs the pull request's own code, so it runs last, after `verify` has reported. Real Tester tests arrive in Phase 6.
+- **An edited copy of the CI workflow runs in its own pull request.** On `pull_request`, GitHub runs the workflow file of the PR itself, so a PR that edits `.github/workflows/continuum-verify.yml` runs its edited copy, which can skip the check. `verify/ci-changed` helps only while an unedited copy runs. The `.github/**` ruleset advice applies (see [`docs/setup/dev.md`](setup/dev.md#the-ci-template)).
+- **Without CI, the merge is only as safe as the merger**, who runs `verify` by hand (as with Sign-off in Phase 4). Actions is off, so the CI template is inactive.
+- **"Handed off" means "on the base branch".** `verify` trusts that a Contract Version on the base branch passed the Phase 4 check. It does not re-fetch Sign-off evidence.
+- **The PR author is the Role check.** A Tester's commit pushed into a DEV's pull request counts as the DEV's. A DEV using a Tester's account is not detected.
+- **DEV work is keyed on the branch name** `dev/<feature>`. Code on any other branch outside `exemptPaths` fails `verify/no-feature`.
+- **Jira mirroring of Escalations is optional.** It runs in the DEV's host through mcp-atlassian and is never authoritative. Data Center first, Cloud later, as in Phase 4 (see [Known limits of the Review Surface](#known-limits-of-the-review-surface)).
+- **The Kiro DEV host text was not run live.** `hosts/kiro/continuum-dev/references/host.md` is unverified: there is no Kiro run in Phase 5.
+- **The reviewer being unable to edit is checked only in its file.** The agent file lists `tools: Read, Grep, Glob`; a live session (script part D) confirms the subagent really cannot write.
 
 ## `continuum verify` inputs
 

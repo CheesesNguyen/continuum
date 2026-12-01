@@ -1,0 +1,72 @@
+schemaVersion: 1
+version: v1
+contentHash: sha256:42798a75bf6d5c3daa27829a216acda84a06ad77fe846bc4fc06b82457962a9f
+algorithm: c14n-v1
+previous: null
+publishedAt: 2026-12-01T13:21:46Z
+readiness:
+  passed: true
+  findings: 0
+decisions:
+  - id: DEC-20261201-02cb
+    contentHash: sha256:9f4d91de58d4794be403573ab840a4f4b351bb53cfee907965053c3be8e279d1
+contract:
+  schemaVersion: 1
+  feature:
+    id: booking-cancel
+    title: Cancel a booking
+    summary: A customer cancels their own booking and is refunded when it is early enough.
+  requirements:
+    - id: REQ-001
+      kind: story
+      story:
+        who: a customer with a confirmed booking
+        what: cancel that booking myself
+        why: I do not pay for a visit I cannot make
+      title: Cancel a booking
+      priority: P1
+      independentTest: Cancel a booking that starts in two days and check that it is cancelled and refunded in full
+      provenance: confirmed
+      acceptanceCriteria:
+        - id: REQ-001.AC-01
+          pattern: event
+          trigger: the customer cancels a booking that starts more than 24 hours from now
+          response: mark the booking cancelled and refund the whole price
+          provenance: confirmed
+        - id: REQ-001.AC-02
+          pattern: unwanted
+          condition: the customer cancels a booking that starts in 24 hours or less
+          response: keep the booking confirmed, refund nothing and show MSG-001
+          messages:
+            - MSG-001
+          provenance: confirmed
+    - id: REQ-002
+      kind: story
+      story:
+        who: a customer who cancelled a booking
+        what: get an email that confirms the cancellation
+        why: I have proof that it is cancelled
+      title: Cancellation notice
+      priority: P2
+      independentTest: Cancel a booking and read the email that arrives
+      provenance: confirmed
+      acceptanceCriteria:
+        - id: REQ-002.AC-01
+          pattern: event
+          trigger: a booking is cancelled
+          response: send the customer MSG-002
+          messages:
+            - MSG-002
+          provenance: confirmed
+  messages:
+    - id: MSG-001
+      kind: error
+      text: This booking starts in less than 24 hours and can no longer be cancelled.
+      provenance: confirmed
+    - id: MSG-002
+      kind: email
+      subject: Your booking is cancelled
+      body: Your booking {bookingRef} is cancelled. Your refund of {amount} is on its way.
+      provenance: confirmed
+  supportingMaterial: []
+  openQuestions: []
