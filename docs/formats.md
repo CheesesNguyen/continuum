@@ -1208,11 +1208,11 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
-| `results/case-missing` | 1 | **Planned.** A case of the Test Spec has no result | Report every case once |
-| `results/case-unknown` | 1 | **Planned.** A result names a case that is not in the Test Spec, or a case twice | Report only the spec's cases, once each |
-| `results/defect-mismatch` | 1 | **Planned.** A `failed` result has no `defect`, or another outcome has one | Describe the failure on `failed` results only |
-| `results/blocked-no-escalation` | 1 | **Planned.** A `blocked` result names no open Tester-raised Escalation of the feature | Raise it with `continuum tester escalate` first |
-| `results/wrong-target` | 1 | **Planned.** The target branch is not `dev/<feature>` of this feature | Run against the DEV's branch |
+| `results/case-missing` | 1 | A case of the Test Spec has no result | Report every case once |
+| `results/case-unknown` | 1 | A result names a case that is not in the Test Spec, or a case twice | Report only the spec's cases, once each |
+| `results/defect-mismatch` | 1 | A `failed` result has no `defect`, or another outcome has one | Describe the failure on `failed` results only |
+| `results/blocked-no-escalation` | 1 | A `blocked` result names no open Tester-raised Escalation of the feature | Raise it with `continuum tester escalate` first |
+| `results/wrong-target` | 1 | The target branch is not `dev/<feature>` of this feature | Run against the DEV's branch |
 
 ### Hook: the Tester-test guard (Phase 5)
 
