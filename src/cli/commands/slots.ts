@@ -2,8 +2,8 @@ import { configPath, repoRelative } from "../../io/layout.ts";
 import { findRepoRoot } from "../../io/repo-root.ts";
 import type { RepoError } from "../../io/listing.ts";
 import { readYamlFile } from "../../io/yaml.ts";
-import type { SlotBindings, SlotName } from "../../schemas/config.ts";
-import { Config, SLOT_NAMES } from "../../schemas/config.ts";
+import type { DevSlotName, SlotBindings, SlotName } from "../../schemas/config.ts";
+import { Config, DEV_SLOT_NAMES, SLOT_NAMES } from "../../schemas/config.ts";
 import type { CliContext } from "../context.ts";
 import { EXIT_INVALID_FILES, EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
 import {
@@ -15,7 +15,8 @@ import {
   writeUsageError,
 } from "../output.ts";
 
-// `continuum slots [--json]` (F2, F6): which skill serves each Slot of the BA Workflow. A Slot
+// `continuum slots [--json]` (F2, F6): which skill serves each Slot of the BA Workflow, then of
+// the DEV Workflow (`plan`, `implement`, Phase 5). A Slot
 // bound in `config.yaml` shows its team skill; an unbound one shows its Base Skill. The Workflow
 // Skill reads this output and never `config.yaml` itself. Reads only `config.yaml`.
 
@@ -26,20 +27,22 @@ export interface SlotsOptions {
 type SlotSource = "team" | "base";
 
 export interface SlotEntry {
-  readonly slot: SlotName;
+  readonly slot: SlotName | DevSlotName;
   readonly skill: string;
   readonly source: SlotSource;
 }
 
-const BASE_SKILLS: Readonly<Record<SlotName, string>> = {
+const BASE_SKILLS: Readonly<Record<SlotName | DevSlotName, string>> = {
   elicit: "continuum-elicit",
   decompose: "continuum-decompose",
   "resolve-review": "continuum-resolve-review",
+  plan: "continuum-plan",
+  implement: "continuum-implement",
 };
 
-/** The three Slots in fixed order, each with its team binding or its Base Skill. */
+/** The BA Slots, then the DEV Slots, in fixed order, each with its team binding or Base Skill. */
 export function resolveSlots(bindings: SlotBindings = {}): SlotEntry[] {
-  return SLOT_NAMES.map((slot) => {
+  return [...SLOT_NAMES, ...DEV_SLOT_NAMES].map((slot) => {
     const bound = bindings[slot];
     return bound === undefined
       ? { slot, skill: BASE_SKILLS[slot], source: "base" }

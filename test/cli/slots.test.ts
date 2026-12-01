@@ -47,6 +47,8 @@ describe("continuum slots --json", () => {
           { slot: "elicit", skill: "continuum-elicit", source: "base" },
           { slot: "decompose", skill: "continuum-decompose", source: "base" },
           { slot: "resolve-review", skill: "continuum-resolve-review", source: "base" },
+          { slot: "plan", skill: "continuum-plan", source: "base" },
+          { slot: "implement", skill: "continuum-implement", source: "base" },
         ],
       },
       errors: [],
@@ -62,6 +64,8 @@ describe("continuum slots --json", () => {
       { slot: "elicit", skill: "speckit-clarify", source: "team" },
       { slot: "decompose", skill: "continuum-decompose", source: "base" },
       { slot: "resolve-review", skill: "continuum-resolve-review", source: "base" },
+      { slot: "plan", skill: "continuum-plan", source: "base" },
+      { slot: "implement", skill: "continuum-implement", source: "base" },
     ]);
   });
 
@@ -75,6 +79,8 @@ describe("continuum slots --json", () => {
       ["elicit", "team"],
       ["decompose", "team"],
       ["resolve-review", "team"],
+      ["plan", "base"],
+      ["implement", "base"],
     ]);
   });
 
@@ -122,7 +128,9 @@ describe("continuum slots (text)", () => {
       stdout:
         "elicit: speckit-clarify (team)\n" +
         "decompose: continuum-decompose (base)\n" +
-        "resolve-review: continuum-resolve-review (base)\n",
+        "resolve-review: continuum-resolve-review (base)\n" +
+        "plan: continuum-plan (base)\n" +
+        "implement: continuum-implement (base)\n",
       stderr: "",
     });
   });
@@ -136,6 +144,27 @@ describe("continuum slots (text)", () => {
 
     expect(result.exitCode).toBe(2);
     expect(result.stdout).toContain("schema/invalid");
+  });
+});
+
+describe("continuum slots DEV Slots", () => {
+  test("a team binding replaces the plan and implement Slots only", async () => {
+    const root = await repos.create({
+      [CONFIG]: "schemaVersion: 1\nlanguage: vi\nslots:\n  plan: my-plan\n  implement: my-impl\n",
+    });
+
+    const result = await slots(root, "--json");
+
+    const entries = envelopeOf(result.stdout).data.slots as { slot: string; skill: string }[];
+    expect(entries.slice(3)).toEqual([
+      { slot: "plan", skill: "my-plan", source: "team" },
+      { slot: "implement", skill: "my-impl", source: "team" },
+    ]);
+    expect(entries.slice(0, 3).map((e) => e.skill)).toEqual([
+      "continuum-elicit",
+      "continuum-decompose",
+      "continuum-resolve-review",
+    ]);
   });
 });
 

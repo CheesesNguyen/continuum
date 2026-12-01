@@ -978,12 +978,14 @@ The Readiness Gate checks form, not meaning. It runs only on a feature whose fil
 
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
-| `dev/no-version` | 3 | **Planned.** `dev start` on a feature with no published Contract Version on the base branch | Wait for the BA's handoff, then sync |
+| `dev/no-version` | 3 | `dev start` on a feature with no published Contract Version on the base branch | Wait for the BA's handoff, then sync |
+| `dev/no-state` | 3 | `dev plan` or `dev resume` on a feature with no `state/dev.yaml` | Run `continuum dev start` first |
+| `dev/wrong-step` | 3 | `dev plan` while the Workflow is not at `plan`, or `dev resume` while it is not at `escalated` | Check the Step with `continuum dev start <feature>` |
 | `dev/ac-uncovered` | 1 | An AC of the Contract Version is in no phase of the plan | Add the AC to a phase |
 | `dev/ac-unknown` | 1 | A phase names an AC the Contract Version does not have | Remove it or correct the ID |
 | `dev/phase-empty` | 1 | A phase lists no AC | Give it an AC or remove it |
 | `dev/phase-duplicate` | 1 | A phase ID, or an AC, is listed twice | List each phase and each AC once |
-| `dev/escalation-unanswered` | 1 | **Planned.** `dev resume` found an open Escalation with no Decision that names it in `answers`; nothing was written | Wait for the BA's answer to reach the base branch, then sync |
+| `dev/escalation-unanswered` | 1 | `dev resume` found an open Escalation with no Decision that names it in `answers`; nothing was written | Wait for the BA's answer to reach the base branch, then sync |
 
 ### Escalation: answers (Phase 5)
 

@@ -6,9 +6,6 @@ import { captureOutput } from "../helpers/capture.ts";
 // tasks (P5-09..P5-12): until then each exits 3 with the rule `usage/not-built`.
 
 const COMMANDS: readonly (readonly [string, readonly string[]])[] = [
-  ["dev start", ["dev", "start", "demo"]],
-  ["dev plan", ["dev", "plan", "demo", "--input", "plan.yaml"]],
-  ["dev resume", ["dev", "resume", "demo"]],
   ["gate brief", ["gate", "brief", "demo"]],
   ["gate record", ["gate", "record", "demo", "--input", "findings.yaml"]],
   ["escalation answer", ["escalation", "answer", "demo", "ESC-0a1b", "--input", "d.yaml"]],
