@@ -1,0 +1,52 @@
+{
+  "read": {
+    "operation": "read",
+    "restrictions": {
+      "user": {
+        "results": [],
+        "start": 0,
+        "limit": 200,
+        "size": 0
+      },
+      "group": {
+        "results": [],
+        "start": 0,
+        "limit": 200,
+        "size": 0
+      }
+    },
+    "_links": {
+      "self": "https://confluence.example.invalid/rest/api/content/700100/restriction/byOperation/read"
+    }
+  },
+  "update": {
+    "operation": "update",
+    "restrictions": {
+      "user": {
+        "results": [
+          {
+            "type": "known",
+            "username": "ba.person",
+            "userKey": "8a7f00000000900000000000000000",
+            "displayName": "Bao An (BA)"
+          }
+        ],
+        "start": 0,
+        "limit": 200,
+        "size": 1
+      },
+      "group": {
+        "results": [],
+        "start": 0,
+        "limit": 200,
+        "size": 0
+      }
+    },
+    "_links": {
+      "self": "https://confluence.example.invalid/rest/api/content/700100/restriction/byOperation/update"
+    }
+  },
+  "_links": {
+    "self": "https://confluence.example.invalid/rest/api/content/700100/restriction/byOperation"
+  }
+}

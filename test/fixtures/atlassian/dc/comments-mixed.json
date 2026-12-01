@@ -1,0 +1,467 @@
+{
+  "results": [
+    {
+      "id": "800010",
+      "type": "comment",
+      "status": "current",
+      "title": "Re: Checkout contract",
+      "body": {
+        "storage": {
+          "value": "<p>Is the retry limit in REQ-002 three or five?</p>",
+          "representation": "storage",
+          "_expandable": {
+            "content": "/rest/api/content/800010"
+          }
+        },
+        "_expandable": {
+          "editor": "",
+          "view": "",
+          "export_view": "",
+          "styled_view": "",
+          "anonymous_export_view": ""
+        }
+      },
+      "version": {
+        "by": {
+          "type": "known",
+          "username": "reviewer.one",
+          "userKey": "8a7f000000001200000000000000000",
+          "profilePicture": {
+            "path": "/images/icons/profilepics/default.svg",
+            "width": 48,
+            "height": 48,
+            "isDefault": true
+          },
+          "displayName": "Reviewer One"
+        },
+        "when": "2026-03-11T10:00:00.000Z",
+        "number": 1,
+        "minorEdit": false,
+        "hidden": false,
+        "_expandable": {
+          "content": "/rest/api/content/800010"
+        }
+      },
+      "history": {
+        "latest": true,
+        "createdBy": {
+          "type": "known",
+          "username": "reviewer.one",
+          "userKey": "8a7f000000001200000000000000000",
+          "profilePicture": {
+            "path": "/images/icons/profilepics/default.svg",
+            "width": 48,
+            "height": 48,
+            "isDefault": true
+          },
+          "displayName": "Reviewer One"
+        },
+        "createdDate": "2026-03-11T10:00:00.000Z",
+        "_expandable": {
+          "lastUpdated": "",
+          "previousVersion": "",
+          "contributors": "",
+          "nextVersion": ""
+        }
+      },
+      "extensions": {
+        "location": "footer"
+      },
+      "container": {
+        "id": "700100",
+        "type": "page",
+        "status": "current",
+        "title": "Checkout contract v3"
+      },
+      "ancestors": [],
+      "_expandable": {
+        "space": "/rest/api/space/CNTM"
+      },
+      "_links": {
+        "webui": "/spaces/CNTM/pages/700100/Checkout+contract+v3?focusedCommentId=800010",
+        "self": "https://confluence.example.invalid/rest/api/content/800010"
+      }
+    },
+    {
+      "id": "800011",
+      "type": "comment",
+      "status": "current",
+      "title": "Re: Checkout contract",
+      "body": {
+        "storage": {
+          "value": "<p>Three. I will add it to the criterion.</p>",
+          "representation": "storage",
+          "_expandable": {
+            "content": "/rest/api/content/800011"
+          }
+        },
+        "_expandable": {
+          "editor": "",
+          "view": "",
+          "export_view": "",
+          "styled_view": "",
+          "anonymous_export_view": ""
+        }
+      },
+      "version": {
+        "by": {
+          "type": "known",
+          "username": "ba.person",
+          "userKey": "8a7f00000000900000000000000000",
+          "profilePicture": {
+            "path": "/images/icons/profilepics/default.svg",
+            "width": 48,
+            "height": 48,
+            "isDefault": true
+          },
+          "displayName": "Bao An (BA)"
+        },
+        "when": "2026-03-11T10:20:00.000Z",
+        "number": 1,
+        "minorEdit": false,
+        "hidden": false,
+        "_expandable": {
+          "content": "/rest/api/content/800011"
+        }
+      },
+      "history": {
+        "latest": true,
+        "createdBy": {
+          "type": "known",
+          "username": "ba.person",
+          "userKey": "8a7f00000000900000000000000000",
+          "profilePicture": {
+            "path": "/images/icons/profilepics/default.svg",
+            "width": 48,
+            "height": 48,
+            "isDefault": true
+          },
+          "displayName": "Bao An (BA)"
+        },
+        "createdDate": "2026-03-11T10:20:00.000Z",
+        "_expandable": {
+          "lastUpdated": "",
+          "previousVersion": "",
+          "contributors": "",
+          "nextVersion": ""
+        }
+      },
+      "extensions": {
+        "location": "footer"
+      },
+      "container": {
+        "id": "800010",
+        "type": "comment",
+        "status": "current"
+      },
+      "ancestors": [
+        {
+          "id": "800010",
+          "type": "comment",
+          "status": "current"
+        }
+      ],
+      "_expandable": {
+        "space": "/rest/api/space/CNTM"
+      },
+      "_links": {
+        "webui": "/spaces/CNTM/pages/700100/Checkout+contract+v3?focusedCommentId=800011",
+        "self": "https://confluence.example.invalid/rest/api/content/800011"
+      }
+    },
+    {
+      "id": "800012",
+      "type": "comment",
+      "status": "current",
+      "title": "Re: Checkout contract",
+      "body": {
+        "storage": {
+          "value": "<p>This wording is ambiguous.</p>",
+          "representation": "storage",
+          "_expandable": {
+            "content": "/rest/api/content/800012"
+          }
+        },
+        "_expandable": {
+          "editor": "",
+          "view": "",
+          "export_view": "",
+          "styled_view": "",
+          "anonymous_export_view": ""
+        }
+      },
+      "version": {
+        "by": {
+          "type": "known",
+          "username": "reviewer.two",
+          "userKey": "8a7f000000001200000000000000000",
+          "profilePicture": {
+            "path": "/images/icons/profilepics/default.svg",
+            "width": 48,
+            "height": 48,
+            "isDefault": true
+          },
+          "displayName": "Reviewer Two"
+        },
+        "when": "2026-03-11T11:00:00.000Z",
+        "number": 1,
+        "minorEdit": false,
+        "hidden": false,
+        "_expandable": {
+          "content": "/rest/api/content/800012"
+        }
+      },
+      "history": {
+        "latest": true,
+        "createdBy": {
+          "type": "known",
+          "username": "reviewer.two",
+          "userKey": "8a7f000000001200000000000000000",
+          "profilePicture": {
+            "path": "/images/icons/profilepics/default.svg",
+            "width": 48,
+            "height": 48,
+            "isDefault": true
+          },
+          "displayName": "Reviewer Two"
+        },
+        "createdDate": "2026-03-11T11:00:00.000Z",
+        "_expandable": {
+          "lastUpdated": "",
+          "previousVersion": "",
+          "contributors": "",
+          "nextVersion": ""
+        }
+      },
+      "extensions": {
+        "location": "inline",
+        "inlineProperties": {
+          "markerRef": "9f1c0a52-0000-4000-8000-000000000001",
+          "originalSelection": "the system shall retry"
+        },
+        "resolution": {
+          "status": "open",
+          "lastModifier": {
+            "type": "known",
+            "username": "reviewer.one",
+            "userKey": "8a7f000000001200000000000000000",
+            "profilePicture": {
+              "path": "/images/icons/profilepics/default.svg",
+              "width": 48,
+              "height": 48,
+              "isDefault": true
+            },
+            "displayName": "Reviewer One"
+          },
+          "lastModifiedDate": "2026-03-11T11:00:00.000Z"
+        }
+      },
+      "container": {
+        "id": "700100",
+        "type": "page",
+        "status": "current",
+        "title": "Checkout contract v3"
+      },
+      "ancestors": [],
+      "_expandable": {
+        "space": "/rest/api/space/CNTM"
+      },
+      "_links": {
+        "webui": "/spaces/CNTM/pages/700100/Checkout+contract+v3?focusedCommentId=800012",
+        "self": "https://confluence.example.invalid/rest/api/content/800012"
+      }
+    },
+    {
+      "id": "800013",
+      "type": "comment",
+      "status": "current",
+      "title": "Re: Checkout contract",
+      "body": {
+        "storage": {
+          "value": "<p>Fixed in v3.</p>",
+          "representation": "storage",
+          "_expandable": {
+            "content": "/rest/api/content/800013"
+          }
+        },
+        "_expandable": {
+          "editor": "",
+          "view": "",
+          "export_view": "",
+          "styled_view": "",
+          "anonymous_export_view": ""
+        }
+      },
+      "version": {
+        "by": {
+          "type": "known",
+          "username": "reviewer.one",
+          "userKey": "8a7f000000001200000000000000000",
+          "profilePicture": {
+            "path": "/images/icons/profilepics/default.svg",
+            "width": 48,
+            "height": 48,
+            "isDefault": true
+          },
+          "displayName": "Reviewer One"
+        },
+        "when": "2026-03-11T11:05:00.000Z",
+        "number": 1,
+        "minorEdit": false,
+        "hidden": false,
+        "_expandable": {
+          "content": "/rest/api/content/800013"
+        }
+      },
+      "history": {
+        "latest": true,
+        "createdBy": {
+          "type": "known",
+          "username": "reviewer.one",
+          "userKey": "8a7f000000001200000000000000000",
+          "profilePicture": {
+            "path": "/images/icons/profilepics/default.svg",
+            "width": 48,
+            "height": 48,
+            "isDefault": true
+          },
+          "displayName": "Reviewer One"
+        },
+        "createdDate": "2026-03-11T11:05:00.000Z",
+        "_expandable": {
+          "lastUpdated": "",
+          "previousVersion": "",
+          "contributors": "",
+          "nextVersion": ""
+        }
+      },
+      "extensions": {
+        "location": "inline",
+        "inlineProperties": {
+          "markerRef": "9f1c0a52-0000-4000-8000-000000000002",
+          "originalSelection": "within 5 seconds"
+        },
+        "resolution": {
+          "status": "resolved",
+          "lastModifier": {
+            "type": "known",
+            "username": "reviewer.one",
+            "userKey": "8a7f000000001200000000000000000",
+            "profilePicture": {
+              "path": "/images/icons/profilepics/default.svg",
+              "width": 48,
+              "height": 48,
+              "isDefault": true
+            },
+            "displayName": "Reviewer One"
+          },
+          "lastModifiedDate": "2026-03-11T11:05:00.000Z"
+        }
+      },
+      "container": {
+        "id": "700100",
+        "type": "page",
+        "status": "current",
+        "title": "Checkout contract v3"
+      },
+      "ancestors": [],
+      "_expandable": {
+        "space": "/rest/api/space/CNTM"
+      },
+      "_links": {
+        "webui": "/spaces/CNTM/pages/700100/Checkout+contract+v3?focusedCommentId=800013",
+        "self": "https://confluence.example.invalid/rest/api/content/800013"
+      }
+    },
+    {
+      "id": "800014",
+      "type": "comment",
+      "status": "current",
+      "title": "Re: Checkout contract",
+      "body": {
+        "storage": {
+          "value": "<p>continuum sign-off checkout v3 sha256:0123456789abcdef</p>",
+          "representation": "storage",
+          "_expandable": {
+            "content": "/rest/api/content/800014"
+          }
+        },
+        "_expandable": {
+          "editor": "",
+          "view": "",
+          "export_view": "",
+          "styled_view": "",
+          "anonymous_export_view": ""
+        }
+      },
+      "version": {
+        "by": {
+          "type": "known",
+          "username": "reviewer.one",
+          "userKey": "8a7f000000001200000000000000000",
+          "profilePicture": {
+            "path": "/images/icons/profilepics/default.svg",
+            "width": 48,
+            "height": 48,
+            "isDefault": true
+          },
+          "displayName": "Reviewer One"
+        },
+        "when": "2026-03-11T12:00:00.000Z",
+        "number": 1,
+        "minorEdit": false,
+        "hidden": false,
+        "_expandable": {
+          "content": "/rest/api/content/800014"
+        }
+      },
+      "history": {
+        "latest": true,
+        "createdBy": {
+          "type": "known",
+          "username": "reviewer.one",
+          "userKey": "8a7f000000001200000000000000000",
+          "profilePicture": {
+            "path": "/images/icons/profilepics/default.svg",
+            "width": 48,
+            "height": 48,
+            "isDefault": true
+          },
+          "displayName": "Reviewer One"
+        },
+        "createdDate": "2026-03-11T12:00:00.000Z",
+        "_expandable": {
+          "lastUpdated": "",
+          "previousVersion": "",
+          "contributors": "",
+          "nextVersion": ""
+        }
+      },
+      "extensions": {
+        "location": "footer"
+      },
+      "container": {
+        "id": "700100",
+        "type": "page",
+        "status": "current",
+        "title": "Checkout contract v3"
+      },
+      "ancestors": [],
+      "_expandable": {
+        "space": "/rest/api/space/CNTM"
+      },
+      "_links": {
+        "webui": "/spaces/CNTM/pages/700100/Checkout+contract+v3?focusedCommentId=800014",
+        "self": "https://confluence.example.invalid/rest/api/content/800014"
+      }
+    }
+  ],
+  "start": 0,
+  "limit": 25,
+  "size": 5,
+  "_links": {
+    "self": "https://confluence.example.invalid/rest/api/content/700100/child/comment",
+    "base": "https://confluence.example.invalid",
+    "context": ""
+  }
+}
