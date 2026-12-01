@@ -8,7 +8,8 @@
 #   vars.JIRA_BASE_URL            such as https://jira.example.invalid (Data Center)
 #   secrets.CONFLUENCE_TOKEN      a read-only Confluence service token that no agent holds
 #   secrets.JIRA_TOKEN            a Jira service token allowed to transition the stories
-# Branch protection on the default branch requires the check `continuum/contract-ready`.
+# Branch protection on the default branch requires the check `continuum/contract-ready`, and the
+# repo allows auto-merge.
 #
 # Trust (review M1). The BA's agent writes the pull request branch, so nothing trusted comes from
 # it. The reviewer list and the review config are read from the base commit
@@ -16,8 +17,26 @@
 # runs from the base commit too. The PR head is checked out only as data that `continuum` reads.
 # A PR that changes requiredReviewers, tieBreaker or review together with a Contract Version is
 # refused (ready/config-changed): a reviewer-list change goes in its own PR, merged by a DEV.
-# The event is `pull_request`, never `pull_request_target`. Protect `.github/` with CODEOWNERS, so
-# that no PR can change this file and be merged without a DEV.
+# Every changed-files list is taken with --no-renames, so a file moved into .continuum/ from
+# outside still shows its old path and fails the scope check (review H2).
+# The event is `pull_request`, never `pull_request_target`. On `pull_request`, GitHub runs the
+# workflow file of the PR itself, so a PR that edits this file runs its edited copy with the
+# secrets. CODEOWNERS does not stop that run. Block it: a push ruleset that refuses `.github/**`
+# changes from the BA's account, or the two secrets in a GitHub Environment whose deployments a
+# DEV approves.
+#
+# Who does what after the PR is opened (review M3):
+#   1. Auto-merge. The BA's Workflow Skill turns it on once, with the handoff plan's merge step
+#      (`gh pr merge <number> --auto --merge`, the `git.merge-auto` op), or a DEV clicks "Enable
+#      auto-merge" on the PR. This workflow never does: its token is read-only. GitHub merges
+#      only when `continuum/contract-ready` passes.
+#   2. Re-running the check. A Sign-off is a Confluence comment, which starts no GitHub event, so
+#      the check stays red after the last reviewer signs until it runs again. The BA (or the BA's
+#      agent, `gh run rerun <run id>`) or a DEV re-runs the PR's `continuum/contract-ready` job
+#      once every Required Reviewer has signed. To see first whether a re-run will pass, start
+#      this workflow by hand (`gh workflow run continuum-handoff.yml -f pr=<number>`): the same
+#      job re-checks that PR, read-only, with the same base-SHA reads. A manual run's check is
+#      attached to the default branch commit, not to the PR, so it never turns the PR green.
 
 name: continuum-handoff
 
@@ -27,6 +46,12 @@ on:
   push:
     branches: [main, master]
     paths: [".continuum/**"]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "The number of the open .continuum/ pull request to re-check"
+        required: true
+        type: number
 
 permissions:
   contents: read
@@ -35,22 +60,61 @@ jobs:
   contract-ready:
     # The required status check. A PR that also touches anything outside .continuum/ fails it
     # (handoff/out-of-scope), so the handoff never merges code.
+    # A manual run (workflow_dispatch) re-checks one PR; it reads the PR's SHAs with a read-only
+    # token and then runs exactly the same steps.
     name: continuum/contract-ready
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     env:
-      BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
       CONTINUUM_BINARY_URL: ${{ vars.CONTINUUM_BINARY_URL }}
       CONTINUUM_BINARY_SHA256: ${{ vars.CONTINUUM_BINARY_SHA256 }}
       CONFLUENCE_BASE_URL: ${{ vars.CONFLUENCE_BASE_URL }}
     steps:
+      - name: Read the PR's base and head SHAs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            printf 'BASE_SHA=%s\nHEAD_SHA=%s\n' "$EVENT_BASE_SHA" "$EVENT_HEAD_SHA" > "$RUNNER_TEMP/shas.env"
+          else
+            if ! [[ "$PR_NUMBER" =~ ^[1-9][0-9]{0,9}$ ]]; then
+              echo "pr must be a pull request number" >&2
+              exit 3
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"
+            state=$(jq -r '.state' "$RUNNER_TEMP/pr.json")
+            if [ "$state" != "open" ]; then
+              echo "pull request $PR_NUMBER is $state, not open" >&2
+              exit 1
+            fi
+            jq -r '"BASE_SHA=\(.base.sha)\nHEAD_SHA=\(.head.sha)"' "$RUNNER_TEMP/pr.json" > "$RUNNER_TEMP/shas.env"
+          fi
+          if [ "$(grep -cE '^(BASE|HEAD)_SHA=[0-9a-f]{40}$' "$RUNNER_TEMP/shas.env")" -ne 2 ]; then
+            echo "could not read the pull request's base and head SHAs" >&2
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/shas.env" >> "$GITHUB_ENV"
+
       - name: Check out the PR head as data
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || format('refs/pull/{0}/head', inputs.pr) }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Check that the checkout is the PR head
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
 
       - name: Install continuum
         shell: bash
@@ -69,7 +133,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/trusted"
           git show "$BASE_SHA:.continuum/config.yaml" > "$RUNNER_TEMP/trusted/config.yaml"
           git show "$BASE_SHA:.github/continuum/fetch-comments.sh" > "$RUNNER_TEMP/trusted/fetch-comments.sh"
-          git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
+          git diff --no-renames --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
 
       - name: Fetch the Sign-off evidence and decide Contract Ready
         shell: bash
@@ -77,13 +141,22 @@ jobs:
           CONFLUENCE_TOKEN: ${{ secrets.CONFLUENCE_TOKEN }}
         run: |
           set -euo pipefail
-          features=$(sed -n 's#^\.continuum/features/\([a-z0-9-]*\)/.*#\1#p' "$RUNNER_TEMP/changed-files.txt" | sort -u)
+          # The PR head is data: its review.yaml must be a regular file, not a symlink (review L2).
+          page_id_of() {
+            local state=".continuum/features/$1/state/review.yaml"
+            if [ -L "$state" ] || [ ! -f "$state" ]; then
+              echo "$state: not a regular file; continuum reads only regular files" >&2
+              return 1
+            fi
+            yq -r '.pageId' "$state"
+          }
+          features=$(sed -n 's#^\.continuum/features/\([a-z0-9][a-z0-9-]*\)/.*#\1#p' "$RUNNER_TEMP/changed-files.txt" | sort -u)
           if [ -z "$features" ]; then
             echo "no feature changed in this pull request: a DEV reviews and merges it by hand" >&2
             exit 1
           fi
           for feature in $features; do
-            page_id=$(yq -r '.pageId' ".continuum/features/$feature/state/review.yaml")
+            page_id=$(page_id_of "$feature")
             evidence="$RUNNER_TEMP/evidence/$feature"
             bash "$RUNNER_TEMP/trusted/fetch-comments.sh" "$CONFLUENCE_BASE_URL" "$page_id" "$evidence"
             continuum ready "$feature" --evidence "$evidence" --trusted-config "$RUNNER_TEMP/trusted/config.yaml"
@@ -106,7 +179,7 @@ jobs:
       JIRA_BASE_URL: ${{ vars.JIRA_BASE_URL }}
     steps:
       - name: Check out the default branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -128,7 +201,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/trusted"
           git show "$BEFORE_SHA:.continuum/config.yaml" > "$RUNNER_TEMP/trusted/config.yaml"
           git show "$BEFORE_SHA:.github/continuum/fetch-comments.sh" > "$RUNNER_TEMP/trusted/fetch-comments.sh"
-          git diff --name-only "$BEFORE_SHA...$AFTER_SHA" > "$RUNNER_TEMP/changed-files.txt"
+          git diff --no-renames --name-only "$BEFORE_SHA...$AFTER_SHA" > "$RUNNER_TEMP/changed-files.txt"
 
       - name: Plan the handoff and transition the Jira stories
         shell: bash
@@ -142,11 +215,30 @@ jobs:
               --header @<(printf 'Authorization: Bearer %s\n' "$JIRA_TOKEN") \
               --header 'Content-Type: application/json' "$@"
           }
-          features=$(sed -n 's#^\.continuum/features/\([a-z0-9-]*\)/.*#\1#p' "$RUNNER_TEMP/changed-files.txt" | sort -u)
+          # One transition ID for the configured name, or a clear refusal (review L3).
+          transition_id() {
+            local ids count
+            ids=$(jq -r --arg name "$1" '.transitions[] | select(.name == $name) | .id')
+            count=$(grep -c . <<< "$ids" || true)
+            if [ "$count" -ne 1 ]; then
+              echo "$2: $count transitions named \"$1\" from its current status; expected exactly one" >&2
+              return 1
+            fi
+            printf '%s\n' "$ids"
+          }
+          # review.yaml must be a regular file, not a symlink (review L2).
+          page_id_of() {
+            local state=".continuum/features/$1/state/review.yaml"
+            if [ -L "$state" ] || [ ! -f "$state" ]; then
+              echo "$state: not a regular file; continuum reads only regular files" >&2
+              return 1
+            fi
+            yq -r '.pageId' "$state"
+          }
+          features=$(sed -n 's#^\.continuum/features/\([a-z0-9][a-z0-9-]*\)/.*#\1#p' "$RUNNER_TEMP/changed-files.txt" | sort -u)
           for feature in $features; do
-            state=".continuum/features/$feature/state/review.yaml"
-            [ -f "$state" ] || continue
-            page_id=$(yq -r '.pageId' "$state")
+            [ -e ".continuum/features/$feature/state/review.yaml" ] || continue
+            page_id=$(page_id_of "$feature")
             evidence="$RUNNER_TEMP/evidence/$feature"
             bash "$RUNNER_TEMP/trusted/fetch-comments.sh" "$CONFLUENCE_BASE_URL" "$page_id" "$evidence"
             if ! continuum handoff plan "$feature" --evidence "$evidence" --trusted-config "$RUNNER_TEMP/trusted/config.yaml" --json > "$RUNNER_TEMP/plan.json"; then
@@ -159,11 +251,7 @@ jobs:
                 key=$(jq -r '.issueKey' <<< "$step")
                 name=$(jq -r '.transition' <<< "$step")
                 transitions="$JIRA_BASE_URL/rest/api/2/issue/$key/transitions"
-                id=$(jira "$transitions" | jq -r --arg name "$name" '.transitions[] | select(.name == $name) | .id')
-                if [ -z "$id" ]; then
-                  echo "$key: no transition named \"$name\" from its current status" >&2
-                  exit 1
-                fi
+                id=$(jira "$transitions" | transition_id "$name" "$key")
                 jira --request POST --data "$(jq -cn --arg id "$id" '{transition: {id: $id}}')" "$transitions"
                 echo "$key: moved by \"$name\""
               done
