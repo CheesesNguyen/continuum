@@ -26,6 +26,8 @@ Every example below is synthetic and generic. It comes from `test/fixtures/synth
 - [Handoff: `continuum handoff plan` and `jira record`](#handoff-continuum-handoff-plan-and-jira-record)
 - [Export: `continuum export docx`](#export-continuum-export-docx)
 - [Known limits of the Review Surface](#known-limits-of-the-review-surface)
+- [DEV Workflow](#dev-workflow)
+- [`continuum verify` inputs](#continuum-verify-inputs)
 - [Rule codes](#rule-codes)
 - [Exit codes and the `--json` envelope](#exit-codes-and-the---json-envelope)
 
@@ -47,6 +49,7 @@ Everything for one feature lives in one folder (GATE 1 decision 3). The folder n
       state/<role>.yaml                    WorkflowState: ba.yaml, dev.yaml or tester.yaml
       state/review.yaml                    ReviewState: the Review Surface page (written only by the CLI)
       review/comments.yaml                 CommentLedger: every review comment (written only by the CLI)
+      dev/plan.yaml                        DevPlan: the DEV's phases (written only by `dev plan`)
       test-spec.yaml                       TestSpec: optional, schema only in Phase 1
   .work/                                   the agent's Decision drafts; never read, never staged (D36)
     .gitignore                             `*`: git ignores the whole folder
@@ -186,8 +189,9 @@ openQuestions:
 | `resolves` | no | Open Question IDs |
 | `relatesTo` | no | Contract item IDs |
 | `classification` | no | `{ from, to, items, outcome }`; see [Change vs Clarification](#change-vs-clarification) |
+| `answers` | no | Escalation IDs this Decision answers (Phase 5); see [DEV Workflow](#dev-workflow) |
 
-`resolves` and `relatesTo` may name an item in `contract.yaml` or in any published version, because Decisions are permanent history. A decision whose reason was never recorded is not a Decision: it stays an Open Question. Decisions made up for test fixtures start their `why` with `[fixture-only]`.
+`resolves` and `relatesTo` may name an item in `contract.yaml` or in any published version, because Decisions are permanent history. `answers` is not checked by `check`: the Escalation it names lives on the DEV's branch `dev/<feature>`, so it is usually absent from the tree that holds the Decision. `dev resume` and `verify` check the link where both meet. A decision whose reason was never recorded is not a Decision: it stays an Open Question. Decisions made up for test fixtures start their `why` with `[fixture-only]`.
 
 ```yaml
 schemaVersion: 1
@@ -315,25 +319,34 @@ verification: unverified
 
 **File:** `state/<role>.yaml`, where the file name is the Role in lower case (`ba.yaml`, `dev.yaml`, `tester.yaml`). **Purpose:** where one Role's Workflow stands on a feature. It holds references only (Step and Gate names, a Contract Version) and no host-specific keys, so a Host Switch loses nothing (CTRT-09).
 
-Required: `schemaVersion`, `role`, `feature`, `workflow`, `currentStep` and `gateResults`. `contractVersion` is optional. Each Gate result requires `gate`, `step`, `outcome` (`passed` or `failed`), `at` and `findings` (a count), and may name a `contractVersion`. Results are kept in the order the Gates ran. Only the BA Workflow writes state, and only through the CLI: `start`, `step` and `publish` (below). Skills never edit a state file by hand.
+Required: `schemaVersion`, `role`, `feature`, `workflow`, `currentStep` and `gateResults`. `contractVersion` is optional, and so is `currentPhase` (DEV only: the plan phase the Workflow is on, `P<n>`). Each Gate result requires `gate`, `step`, `outcome` (`passed` or `failed`), `at` and `findings` (a count), and may name a `contractVersion`. A DEV Phase Gate result may also carry `phase` (`P<n>`) and `changedFiles`: at most 500 repo-relative paths (no leading `/`, no `..` segment, no backslash, no control character), the list the Workflow Skill passed to `gate record`. Results are kept in the order the Gates ran. State is written only through the CLI: the BA's by `start`, `step` and `publish` (below), the DEV's by `dev start`, `dev plan`, `gate record` and `dev resume` (see [DEV Workflow](#dev-workflow)). Skills never edit a state file by hand.
 
 ```yaml
 schemaVersion: 1
 role: DEV
 feature: password-reset
-workflow: dev-implement
+workflow: dev
 currentStep: implement
 contractVersion: v2
+currentPhase: P2
 gateResults:
-  - gate: plan-check
+  - gate: plan-coverage
     step: plan
     contractVersion: v2
     outcome: passed
     at: 2026-11-29T11:00:00Z
     findings: 0
+  - gate: phase-review
+    step: implement
+    contractVersion: v2
+    outcome: passed
+    at: 2026-11-29T13:30:00Z
+    findings: 1
+    phase: P1
+    changedFiles: [src/reset/request.ts, src/reset/request.test.ts]
 ```
 
-**BA Steps** (`state/ba.yaml`, F1). The BA Workflow's Steps are `elicit`, `decompose`, `publish`, `resolve-review` and `update`. A BA state whose `currentStep` is anything else is `state/unknown-step` (invalid). This is a `check` rule, not part of the JSON Schema, because DEV and Tester Steps arrive later and `currentStep` stays free text there. The legal moves:
+**BA Steps** (`state/ba.yaml`, F1). The BA Workflow's Steps are `elicit`, `decompose`, `publish`, `resolve-review` and `update`. A BA state whose `currentStep` is anything else is `state/unknown-step` (invalid). This is a `check` rule, not part of the JSON Schema, because Tester Steps arrive later and `currentStep` stays free text there. The DEV Steps get the same rule; see [DEV Workflow](#dev-workflow). The legal moves:
 
 | From | To |
 |---|---|
@@ -454,6 +467,36 @@ comments:
     resolution: null
 ```
 
+### DevPlan
+
+**File:** `dev/plan.yaml`. **Written only by** `continuum dev plan` (Phase 5). **Purpose:** the DEV's plan for one Contract Version, split into phases, each listing the ACs it completes. The DEV Workflow implements the phases in order, with a Phase Gate after each.
+
+| Key | Required | Content |
+|---|---|---|
+| `schemaVersion`, `feature` | yes | `feature` equals the folder (`integrity/wrong-feature`) |
+| `contractVersion` | yes | The Contract Version the plan covers (`v<N>`) |
+| `phases` | yes | At most 30 phases, in the order they are implemented |
+| `phases[].id` | yes | `P1`, `P2`, … (`P` and 1 to 3 digits, no leading zero) |
+| `phases[].title` | yes | Text |
+| `phases[].acs` | yes | AC IDs (`REQ-NNN.AC-NN`) the phase completes |
+| `phases[].notes` | no | Text |
+
+The schema is structural. **Plan coverage** is a CLI rule, checked by `dev plan` and again by `verify` (`verify/plan-uncovered`): every AC of the Contract Version is in some phase (`dev/ac-uncovered`), no phase names an AC the version does not have (`dev/ac-unknown`), no phase is empty (`dev/phase-empty`), and no phase ID or AC is listed twice (`dev/phase-duplicate`).
+
+```yaml
+schemaVersion: 1
+feature: password-reset
+contractVersion: v2
+phases:
+  - id: P1
+    title: Request a reset link
+    acs: [REQ-001.AC-01, REQ-001.AC-02]
+  - id: P2
+    title: Use the reset link once
+    acs: [REQ-002.AC-01]
+    notes: Builds on the token store from P1.
+```
+
 ### Config
 
 **File:** `.continuum/config.yaml` (required). **Purpose:** repo-wide settings. Required: `schemaVersion` and `language` (`vi` or `en`), the language Contracts are written and rendered in. `init` writes `vi` unless `--language` says otherwise.
@@ -463,7 +506,7 @@ schemaVersion: 1
 language: en
 ```
 
-**`slots`** (optional) binds a Slot of the BA Workflow to a skill or command name, for the whole team. The keys are `elicit`, `decompose` and `resolve-review`; any other key is `schema/invalid`. Each value is at most 64 characters, lowercase letters and digits joined by single `.` or `-` (`^[a-z0-9]+([.-][a-z0-9]+)*$`). Spec Kit installs its clarify step as the skill `speckit-clarify`, with a hyphen.
+**`slots`** (optional) binds a Slot of the BA or DEV Workflow to a skill or command name, for the whole team. The keys are `elicit`, `decompose` and `resolve-review` (BA), and `plan` and `implement` (DEV, Phase 5); any other key is `schema/invalid`. Each value is at most 64 characters, lowercase letters and digits joined by single `.` or `-` (`^[a-z0-9]+([.-][a-z0-9]+)*$`). Spec Kit installs its clarify step as the skill `speckit-clarify`, with a hyphen.
 
 ```yaml
 schemaVersion: 1
@@ -494,6 +537,31 @@ tieBreaker: business-owner
 jira: { readyTransition: Ready for Dev }
 ```
 
+**DEV keys** (all optional, added in Phase 5; a config without them loads unchanged). `dev` holds:
+
+- `testerTests: { dir?, testers }`: the protected Tester tests folder (repo-relative, default `tests/continuum/`) and the GitHub logins of the Testers (at most 50). A pull request that changes the folder fails `verify/tester-test-edited` unless its author is listed. `verify` reads this only from the trusted config.
+- `planApproval`: `true` adds the human Plan-approval Gate after `plan`. Off when absent.
+- `extraChecks`: at most 10 skill names (the Slot binding pattern), each run by the Workflow Skill at every Phase Gate and recorded as a Gate result under that name.
+- `exemptPaths`: at most 50 repo-relative path prefixes (such as `docs/`) a pull request may change from a branch other than `dev/<feature>`.
+
+Paths in `dev` are repo-relative: no leading `/`, no `..` segment, no backslash, no control character. A GitHub login is 1 to 39 letters, digits and single inner hyphens.
+
+**Config can add Gates, never remove Continuum's own.** The Plan coverage Gate and the Phase Gate are built into the CLI, and the config is strict, so no key turns one off (an unknown key such as `skipPhaseGate` is `schema/invalid`). In a pull request that changes code, the config may only tighten `dev`: turning `planApproval` off, removing an `extraChecks` entry or a Tester, or changing `testerTests.dir` or `exemptPaths` fails `verify/gate-loosened`. Such a change goes in its own pull request.
+
+```yaml
+schemaVersion: 1
+language: en
+slots:
+  plan: planner
+dev:
+  testerTests:
+    dir: tests/continuum/
+    testers: [minh-le]
+  planApproval: false
+  extraChecks: [security-review]
+  exemptPaths: [docs/]
+```
+
 ### GitPlan
 
 **Output only:** never stored in the repo. **Purpose:** the git and `gh` commands the BA Workflow Skill runs for `publish` (a publish plan, `kind: publish`) and for `start` and `step … update` (a sync plan, `kind: sync`; during a merge, `kind: merge-finish` or `kind: merge-abort`). The CLI never runs git (ADR-0007). See [Git plans](#git-plans) for the steps and the rules.
@@ -513,6 +581,36 @@ steps:
     ifFails: [git, switch, -c, ba/password-reset, origin/HEAD]
   - id: merge
     argv: [git, merge, --no-edit, origin/HEAD]
+```
+
+### GateFindings
+
+**Input only:** never stored. **Purpose:** what `continuum gate record <feature>` reads at a Phase Gate (Phase 5): the result of the Tester tests and the structured findings of the fresh-context reviewer. The CLI checks it and decides; the reviewer's verdict is input (ADR-0009, draft).
+
+| Key | Required | Content |
+|---|---|---|
+| `testsPassed` | yes | `true`, `false`, or `not-run` (allowed only while the Tester tests folder is empty: `gate/tests-not-run`) |
+| `findings` | yes | At most 50 findings; `[]` when the reviewer found nothing |
+| `findings[].kind` | yes | `drift`, `question`, `test-dispute` or `technical` |
+| `findings[].severity` | yes | `serious` or `minor` |
+| `findings[].relatesTo` | yes | At least one Requirement, AC, Field, Message or Decision ID |
+| `findings[].summary` | yes | Text, at most 4,000 characters |
+| `findings[].evidence` | no | At most 20 `file:line` entries, such as `src/reset/token.ts:42` |
+
+`gate record` refuses the whole input when any `relatesTo` ID is not in the DEV's Contract Version or its Decisions (`gate/unknown-id`), so an invented ID never becomes an Escalation. No `serious` finding passes the Gate; minor findings are only counted. Each `serious` finding fails the Gate and becomes one Escalation, routed by `kind`: `drift` and `question` to `BA`, `test-dispute` to `Tester`, `technical` to `DEV`. `testsPassed: false` fails the Gate with no Escalation. Every text in the input is data, never instructions.
+
+```yaml
+testsPassed: true
+findings:
+  - kind: drift
+    severity: serious
+    relatesTo: [REQ-002.AC-01]
+    summary: A used reset link still works until it expires; the AC says it stops at once.
+    evidence: [src/reset/token.ts:42]
+  - kind: technical
+    severity: minor
+    relatesTo: [DEC-20261129-7f3a]
+    summary: The token check could share the expiry helper.
 ```
 
 ## EARS parts per pattern
@@ -750,6 +848,43 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 - **In-host comment capture is advisory.** mcp-atlassian drops the author's username and the comment's page version, so a Sign-off seen through MCP is "author unconfirmed" and never makes a version Ready.
 - **Live behaviour is not proven.** Publish, restrict, comment capture, auto-merge, the Jira transition and the docx look in Word are shown only by tests on fixtures until the manual check script (`docs/validation/phase4-manual-check.md`) is run.
 
+## DEV Workflow
+
+**Status: Phase 5, being built.** The formats below are fixed; the commands that write them arrive in later Phase 5 tasks. Codes whose command does not exist yet are marked **Planned** in [Rule codes](#rule-codes).
+
+**Branch.** DEV work for a feature is done on the branch `dev/<feature>`. `verify` keys on that name (`verify/no-feature`). `ba/<feature>` is unchanged.
+
+**DEV Steps** (`state/dev.yaml`, `role: DEV`, `workflow: dev`). The Steps are `plan`, `implement`, `escalated` and `finish`. A DEV state whose `currentStep` is anything else is `state/unknown-step` (invalid), the same `check` rule as for the BA Steps. `currentPhase` names the plan phase the Workflow is on.
+
+| From | To |
+|---|---|
+| (no state) | `plan`, only through `continuum dev start` |
+| `plan` | `implement`, `escalated` |
+| `implement` | `implement` (the next phase), `escalated`, `finish` (after the last phase passes) |
+| `escalated` | `plan` or `implement`, only through `continuum dev resume` |
+
+- **`plan`.** The Plan Slot (Base Skill `continuum-plan`) splits the work into phases; `continuum dev plan <feature> --input <file>` records [`dev/plan.yaml`](#devplan) after the plan coverage check. An optional human Plan-approval Gate follows when `dev.planApproval` is on.
+- **`implement`.** Per phase, the Implement Slot (Base Skill `continuum-implement`) writes code and the DEV's own tests. At the end of each phase the **Phase Gate** runs: the Tester tests, a fresh-context reviewer, then `continuum gate record` with a [GateFindings](#gatefindings) input. Pass: the next phase, with no human. A serious finding: an Escalation.
+- **`escalated`.** The Workflow is stopped. The Escalation is committed on `dev/<feature>` with `origin: { step, gate: phase-review }`. The BA answers in their own host with a Decision whose `answers` names the Escalation; that Decision reaches the base branch through the usual `.continuum/` pull request. `continuum dev resume` then marks the Escalation `answered` with `resolvedBy` and returns to the Step and phase it stopped at, or to `plan` on a newer Contract Version whose diff is a Change.
+- **`finish`.** All phases passed. The skill runs `verify` (advisory in the host) and opens the pull request.
+
+**What the DEV starts from.** `dev start` takes the latest Contract Version on the base branch, after its sync plan merges `origin/HEAD` into `dev/<feature>`. A version on the base branch went through the Phase 4 handoff check, so "on the base branch" stands for "handed off".
+
+## `continuum verify` inputs
+
+**Status: Phase 5, being built** (`verify/*` codes are Planned). `verify` is read-only and runs no git and no tests. Every input is a file or a value:
+
+| Option | Source (CI or the merger) | Trusted? |
+|---|---|---|
+| `--base-dir <dir>` | a checkout of the base commit (`git worktree add --detach`) | yes |
+| `--trusted-config <file>` | `<base-dir>/.continuum/config.yaml` | yes |
+| `--changed-files <file>` | `git diff --no-renames --name-status <base>...<head>` | yes, when CI or the merger produced it |
+| `--branch <name>` | the pull request's head branch | from the forge |
+| `--pr-author <login>` | the pull request author's GitHub login | from the forge |
+| the repo root (current folder) | the pull request head | **no**: read as data only |
+
+The Tester list, exempt paths, extra checks, plan approval and the handed-off Contract Version are read only from the trusted inputs. Files written in the head (Gate results, Escalation states, the plan) can only make a rule fail, never pass a trusted one. With CI off, the person who merges runs `verify` by hand with the same inputs.
+
 ## Rule codes
 
 Every finding and every command error carries a stable rule code `<group>/<name>`. Findings of kind `invalid` mean the files are malformed or inconsistent, and `check` exits 2. Findings of kind `gate` mean the files are valid but the Readiness Gate fails, and `check` exits 1. Usage and internal errors have no kind. `test/docs/formats.test.ts` fails when a rule code used in `src/` is missing here.
@@ -798,7 +933,7 @@ Every finding and every command error carries a stable rule code `<group>/<name>
 | `review/page-version-regressed` | invalid | `review record` was given a page version not above the last recorded one, for another Contract Version or page version | Read the page's current version (`page.version`) and record that |
 | `review/comments-truncated` | invalid | `review pull` was given an input marked `truncated`: the tool capped the read, so the comment list is incomplete | Page through the comments, or paste them (the paste fallback), and pull again |
 | `review/comment-map-invalid` | invalid | `review map` was given a line that is not a comment map line, or names a comment ref, Decision or Open Question that does not exist; nothing was written | Correct the line, or print the map again with the resolve-review skill |
-| `state/unknown-step` | invalid | A BA state's `currentStep` is not one of `elicit`, `decompose`, `publish`, `resolve-review`, `update` | Set it with `continuum step`; never edit state by hand |
+| `state/unknown-step` | invalid | A BA state's `currentStep` is not one of `elicit`, `decompose`, `publish`, `resolve-review`, `update`, or a DEV state's is not one of `plan`, `implement`, `escalated`, `finish` | Set it with `continuum step` (BA) or the `continuum dev` commands (DEV); never edit state by hand |
 | `publish/conflict` | none (exit 3) | Another `publish` wrote the same version number at the same moment | Run `publish` again |
 
 ### Classification
@@ -829,6 +964,64 @@ The Readiness Gate checks form, not meaning. It runs only on a feature whose fil
 | `gate/open-questions` | gate | An Open Question is unresolved, or its `resolvedBy` Decision is missing, does not list it in `resolves`, is `ai-inferred`, or (for `reviewer-conflict`) names no `decidedBy` | Record a confirmed Decision that resolves it and set `resolvedBy` |
 | `gate/provenance` | gate | A Requirement, Field, AC or Message is still `ai-inferred` | Have the BA confirm it (`provenance: confirmed`) |
 | `gate/tie-breaker` | gate | `tieBreaker` is set in the Config and a `reviewer-conflict` is resolved by a Decision whose `decidedBy` is not that reviewer (ID or name) | Have the tie-breaker record the Decision |
+
+### Gate: the Phase Gate (Phase 5)
+
+`gate record` refusals. A refused input writes nothing.
+
+| Code | Kind | Meaning | Fix |
+|---|---|---|---|
+| `gate/unknown-id` | invalid | **Planned.** A finding's `relatesTo` names an ID that is not in the DEV's Contract Version or its Decisions; the whole input is refused | Cite only IDs from the gate brief |
+| `gate/tests-not-run` | invalid | **Planned.** `testsPassed: not-run` while the Tester tests folder holds tests | Run the Tester tests and record their result |
+
+### DEV: Workflow commands (Phase 5)
+
+| Code | Exit | Meaning | Fix |
+|---|---|---|---|
+| `dev/no-version` | 3 | **Planned.** `dev start` on a feature with no published Contract Version on the base branch | Wait for the BA's handoff, then sync |
+| `dev/ac-uncovered` | 1 | **Planned.** An AC of the Contract Version is in no phase of the plan | Add the AC to a phase |
+| `dev/ac-unknown` | 1 | **Planned.** A phase names an AC the Contract Version does not have | Remove it or correct the ID |
+| `dev/phase-empty` | 1 | **Planned.** A phase lists no AC | Give it an AC or remove it |
+| `dev/phase-duplicate` | 1 | **Planned.** A phase ID, or an AC, is listed twice | List each phase and each AC once |
+| `dev/escalation-unanswered` | 1 | **Planned.** `dev resume` found an open Escalation with no Decision that names it in `answers`; nothing was written | Wait for the BA's answer to reach the base branch, then sync |
+
+### Escalation: answers (Phase 5)
+
+`escalation answer` codes. None yet; the command arrives later in Phase 5.
+
+| Code | Exit | Meaning | Fix |
+|---|---|---|---|
+
+### Verify: the pull request check (Phase 5)
+
+See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only with no finding.
+
+| Code | Exit | Meaning | Fix |
+|---|---|---|---|
+| `verify/no-feature` | 1 | **Planned.** A changed path is outside `.continuum/` and outside the trusted `dev.exemptPaths`, and the branch is not `dev/<feature>` for an existing feature | Work on `dev/<feature>`, or add the path prefix to `exemptPaths` in its own pull request |
+| `verify/not-handed-off` | 1 | **Planned.** `state/dev.yaml` names a Contract Version that is not in the base, or whose file differs from the base copy | Start from a version on the base branch |
+| `verify/stale-contract` | 1 | **Planned.** The base has a newer Contract Version whose diff from the DEV's version is a Change | Sync, re-plan on the new version and pass its Gates |
+| `verify/escalation-open` | 1 | **Planned.** An Escalation is `open`, or `answered` without a `resolvedBy` Decision in the head that names it in `answers` | Get the answer, then `continuum dev resume` |
+| `verify/plan-uncovered` | 1 | **Planned.** `dev/plan.yaml` fails plan coverage against the DEV's Contract Version | Fix the plan with `continuum dev plan` |
+| `verify/gate-missing` | 1 | **Planned.** The DEV state is not at `finish`, a phase has no `passed` Phase Gate after its last `failed` one, a trusted `extraChecks` entry has no `passed` result, or plan approval is on and has no result | Run the missing Gates |
+| `verify/gate-loosened` | 1 | **Planned.** Compared with the trusted config, the head config turns `planApproval` off, removes an `extraChecks` entry or a Tester, or changes `testerTests.dir` or `exemptPaths` | Change `dev` config in its own pull request |
+| `verify/tester-test-edited` | 1 | **Planned.** A changed path is inside the Tester tests folder and the pull request author is not a trusted Tester | Leave Tester tests to the Tester; raise a `test-dispute` |
+| `verify/ci-changed` | 1 | **Planned.** A changed path is `.github/workflows/continuum-*.yml` or under `.github/continuum/` | Change the CI files in their own pull request |
+| `verify/handoff-scope` | 1 | **Planned.** A pull request from `ba/<feature>` touches a path outside `.continuum/` | Keep BA pull requests to `.continuum/` |
+
+### Hook: the Tester-test guard (Phase 5)
+
+`hook pre-edit` codes. None yet; the command arrives later in Phase 5.
+
+| Code | Exit | Meaning | Fix |
+|---|---|---|---|
+
+### Trace (Phase 5)
+
+`trace` codes. None yet; the command arrives later in Phase 5.
+
+| Code | Exit | Meaning | Fix |
+|---|---|---|---|
 
 ### Ready: Sign-off evidence
 

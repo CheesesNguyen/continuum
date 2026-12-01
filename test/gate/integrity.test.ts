@@ -4,6 +4,7 @@ import { checkIntegrity } from "../../src/gate/integrity.ts";
 import type { Contract } from "../../src/schemas/contract.ts";
 import type { Decision } from "../../src/schemas/decision.ts";
 import type { Defect } from "../../src/schemas/defect.ts";
+import type { DevPlan } from "../../src/schemas/dev-plan.ts";
 import type { Escalation } from "../../src/schemas/escalation.ts";
 import type { SignoffRecord } from "../../src/schemas/signoff.ts";
 import type { TestSpec } from "../../src/schemas/test-spec.ts";
@@ -920,5 +921,87 @@ describe("checkIntegrity — BA Steps (F1)", () => {
 
   test("another Role's Step is not checked against the BA list", () => {
     expect(checkIntegrity([feature()])).toEqual([]);
+  });
+});
+
+describe("checkIntegrity — DEV Steps (P5-02)", () => {
+  const devState = (currentStep: string): WorkflowState => ({ ...baseState, currentStep });
+
+  test("a DEV state at an unknown Step is state/unknown-step at currentStep", () => {
+    const states = [file(STATE_FILE, devState("deploy"), { currentStep: 6 })];
+
+    const findings = checkIntegrity([feature({ states })]);
+
+    expect(findings.map((f) => [f.rule, f.kind, f.file, f.line])).toEqual([
+      ["state/unknown-step", "invalid", STATE_FILE, 6],
+    ]);
+    expect(findings[0]?.message).toBe(
+      'currentStep "deploy" is not a DEV Step; use one of plan, implement, escalated, finish',
+    );
+  });
+
+  test("a BA Step is not a DEV Step", () => {
+    const findings = checkIntegrity([feature({ states: [file(STATE_FILE, devState("elicit"))] })]);
+
+    expect(findings.map((f) => f.rule)).toEqual(["state/unknown-step"]);
+  });
+
+  test.each(["plan", "implement", "escalated", "finish"])("a DEV state at %s is valid", (step) => {
+    const findings = checkIntegrity([feature({ states: [file(STATE_FILE, devState(step))] })]);
+
+    expect(findings).toEqual([]);
+  });
+
+  test("a Tester state's Step is not checked yet", () => {
+    const TESTER_FILE = `${DIR}/state/tester.yaml`;
+    const tester: WorkflowState = { ...baseState, role: "Tester", currentStep: "design" };
+
+    expect(checkIntegrity([feature({ states: [file(TESTER_FILE, tester)] })])).toEqual([]);
+  });
+});
+
+describe("checkIntegrity — Decision answers (P5-02)", () => {
+  test("answers naming an Escalation that is not in the tree passes check", () => {
+    // Arrange: the Escalation lives on dev/<feature>, the Decision on the base branch
+    const decision: Decision = { ...baseDecision, answers: ["ESC-20261201-dddd"] };
+
+    // Act
+    const findings = checkIntegrity([
+      feature({ decisions: [file(DEC_FILE, decision)], escalations: [] }),
+    ]);
+
+    // Assert
+    expect(findings).toEqual([]);
+  });
+
+  test("answers naming an Escalation in the tree passes check", () => {
+    const decision: Decision = { ...baseDecision, answers: [ESC_ID] };
+
+    expect(checkIntegrity([feature({ decisions: [file(DEC_FILE, decision)] })])).toEqual([]);
+  });
+});
+
+describe("checkIntegrity — DEV plan placement (P5-02)", () => {
+  const PLAN_FILE = `${DIR}/dev/plan.yaml`;
+  const plan: DevPlan = {
+    schemaVersion: 1,
+    feature: "alpha",
+    contractVersion: "v1",
+    phases: [{ id: "P1", title: "t", acs: ["REQ-001.AC-01"] }],
+  };
+
+  test("a plan of this feature is valid", () => {
+    expect(checkIntegrity([feature({ devPlan: file(PLAN_FILE, plan) })])).toEqual([]);
+  });
+
+  test("a plan naming another feature is integrity/wrong-feature", () => {
+    const devPlan = file(PLAN_FILE, { ...plan, feature: "beta" }, { feature: 4 });
+
+    const findings = checkIntegrity([feature({ devPlan })]);
+
+    expect(findings.map((f) => [f.rule, f.file, f.line])).toEqual([
+      ["integrity/wrong-feature", PLAN_FILE, 4],
+    ]);
+    expect(findings[0]?.message).toContain('DEV plan has feature "beta"');
   });
 });

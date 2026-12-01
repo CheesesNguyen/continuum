@@ -143,6 +143,23 @@ export const UtcDateTime = z
   );
 export type UtcDateTime = z.infer<typeof UtcDateTime>;
 
+// --- Repo paths ------------------------------------------------------------------------------
+
+const MAX_REPO_PATH_LENGTH = 1024;
+
+/**
+ * A path relative to the repo root with `/` separators, such as `src/reset.ts` or `docs/`: not
+ * absolute, no `..` segment, no backslash, no control character. Used by Gate results
+ * (`changedFiles`) and the DEV config (`testerTests.dir`, `exemptPaths`). Never resolved here.
+ */
+export const RepoPath = z
+  .string()
+  .max(MAX_REPO_PATH_LENGTH)
+  .regex(/^(?!\/)(?!(?:.*\/)?\.\.(?:\/|$))[^\\\p{Cc}]+$/u, {
+    error: "Must be a repo-relative path such as src/reset.ts (no leading /, no .., no \\)",
+  });
+export type RepoPath = z.infer<typeof RepoPath>;
+
 // --- Item IDs for Decisions, Escalations, Defects (date + 4 random hex digits) ---------------
 
 export const ITEM_ID_PREFIXES = ["DEC", "ESC", "DEF"] as const;

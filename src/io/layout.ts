@@ -45,6 +45,11 @@ export const reviewDir = (root: string, id: string): string => join(featureDir(r
 export const commentLedgerPath = (root: string, id: string): string =>
   join(reviewDir(root, id), "comments.yaml");
 
+export const devDir = (root: string, id: string): string => join(featureDir(root, id), "dev");
+/** `dev/plan.yaml`: the DEV plan, written only by `continuum dev plan`. */
+export const devPlanPath = (root: string, id: string): string =>
+  join(devDir(root, id), "plan.yaml");
+
 /** `path` relative to the repo root, with `/` separators on every OS (for output). */
 export function repoRelative(root: string, path: string): string {
   return relative(root, path).split(sep).join("/");

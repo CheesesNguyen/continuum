@@ -611,3 +611,74 @@ describe("loadRepo — review state and comment ledger (P4-05)", () => {
     ]);
   });
 });
+
+describe("loadRepo — DEV plan (P5-02)", () => {
+  const dev = (name: string) => readFile(join(SYNTHETIC_DIR, "dev", name), "utf8");
+  const planYaml = async () => (await dev("plan.yaml")).replace("password-reset", "alpha");
+
+  test("reads dev/plan.yaml as the DEV plan", async () => {
+    const root = await alphaRepo({ [`${FEATURE_A}/dev/plan.yaml`]: await planYaml() });
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(feature?.errors).toEqual([]);
+    expect(feature?.devPlan?.file).toBe(`${FEATURE_A}/dev/plan.yaml`);
+    expect(feature?.devPlan?.value.phases.map((p) => p.id)).toEqual(["P1", "P2"]);
+  });
+
+  test("is optional", async () => {
+    const root = await alphaRepo();
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(feature?.devPlan).toBeUndefined();
+    expect(feature?.failed).toEqual(new Set());
+  });
+
+  test("reports a schema error and marks the plan as failed", async () => {
+    const root = await alphaRepo({
+      [`${FEATURE_A}/dev/plan.yaml`]: await dev("invalid-plan.yaml"),
+    });
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(feature?.devPlan).toBeUndefined();
+    expect(feature?.failed).toEqual(new Set(["devPlan"]));
+    expect(new Set(feature?.errors.map((e) => [e.file, e.code].join(" ")))).toEqual(
+      new Set([`${FEATURE_A}/dev/plan.yaml schema`]),
+    );
+  });
+
+  test("a symlinked dev/ folder is never followed", async () => {
+    const root = await alphaRepo({ "elsewhere/dev/plan.yaml": await planYaml() });
+    await symlink(join(root, "elsewhere", "dev"), join(root, ...FEATURE_A.split("/"), "dev"));
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(feature?.devPlan).toBeUndefined();
+    expect(feature?.failed.has("devPlan")).toBe(true);
+    expect(feature?.errors).toContainEqual(
+      expect.objectContaining({
+        file: `${FEATURE_A}/dev/plan.yaml`,
+        code: "file-ignored",
+        message: `${FEATURE_A}/dev is a symlink; symlinks are not followed`,
+      }),
+    );
+  });
+
+  test("a symlinked plan file is reported, never followed", async () => {
+    const root = await alphaRepo({ "elsewhere.yaml": await planYaml() });
+    await mkdir(join(root, ...FEATURE_A.split("/"), "dev"), { recursive: true });
+    await symlink(
+      join(root, "elsewhere.yaml"),
+      join(root, ...FEATURE_A.split("/"), "dev", "plan.yaml"),
+    );
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(feature?.devPlan).toBeUndefined();
+    expect(feature?.errors.map((e) => [e.file, e.code])).toEqual([
+      [`${FEATURE_A}/dev/plan.yaml`, "file-ignored"],
+    ]);
+  });
+});

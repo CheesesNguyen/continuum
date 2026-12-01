@@ -38,6 +38,11 @@ const RULE_GROUPS = new Set([
   "ready",
   "export",
   "handoff",
+  "dev",
+  "escalation",
+  "verify",
+  "hook",
+  "trace",
 ]);
 /** Groups of command errors (usage, internal, a lost publish race): they carry no kind. */
 const COMMAND_GROUPS = new Set([
@@ -51,6 +56,11 @@ const COMMAND_GROUPS = new Set([
   "ready",
   "export",
   "handoff",
+  "dev",
+  "escalation",
+  "verify",
+  "hook",
+  "trace",
 ]);
 /** Single codes in a file-finding group that are command errors: no kind, no file. */
 const COMMAND_CODES = new Set(["decision/id-conflict"]);
@@ -58,9 +68,14 @@ const GATE_RULES_DIR = join(SRC_DIR, "gate", "rules");
 /** A table row whose first cell is one backticked rule code: `| \`code\` | second cell |`. */
 const TABLE_ROW = /^\| `([a-z]+\/[a-z0-9-]+)` \| ([^|]+) \|/gm;
 const MIN_RULE_CODES = 40;
+/**
+ * A row whose meaning starts with "**Planned.**": a code a later Phase 5 task adds. It may be
+ * documented before src/ emits it; the wave review removes the marker once the code exists.
+ */
+const PLANNED_ROW = /^\| `([a-z]+\/[a-z0-9-]+)` \| [^|]+ \| \*\*Planned\.\*\*/gm;
 
 type Kind = "invalid" | "gate" | "none";
-const REGISTRY_FORMATS = 12;
+const REGISTRY_FORMATS = 14;
 
 /** The first fenced YAML block after `### <name>`, before the next heading of level 2 or 3. */
 function exampleOf(doc: string, name: string): string | undefined {
@@ -127,6 +142,7 @@ describe("docs/formats.md", () => {
   const kinds = kindsInSrc(found.filter(({ code }) => RULE_GROUPS.has(groupOf(code))));
   const codes = [...kinds.keys()].sort();
   const documented = documentedCodes(doc);
+  const planned = new Set([...doc.matchAll(PLANNED_ROW)].map((m) => m[1] ?? ""));
 
   test("the rule-code extraction still finds the codes src/ emits", () => {
     expect(codes.length).toBeGreaterThanOrEqual(MIN_RULE_CODES);
@@ -150,9 +166,14 @@ describe("docs/formats.md", () => {
   });
 
   test("documents only rule codes that still appear in src/", () => {
-    const stale = [...documented.keys()].filter((code) => !kinds.has(code));
+    const stale = [...documented.keys()].filter((code) => !kinds.has(code) && !planned.has(code));
 
     expect(stale).toEqual([]);
+  });
+
+  test("a Planned row belongs to a known rule group", () => {
+    expect(planned.size).toBeGreaterThan(0);
+    expect([...planned].filter((code) => !RULE_GROUPS.has(groupOf(code)))).toEqual([]);
   });
 
   test("documents each rule code with the kind src/ gives it", () => {
