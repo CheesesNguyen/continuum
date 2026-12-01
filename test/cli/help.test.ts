@@ -29,6 +29,8 @@ Commands:
                                         immutable Contract Version and record
                                         the Readiness Gate result in
                                         state/ba.yaml
+  review                                Publish a Contract Version to the Review
+                                        Surface and record the result
   status [options] [feature]            Show each feature's latest Contract
                                         Version, draft edits, Readiness Gate,
                                         Contract Ready, open items and current

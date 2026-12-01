@@ -20,6 +20,7 @@ Every example below is synthetic and generic. It comes from `test/fixtures/synth
 - [Contract Ready](#contract-ready)
 - [Install: `continuum install claude-code`](#install-claude-code)
 - [Git plans](#git-plans)
+- [Review plans: `continuum review publish` and `review record`](#review-plans-continuum-review-publish-and-review-record)
 - [Export: `continuum export docx`](#export-continuum-export-docx)
 - [Rule codes](#rule-codes)
 - [Exit codes and the `--json` envelope](#exit-codes-and-the---json-envelope)
@@ -663,6 +664,16 @@ The CLI writes every Step change but never runs git or `gh` (ADR-0007, D3). Wher
 - **The skill never writes the message files.** It runs the steps as given; `-F` and `--body-file` read the files the CLI wrote. Claude Code's refusal of writes under `.git/` binds only the agent's file tools; the CLI is an ordinary process. A plan enforces nothing: a link planted inside the git dir between the CLI's write and the step would still be read, which takes local write access to the git dir and is one more reason CI stays authoritative.
 - The PR body is English only. It holds the version, `contentHash`, `publishedAt`, the Readiness summary, the open counts, a table of the items that differ from the previous version with their Change or Clarification outcome, and a line saying a DEV merges by hand until Phase 4. It quotes no Contract text, only IDs, counts and hashes.
 
+## Review plans: `continuum review publish` and `review record`
+
+`continuum review publish <feature> --as <username> [--json]` renders the latest Contract Version as the Review Surface page, writes it to `.continuum/.work/review/page-body.xhtml`, and prints a review plan. The BA Workflow Skill carries the plan out through the person's own Atlassian MCP server; the CLI never calls Confluence. `--as` is the publisher's Confluence username. It needs `review` in `config.yaml` and a published version.
+
+- **Ops.** The first publish has `page.upsert` with `mode: create` (`spaceKey`, `title`, `parentId?`, `contentFormat: storage`, `contentFile`, and no version comment), then `page.restrict` and `page.label`. Once `review record` has bound a page, `page.upsert` has `mode: update` (`pageId`, `title`, `contentFormat`, `contentFile`, `versionComment: continuum/<feature>/v<N>`), then `page.restrict`. A `pageId` of `{ fromStep: upsert }` means the ID the create step returned.
+- **`page.restrict` keeps the view restrictions.** Its args are `editUsers: [<publisher>]`, `editGroups: []` and `read: keep`. The tool replaces every restriction list, so the skill first reads the current restrictions and passes the view lists back unchanged. A view list is never part of the plan. `ifFails: continue`: a BA who may not set restrictions still publishes.
+- **Arguments** pass the git plans' character test and never start with `-`; the body path is absolute with `/` separators. Otherwise `plan/unsafe-argument` (exit 3) and nothing is written. The body file is written with the work folder's refusals; anything unsafe is `plan/unsafe-path` (exit 3).
+
+`continuum review record <feature> --input <file|-> [--json]` records the result in `state/review.yaml`: `{ contractVersion, pageId, pageVersion?, publishedBy }` as YAML or JSON. The first result binds the page and the publisher. Later results append a publication; the same result twice changes nothing. Another page (`review/page-changed`), another publisher (`review/publisher-changed`) or a page version not above the last one (`review/page-version-regressed`) is refused with exit 2. A result with no `pageVersion` (a create result may carry none) records nothing and prints a `review-version` plan with one `page.version` step; the skill reads the version and records again. This is bookkeeping only: Sign-off is checked on a trusted fetch (`ready --evidence`), never on this file.
+
 ## Export: `continuum export docx`
 
 `continuum export docx <feature> [v<N>] [--json]` writes a published Contract Version as a Word document at `.continuum/.work/export/<feature>-v<N>.docx` (REV-07). With no version it exports the latest; `draft` is not a version. It reads the repo and writes only that file; it runs no process and makes no network call. The folder is the work folder, so git ignores it.
@@ -713,6 +724,9 @@ Every finding and every command error carries a stable rule code `<group>/<name>
 | `review/duplicate-ref` | invalid | Two ledger comments have the same `ref` | Restore `review/comments.yaml` from git history; refs are never reused |
 | `review/duplicate-comment` | invalid | One Confluence comment has two ledger entries | Restore `review/comments.yaml` from git history |
 | `review/dangling-reference` | invalid | A ledger comment's `parent` is not in the ledger, or its `resolution` names no Decision or Open Question of the feature | Correct the resolution with `continuum review map`, or add the missing Decision |
+| `review/page-changed` | invalid | `review record` was given another page than the feature's recorded `pageId` | Record the result of the feature's own page; a feature has one Review Surface page |
+| `review/publisher-changed` | invalid | `review record` was given another `publishedBy` than the recorded one | Publish as the recorded publisher (`review publish --as`) |
+| `review/page-version-regressed` | invalid | `review record` was given a page version not above the last recorded one, for another Contract Version or page version | Read the page's current version (`page.version`) and record that |
 | `state/unknown-step` | invalid | A BA state's `currentStep` is not one of `elicit`, `decompose`, `publish`, `resolve-review`, `update` | Set it with `continuum step`; never edit state by hand |
 | `publish/conflict` | none (exit 3) | Another `publish` wrote the same version number at the same moment | Run `publish` again |
 
@@ -780,9 +794,10 @@ These are errors about the command, not findings in files. They carry no kind, f
 | `step/illegal-transition` | 3 | `step` or `publish` would move the BA Step along a move the table does not allow; the message lists the legal targets | Move through the listed Steps first |
 | `plan/unsafe-argument` | 3 | A git plan argument (the git dir path, a file path) has characters outside `[A-Za-z0-9._/@:=-]`, or a derived one starts with `-`; nothing was written and no plan was emitted | Move the repo or worktree to a path without spaces or special characters |
 | `sync/merge-in-progress` | 3 | `start` or `step` found a merge in progress (`MERGE_HEAD` in the git dir); `data` lists the conflicted files (`outsideFeature: true` when any is outside the feature), carries a merge-abort or merge-finish `plan`, and always the merge-abort `abortPlan`; nothing was written | Resolve the markers and repeat the command, then run the merge-finish plan; or run the merge-abort plan |
-| `plan/unsafe-path` | 3 | `.continuum/.work/` (D36) is a symlink, sits behind one, or is not a folder; or a work file in it (`.gitignore`, `commit-message.txt`, `pr-body.md`, `decision-draft.yaml`) is not a plain file; or git tracks a path under it; or, for `publish`, the git dir, `<git dir>/continuum` or a message file in it is a symlink or not a folder or plain file. `start`, `step`, `publish` and `decision add` (for an `--input` inside it) wrote nothing and emitted no plan | Replace the symlink or file with a real folder or plain file; a DEV removes tracked files from git (`git rm --cached`) |
+| `plan/unsafe-path` | 3 | `.continuum/.work/` (D36) is a symlink, sits behind one, or is not a folder; or a work file in it (`.gitignore`, `commit-message.txt`, `pr-body.md`, `decision-draft.yaml`) is not a plain file; or git tracks a path under it; or, for `publish`, the git dir, `<git dir>/continuum` or a message file in it is a symlink or not a folder or plain file. or, for `review publish`, `.continuum/.work/review/` or `page-body.xhtml` is a symlink or not a folder or plain file. `start`, `step`, `publish`, `review publish`, and `decision add` or `review record` (for an `--input` inside it) wrote nothing and emitted no plan | Replace the symlink or file with a real folder or plain file; a DEV removes tracked files from git (`git rm --cached`) |
 | `step/no-state` | 3 | `step` on a feature with no `state/ba.yaml` | Run `continuum start <feature>` |
 | `decision/id-conflict` | 3 | `decision add` drew 8 Decision IDs in a row that already exist | Run the command again |
+| `usage/no-review-config` | 3 | `review publish` on a repo whose `config.yaml` has no `review` section | Add `review` (`edition`, `spaceKey`) to `config.yaml` |
 | `usage/unsafe-out` | 3 | `schema export --out` is outside the current folder or goes through a symlink | Choose a folder inside the current folder |
 | `export/unsafe-path` | 3 | `export docx` would write through a symlink or outside the repo: `.continuum/.work/` or `.continuum/.work/export/` is a symlink or not a folder, or the target `<feature>-v<N>.docx` is not a plain file; nothing was written | Replace the symlink with a real folder or plain file |
 | `internal/error` | 4 | A bug in continuum, not in your files | Report it with the command and its output |
@@ -833,6 +848,8 @@ These are errors about the command, not findings in files. They carry no kind, f
   - `diff`: `{ items: [{ itemId, change, aspects, outcome, decidedBy? }], overall }`. `change` is `added`, `removed` or `modified`; `outcome` is `change` or `clarification`; `overall` is `none`, `change` or `clarification`.
   - `decision add`: `{ feature, id, file, createdAt }`. `createdAt` has second precision, on the UTC day of `id`.
   - `slots`: `{ slots: [{ slot, skill, source }, …] }` in the order `elicit`, `decompose`, `resolve-review`. `source` is `team` (bound in `config.yaml`) or `base` (the Base Skill: `continuum-elicit`, `continuum-decompose`, `continuum-resolve-review`). Exit 2 when `config.yaml` is invalid.
+  - `review publish`: `{ feature, version, bodyFile, plan }`, with `bodyFile` absolute. Exit 3 with `usage/no-review-config`, `usage/no-version`, `plan/unsafe-argument` or `plan/unsafe-path`.
+  - `review record`: `{ feature, version, recorded, file, pageVersion }`, or `{ feature, version, recorded: false, plan }` when the result has no page version. Exit 2 with `review/page-changed`, `review/publisher-changed` or `review/page-version-regressed`; exit 3 with `usage/unknown-version` or `plan/unsafe-path`.
   - `export docx`: `{ feature, version, file, bytes }`, with `file` repo-relative. Exit 2 when a file is invalid; exit 3 with `usage/unknown-feature`, `usage/unknown-version`, `usage/no-version` or `export/unsafe-path`.
   - `install claude-code`: `{ written: [<path>, …], unchanged: [<path>, …] }`, repo-relative and sorted; `written` is empty on a repeat run. Exit 2 when `config.yaml` is invalid; exit 3 with `install/user-content` or `usage/unsafe-path`.
 - `schema export` without `--out` always writes the schemas object itself, keyed by format name, with or without `--json`, so the output can be compared byte for byte. With `--out <dir>` and `--json` it writes `{ ok, data: { written: [<path>, …] }, errors }`.

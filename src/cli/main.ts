@@ -15,6 +15,7 @@ import type { InstallOptions } from "./commands/install.ts";
 import { runInstall } from "./commands/install.ts";
 import type { PublishOptions } from "./commands/publish.ts";
 import { runPublish } from "./commands/publish.ts";
+import { registerReviewCommands } from "./commands/review/register.ts";
 import type { SchemaExportOptions } from "./commands/schema-export.ts";
 import { runSchemaExport } from "./commands/schema-export.ts";
 import type { SlotsOptions } from "./commands/slots.ts";
@@ -310,6 +311,7 @@ const REGISTRATIONS = [
   registerStep,
   registerCheck,
   registerPublish,
+  registerReviewCommands,
   registerStatus,
   registerDiff,
   registerDecision,
