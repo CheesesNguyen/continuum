@@ -7,6 +7,11 @@ import type { DecisionAddOptions } from "./commands/decision-add.ts";
 import { runDecisionAdd } from "./commands/decision-add.ts";
 import type { DiffOptions } from "./commands/diff.ts";
 import { runDiff } from "./commands/diff.ts";
+import { registerDevCommands } from "./commands/dev/register.ts";
+import { registerEscalation } from "./commands/escalation.ts";
+import { registerHook } from "./commands/hook.ts";
+import { registerTrace } from "./commands/trace.ts";
+import { registerVerify } from "./commands/verify.ts";
 import type { ExportDocxOptions } from "./commands/export.ts";
 import { runExportDocx } from "./commands/export.ts";
 import type { InitOptions } from "./commands/init.ts";
@@ -384,6 +389,11 @@ const REGISTRATIONS = [
   registerInstall,
   registerExport,
   registerSchema,
+  registerDevCommands,
+  registerEscalation,
+  registerVerify,
+  registerTrace,
+  registerHook,
 ] as const;
 
 function registerCommands(program: Command, context: CliContext, setExitCode: SetExitCode): void {

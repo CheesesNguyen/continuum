@@ -1067,6 +1067,7 @@ These are errors about the command, not findings in files. They carry no kind, f
 | `usage/unknown-version` | 3 | `diff`, `export docx` or `ready` was given a version with no `versions/` file | Name a published version or `draft` |
 | `usage/no-version` | 3 | `diff` with no `from`, or `export docx` or `ready`, on a feature with no published version | Run `publish` first, or name both sides |
 | `usage/unsafe-path` | 3 | `publish` or `install` would write through a symlink or outside the repo | Replace the symlink with a real folder |
+| `usage/not-built` | 3 | A Phase 5 command (`dev`, `gate`, `escalation answer`, `verify`, `trace`, `hook pre-edit`) is registered but its task has not filled it yet; nothing was read or written | Use a build that includes the command |
 | `install/user-content` | 3 | `install` would replace a skill file you changed or that has no manifest entry, or `AGENTS.md` has malformed Continuum markers; nothing was written | Move or restore the listed files, or fix the markers, then run `install` again |
 | `step/illegal-transition` | 3 | `step` or `publish` would move the BA Step along a move the table does not allow; the message lists the legal targets | Move through the listed Steps first |
 | `plan/unsafe-argument` | 3 | A git plan argument (the git dir path, a file path) has characters outside `[A-Za-z0-9._/@:=-]`, or a derived one starts with `-`; nothing was written and no plan was emitted | Move the repo or worktree to a path without spaces or special characters |
