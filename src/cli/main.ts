@@ -10,6 +10,7 @@ import { runDiff } from "./commands/diff.ts";
 import { registerDevCommands } from "./commands/dev/register.ts";
 import { registerEscalation } from "./commands/escalation.ts";
 import { registerHook } from "./commands/hook.ts";
+import { registerTesterCommands } from "./commands/tester/register.ts";
 import { registerTrace } from "./commands/trace.ts";
 import { registerVerify } from "./commands/verify.ts";
 import type { ExportDocxOptions } from "./commands/export.ts";
@@ -398,6 +399,7 @@ const REGISTRATIONS = [
   registerExport,
   registerSchema,
   registerDevCommands,
+  registerTesterCommands,
   registerEscalation,
   registerVerify,
   registerTrace,

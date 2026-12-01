@@ -9,13 +9,19 @@ import { loadYaml } from "../../io/yaml.ts";
 import { Config, DEFAULT_TESTER_TESTS_DIR } from "../../schemas/config.ts";
 import type { CliContext } from "../context.ts";
 import { EXIT_OK } from "../exit-codes.ts";
+import { refuseNotBuilt } from "../not-built.ts";
 import { escapeControls } from "../output.ts";
 
-// `continuum hook pre-edit --host <host>` (P5-12 fills the body). Runs inside a Host Agent hook.
+// `continuum hook pre-edit --host <host>` (P5-12) and `continuum hook pre-read --host <host>`
+// (P6-11 fills the body). Run inside a Host Agent hook.
 
 export const HOOK_HOSTS = ["claude-code"] as const;
 
 export interface HookPreEditOptions {
+  readonly host: (typeof HOOK_HOSTS)[number];
+}
+
+export interface HookPreReadOptions {
   readonly host: (typeof HOOK_HOSTS)[number];
 }
 
@@ -27,6 +33,13 @@ when the file it is about to edit is inside the Tester tests folder, a symlink
 at any level of the path counting as inside; else 0. Unparseable input exits 0
 with a warning on stderr: verify is the authoritative check. Shell writes are
 not seen.`;
+
+const PRE_READ_HELP_AFTER = `
+Reads the host's hook JSON on stdin (at most 1 MiB) and exits 2 with a message
+when the Tester's agent is about to read outside its allowlist (.continuum/,
+the Tester tests folder and top-level files), or searches without a path, a
+symlink at any level counting as outside; else 0. Unparseable input exits 0 with
+a warning on stderr. Shell reads are not seen.`;
 
 /** The exit code that makes a Host Agent block the tool call. */
 const EXIT_BLOCK = 2;
@@ -162,15 +175,18 @@ export async function runHookPreEdit(
   return EXIT_OK;
 }
 
+export function runHookPreRead(_options: HookPreReadOptions, context: CliContext): Promise<number> {
+  return Promise.resolve(refuseNotBuilt("hook pre-read", {}, context));
+}
+
 /** Registers `continuum hook` and its subcommands. */
 export function registerHook(
   program: Command,
   context: CliContext,
   setExitCode: SetExitCode,
 ): void {
-  program
-    .command("hook")
-    .description("Run a Host Agent hook")
+  const hook = program.command("hook").description("Run a Host Agent hook");
+  hook
     .command("pre-edit")
     .description("Refuse an edit of a Tester test; reads the hook JSON on stdin")
     .addOption(
@@ -181,5 +197,17 @@ export function registerHook(
     .addHelpText("after", PRE_EDIT_HELP_AFTER)
     .action(async (options: HookPreEditOptions) => {
       setExitCode(await runHookPreEdit(options, context));
+    });
+  hook
+    .command("pre-read")
+    .description("Refuse a Tester read outside its allowlist; reads the hook JSON on stdin")
+    .addOption(
+      new Option("--host <host>", "the Host Agent that calls the hook")
+        .choices(HOOK_HOSTS)
+        .makeOptionMandatory(),
+    )
+    .addHelpText("after", PRE_READ_HELP_AFTER)
+    .action(async (options: HookPreReadOptions) => {
+      setExitCode(await runHookPreRead(options, context));
     });
 }
