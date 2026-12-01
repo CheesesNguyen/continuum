@@ -1,15 +1,17 @@
 import { checkClassifications } from "../diff/overrides.ts";
 import { isValidItemIdDate } from "../ids/item-id.ts";
 import { FeatureId } from "../schemas/common.ts";
+import type { CommentLedger } from "../schemas/comment-ledger.ts";
 import type { Contract } from "../schemas/contract.ts";
 import type { ContractVersion } from "../schemas/contract-version.ts";
 import type { Decision } from "../schemas/decision.ts";
 import type { Defect } from "../schemas/defect.ts";
 import type { Escalation } from "../schemas/escalation.ts";
+import type { ReviewState } from "../schemas/review-state.ts";
 import type { SignoffRecord } from "../schemas/signoff.ts";
 import type { TestSpec } from "../schemas/test-spec.ts";
 import type { WorkflowState } from "../schemas/workflow-state.ts";
-import { checkSignoffs, checkVersions } from "../version/integrity.ts";
+import { checkReview, checkSignoffs, checkVersions } from "../version/integrity.ts";
 import { BA_STEPS, isBaStep } from "../workflow/ba-steps.ts";
 import type { Finding } from "./report.ts";
 import { sortFindings } from "./report.ts";
@@ -48,6 +50,9 @@ export interface FeatureInput {
   readonly testSpec?: LoadedFile<TestSpec> | undefined;
   /** Published Contract Versions, in any order; absent is the same as none. */
   readonly versions?: readonly LoadedFile<ContractVersion>[];
+  /** `state/review.yaml` and `review/comments.yaml` (Phase 4); absent is the same as none. */
+  readonly reviewState?: LoadedFile<ReviewState> | undefined;
+  readonly commentLedger?: LoadedFile<CommentLedger> | undefined;
   /**
    * Sources (`contract`, `decisions`, `escalations`, …) with a file that failed to load. A
    * reference into such a source is not checked, since its target may be in the broken file.
@@ -386,6 +391,7 @@ function checkFeature(feature: FeatureInput): Finding[] {
     ...checkVersions({ ...feature, versions: feature.versions ?? [] }),
     ...checkSignoffs({ ...feature, versions: feature.versions ?? [] }),
     ...checkClassifications({ ...feature, versions: feature.versions ?? [] }),
+    ...checkReview({ ...feature, versions: feature.versions ?? [] }),
   ];
 }
 

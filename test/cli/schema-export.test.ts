@@ -26,6 +26,8 @@ const KEBAB_NAMES = [
   "signoff-record",
   "workflow-state",
   "contract-version",
+  "review-state",
+  "comment-ledger",
   "config",
   "git-plan",
 ];

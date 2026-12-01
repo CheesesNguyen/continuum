@@ -25,7 +25,8 @@ const CONFIG = ".continuum/config.yaml";
 const ALPHA = ".continuum/features/alpha";
 const CONTRACT = `${ALPHA}/contract.yaml`;
 const NOW = new Date("2026-11-29T15:04:05.678Z");
-const PHASE_4 = "Sign-off verification on the Review Surface arrives in Phase 4";
+const EVIDENCE_NEEDED =
+  "a Sign-off counts only when `continuum ready --evidence` verifies it on the Review Surface";
 const NO_REVIEWERS = "no Required Reviewers configured";
 
 /** A Contract that passes the Readiness Gate. */
@@ -184,7 +185,7 @@ describe("continuum status — text", () => {
     );
     expect(result.stdout).toContain("  Readiness Gate on draft: passed\n");
     expect(result.stdout).toContain(
-      `  Contract Ready: no\n    - ${NO_REVIEWERS}\n    - ${PHASE_4}\n`,
+      `  Contract Ready: no\n    - ${NO_REVIEWERS}\n    - ${EVIDENCE_NEEDED}\n`,
     );
   });
 
@@ -356,7 +357,7 @@ describe("continuum status — Contract Ready", () => {
     const [feature] = result.features;
     expect(feature?.latestVersion).toBe("v2");
     expect(feature?.contractReady.ready).toBe(false);
-    expect(feature?.contractReady.reasons).toContain(PHASE_4);
+    expect(feature?.contractReady.reasons).toContain(EVIDENCE_NEEDED);
   });
 
   test("a version whose recomputed Gate fails says so first", async () => {
@@ -370,8 +371,66 @@ describe("continuum status — Contract Ready", () => {
     // Assert
     expect(result.features[0]?.contractReady).toEqual({
       ready: false,
-      reasons: ["Readiness Gate fails on v1: 2 findings", NO_REVIEWERS, PHASE_4],
+      reasons: ["Readiness Gate fails on v1: 2 findings", NO_REVIEWERS, EVIDENCE_NEEDED],
     });
+  });
+});
+
+describe("continuum status with Required Reviewers", () => {
+  const REVIEWERS_CONFIG = `${CONFIG_YAML}review: { edition: dc, spaceKey: CONT }
+requiredReviewers:
+  - { id: business-owner, name: Lan Tran, confluenceUser: lan.tran }
+  - { id: qa-lead, name: Minh Le, role: Tester, confluenceUser: minh.le }
+`;
+
+  test("lists one missing-Sign-off reason per reviewer", async () => {
+    // Arrange
+    const root = await alphaRepo(PASSING_YAML, { [CONFIG]: REVIEWERS_CONFIG });
+    await cli(root, ["publish", "alpha"]);
+
+    // Act
+    const result = await jsonStatus(root, ["alpha"]);
+
+    // Assert
+    const reasons = result.features[0]?.contractReady.reasons ?? [];
+    expect(reasons).toContain('no verified Sign-off from "business-owner" for v1');
+    expect(reasons).toContain('no verified Sign-off from "qa-lead" for v1');
+    expect(reasons).not.toContain(NO_REVIEWERS);
+  });
+});
+
+describe("continuum status with a tie-breaker", () => {
+  test("a reviewer-conflict decided by someone else fails the draft Gate", async () => {
+    // Arrange
+    const contract = PASSING_YAML.replace(
+      "openQuestions: []",
+      "openQuestions:\n  - id: OQ-001\n    kind: reviewer-conflict\n    question: Which limit applies?\n    resolvedBy: DEC-20261129-aaaa",
+    );
+    const decision = `schemaVersion: 1
+id: DEC-20261129-aaaa
+feature: alpha
+what: The first limit applies
+raisedBy: Elicit
+decidedBy: Product Owner
+why: It is the stricter one
+provenance: confirmed
+resolves: [OQ-001]
+createdAt: 2026-11-29T10:00:00Z
+`;
+    const config = `${CONFIG_YAML}requiredReviewers:
+  - { id: qa, name: Test Lead, role: Tester, confluenceUser: test.lead }
+tieBreaker: qa
+`;
+    const root = await alphaRepo(contract, {
+      [CONFIG]: config,
+      [`${ALPHA}/decisions/DEC-20261129-aaaa.yaml`]: decision,
+    });
+
+    // Act
+    const result = await jsonStatus(root, ["alpha"]);
+
+    // Assert
+    expect(result.features[0]?.gate).toMatchObject({ draft: { passed: false, findings: 1 } });
   });
 });
 
@@ -439,6 +498,7 @@ describe("continuum status --json", () => {
       "draft",
       "gate",
       "contractReady",
+      "signoffsSeen",
       "open",
       "steps",
     ]);
@@ -590,5 +650,67 @@ describe("continuum status — language and BA Step (F6)", () => {
     const result = await jsonStatus(root, ["alpha"]);
 
     expect(result.features[0]?.steps).toEqual({ BA: "decompose", DEV: null, Tester: null });
+  });
+});
+
+describe("continuum status with a Sign-off seen through review pull (advisory)", () => {
+  const REVIEWERS_CONFIG = `${CONFIG_YAML}review: { edition: dc, spaceKey: CONT }
+requiredReviewers:
+  - { id: business-owner, name: Lan Tran, confluenceUser: lan.tran }
+  - { id: qa-lead, name: Minh Le, role: Tester, confluenceUser: minh.le }
+`;
+
+  async function withSeenSignoffs(root: string) {
+    const text = await readFile(join(root, ALPHA, "versions", "v1.yaml"), "utf8");
+    const hash = /^contentHash: (\S+)$/m.exec(text)?.[1] ?? "";
+    for (const id of ["business-owner", "qa-lead"]) {
+      await writeRepoFiles(root, {
+        [`${ALPHA}/signoffs/${id}--v1.yaml`]: `schemaVersion: 1
+feature: alpha
+reviewerId: ${id}
+reviewer: Someone
+contractVersion: v1
+contentHash: "${hash}"
+recordedAt: "2026-11-29T15:00:00Z"
+verification: unverified
+`,
+      });
+    }
+  }
+
+  test("shows the Sign-off as seen, to be confirmed at merge, and never Ready", async () => {
+    // Arrange
+    const root = await alphaRepo(PASSING_YAML, { [CONFIG]: REVIEWERS_CONFIG });
+    await cli(root, ["publish", "alpha"]);
+    await withSeenSignoffs(root);
+
+    // Act
+    const text = await status(root, ["alpha"]);
+    const json = await jsonStatus(root, ["alpha"]);
+
+    // Assert
+    expect(text.stdout).toContain("  Contract Ready: no\n");
+    expect(text.stdout).toContain(
+      "  Sign-off seen (to be confirmed at merge): business-owner, qa-lead\n",
+    );
+    expect(json.features[0]?.contractReady.ready).toBe(false);
+    expect((json.features[0] as unknown as { signoffsSeen: string[] }).signoffsSeen).toEqual([
+      "business-owner",
+      "qa-lead",
+    ]);
+  });
+
+  test("a feature with no Sign-off seen prints no such line", async () => {
+    // Arrange
+    const root = await alphaRepo(PASSING_YAML, { [CONFIG]: REVIEWERS_CONFIG });
+    await cli(root, ["publish", "alpha"]);
+
+    // Act
+    const text = await status(root, ["alpha"]);
+    const json = await jsonStatus(root, ["alpha"]);
+
+    // Assert
+    expect(text.stdout).not.toContain("Sign-off seen");
+    expect((json.features[0] as unknown as { signoffsSeen: string[] }).signoffsSeen).toEqual([]);
   });
 });

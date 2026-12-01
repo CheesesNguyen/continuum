@@ -45,8 +45,8 @@ Each step is `{ id, argv, skipIf?, ifFails? }`.
    `&&`, `;`, `|`, redirection, `cd`, `$(…)` or environment variable.
 4. **Never write the message files.** The CLI has already written every `messageFiles` entry
    (`written: true`) at its `path`, inside the git dir (for example `.git/continuum/pr-body.md`),
-   and the steps read them from there. Do not create, edit or open those files. The only file
-   you write in `.continuum/.work/` is a Decision draft. If a command refuses with
+   and the steps read them from there. Do not create, edit or open those files. The only files
+   you write in `.continuum/.work/` are a Decision draft and the review inputs (`review-plans.md`). If a command refuses with
    `plan/unsafe-path`, see the failure section below.
 5. **One command per call**, run from the repo root.
 6. **Never** add `-u`, `--force`, `--no-verify` or any other option, never run a git or gh

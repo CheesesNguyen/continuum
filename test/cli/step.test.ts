@@ -414,3 +414,45 @@ describe("continuum step — the work folder (D36)", () => {
     await expect(read(root, ".continuum/.work/.gitignore")).rejects.toThrow();
   });
 });
+
+const TIE_DEC = "DEC-20261129-bbbb";
+const TIE_CONFIG = `${CONFIG_YAML}requiredReviewers:
+  - { id: qa, name: Test Lead, role: Tester, confluenceUser: test.lead }
+tieBreaker: qa
+`;
+const conflictContract = (base: string) =>
+  base.replace(
+    "openQuestions: []",
+    `openQuestions:\n  - id: OQ-001\n    kind: reviewer-conflict\n    question: Which limit applies?\n    resolvedBy: ${TIE_DEC}`,
+  );
+const tieDecision = `schemaVersion: 1
+id: ${TIE_DEC}
+feature: alpha
+what: The first limit applies
+raisedBy: Elicit
+decidedBy: Product Owner
+why: It is the stricter one
+provenance: confirmed
+resolves: [OQ-001]
+createdAt: 2026-11-29T10:00:00Z
+`;
+
+describe("continuum step — tie-breaker (REV-06)", () => {
+  const leaveDecompose = async (config: string) => {
+    const root = await repos.create({
+      [CONFIG]: config,
+      [CONTRACT]: conflictContract(minimalContractYaml("alpha")),
+      [`${ALPHA}/decisions/${TIE_DEC}.yaml`]: tieDecision,
+      [STATE]: BA_STATE("decompose"),
+    });
+    await cli(root, ["step", "alpha", "publish"]);
+    return (await stateOf(root)).gateResults[0]?.findings ?? -1;
+  };
+
+  test("a reviewer-conflict decided by someone else adds a finding to the recorded result", async () => {
+    const without = await leaveDecompose(CONFIG_YAML);
+    const withTieBreaker = await leaveDecompose(TIE_CONFIG);
+
+    expect(withTieBreaker).toBe(without + 1);
+  });
+});

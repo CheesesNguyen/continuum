@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
+  commentLedgerPath,
   configPath,
   continuumDir,
   contractPath,
@@ -10,6 +11,8 @@ import {
   featureDir,
   featuresDir,
   repoRelative,
+  reviewDir,
+  reviewStatePath,
   signoffsDir,
   stateDir,
   testSpecPath,
@@ -45,6 +48,9 @@ describe("layout", () => {
       signoffsDir(ROOT, id),
       stateDir(ROOT, id),
       testSpecPath(ROOT, id),
+      reviewStatePath(ROOT, id),
+      reviewDir(ROOT, id),
+      commentLedgerPath(ROOT, id),
     ];
 
     expect(paths).toEqual([
@@ -57,6 +63,9 @@ describe("layout", () => {
       join(FEATURE, "signoffs"),
       join(FEATURE, "state"),
       join(FEATURE, "test-spec.yaml"),
+      join(FEATURE, "state", "review.yaml"),
+      join(FEATURE, "review"),
+      join(FEATURE, "review", "comments.yaml"),
     ]);
   });
 

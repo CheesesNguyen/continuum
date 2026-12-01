@@ -1,7 +1,8 @@
 import type { Dirent } from "node:fs";
-import { lstat, readdir } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { LocatedError } from "./errors.ts";
+import { findSymlinkBelow } from "./atomic-write.ts";
 import { repoRelative } from "./layout.ts";
 
 // Listing folders under `.continuum/` and the shared error vocabulary of the loader: which read
@@ -88,9 +89,14 @@ function listingOf(root: string, dir: string, entries: readonly Dirent[]): Listi
 export async function listDir(root: string, dir: string): Promise<Listing> {
   const where = repoRelative(root, dir);
   try {
-    const info = await lstat(dir);
-    if (info.isSymbolicLink()) {
-      return { ...EMPTY_LISTING, errors: [fileError(where, "file-ignored", SYMLINK_MESSAGE)] };
+    // A folder above `dir` (`.continuum/`, `review/`) may be a symlink too; report it once, here.
+    const link = await findSymlinkBelow(root, dir);
+    if (link !== undefined) {
+      const message =
+        link === dir
+          ? SYMLINK_MESSAGE
+          : `${repoRelative(root, link)} is a symlink; ${SYMLINK_MESSAGE}`;
+      return { ...EMPTY_LISTING, errors: [fileError(where, "file-ignored", message)] };
     }
     return listingOf(root, dir, await readdir(dir, { withFileTypes: true }));
   } catch (error) {

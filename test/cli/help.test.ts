@@ -29,6 +29,15 @@ Commands:
                                         immutable Contract Version and record
                                         the Readiness Gate result in
                                         state/ba.yaml
+  review                                Publish a Contract Version to the Review
+                                        Surface and record the result
+  ready [options] <feature> [version]   Decide Contract Ready from Sign-off
+                                        evidence fetched from Confluence by CI
+                                        or the DEV; read-only
+  handoff                               Plan the handoff of a Contract Ready
+                                        version
+  jira                                  Record the Jira story a feature mirrors
+                                        to
   status [options] [feature]            Show each feature's latest Contract
                                         Version, draft edits, Readiness Gate,
                                         Contract Ready, open items and current
@@ -41,7 +50,7 @@ Commands:
                                         team binding from config.yaml, or the
                                         Base Skill; read-only
   install                               Install Continuum into a Host Agent
-  export                                Write derived output for another tool
+  export                                Export a published Contract Version
   schema                                Work with the protocol's JSON Schemas
 
 Exit codes:
@@ -184,6 +193,40 @@ table; an ai-inferred one has no effect. Exits 0 whatever the outcome; 2 when
 config.yaml or any file of this feature is invalid.
 `;
 
+const EXPORT_HELP = `Usage: continuum export [options] [command]
+
+Export a published Contract Version
+
+Options:
+  -h, --help                          display help for command
+
+Commands:
+  kiro-spec [options] <feature>       Write a published Contract Version as a
+                                      Kiro requirements.md
+  docx [options] <feature> [version]  Write a published Contract Version as a
+                                      Word document
+  help [command]                      display help for command
+`;
+
+const EXPORT_DOCX_HELP = `Usage: continuum export docx [options] <feature> [version]
+
+Write a published Contract Version as a Word document
+
+Arguments:
+  feature     the feature to export
+  version     a published version such as v1 (default: the latest version)
+
+Options:
+  --json      write a { ok, data, errors } envelope on stdout
+  -h, --help  display help for command
+
+Writes .continuum/.work/export/<feature>-v<N>.docx in the Contract language: a
+cover, a table of contents, the Requirements with their acceptance criteria, the
+Messages, Open Questions and Decisions, and a Sign-off table with one row per
+Required Reviewer. The same version always gives the same bytes. Exits 0 when
+written; 2 when a file is invalid; 3 on a usage error or an unsafe path.
+`;
+
 const DECISION_HELP = `Usage: continuum decision [options] [command]
 
 Record Decisions
@@ -269,19 +312,6 @@ Never writes CLAUDE.md, .kiro/steering/, .kiro/hooks/ or any permission file.
 Refuses (exit 3, nothing written) to replace a file you changed.
 `;
 
-const EXPORT_HELP = `Usage: continuum export [options] [command]
-
-Write derived output for another tool
-
-Options:
-  -h, --help                     display help for command
-
-Commands:
-  kiro-spec [options] <feature>  Write a published Contract Version as a Kiro
-                                 requirements.md
-  help [command]                 display help for command
-`;
-
 const EXPORT_KIRO_SPEC_HELP = `Usage: continuum export kiro-spec [options] <feature>
 
 Write a published Contract Version as a Kiro requirements.md
@@ -325,6 +355,30 @@ Options:
   -h, --help   display help for command
 `;
 
+const READY_HELP = `Usage: continuum ready [options] <feature> [version]
+
+Decide Contract Ready from Sign-off evidence fetched from Confluence by CI or
+the DEV; read-only
+
+Arguments:
+  feature                  the feature to check
+  version                  a published version such as v2 (default: the latest)
+
+Options:
+  --evidence <dir>         the folder holding the fetched REST responses
+  --trusted-config <file>  the base branch's config.yaml (git show
+                           <base>:.continuum/config.yaml)
+  --json                   write a { ok, data, errors } envelope on stdout
+  -h, --help               display help for command
+
+Reads the raw Confluence Data Center REST responses CI or the DEV fetched:
+<dir>/page.json, <dir>/comments.json and <dir>/versions.json. Required
+Reviewers, tieBreaker and review come from --trusted-config, the base branch's
+config.yaml; a PR head that changes them is refused (ready/config-changed).
+Without it the result is advisory. Exits 0 when Ready, 1 when not, 2 when a
+file is unreadable or invalid, 3 on a usage error.
+`;
+
 const WIDE_TERMINAL_COLUMNS = 200;
 
 const CASES: readonly (readonly [string, readonly string[], string])[] = [
@@ -334,6 +388,7 @@ const CASES: readonly (readonly [string, readonly string[], string])[] = [
   ["start", ["start", "--help"], START_HELP],
   ["step", ["step", "--help"], STEP_HELP],
   ["publish", ["publish", "--help"], PUBLISH_HELP],
+  ["ready", ["ready", "--help"], READY_HELP],
   ["status", ["status", "--help"], STATUS_HELP],
   ["diff", ["diff", "--help"], DIFF_HELP],
   ["decision", ["decision", "--help"], DECISION_HELP],
@@ -344,6 +399,7 @@ const CASES: readonly (readonly [string, readonly string[], string])[] = [
   ["install kiro", ["install", "kiro", "--help"], INSTALL_KIRO_HELP],
   ["export", ["export", "--help"], EXPORT_HELP],
   ["export kiro-spec", ["export", "kiro-spec", "--help"], EXPORT_KIRO_SPEC_HELP],
+  ["export docx", ["export", "docx", "--help"], EXPORT_DOCX_HELP],
   ["schema", ["schema", "--help"], SCHEMA_HELP],
   ["schema export", ["schema", "export", "--help"], SCHEMA_EXPORT_HELP],
 ];

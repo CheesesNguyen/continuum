@@ -11,8 +11,9 @@ import { diffContracts } from "./diff.ts";
 // The random ID suffix is not time order, so two Decisions with the same `createdAt` touching one
 // item cannot be ordered: that is an error (`classification/same-time`) and the item counts as a
 // Change until one of them gets a different `createdAt`; no later Decision hides the tie.
-// Phase 4: the order of escalations and downgrades must come from the Review Surface, not from
-// these file timestamps.
+// These Decisions apply in `diff`, `check` and `status`. The trusted `ready` (and `handoff plan`)
+// ignores them and uses the default table only, since they are files the BA's agent can write
+// (Phase 4 W2 review H1); a downgrade backed by the Review Surface is deferred (Phase 4 PLAN).
 
 export type Outcome = "change" | "clarification";
 

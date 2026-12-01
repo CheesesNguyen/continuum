@@ -132,6 +132,7 @@ describe("collectSkillFiles", () => {
       "continuum-ba/references/answering-from-code.md",
       "continuum-ba/references/git-plans.md",
       "continuum-ba/references/language.md",
+      "continuum-ba/references/review-plans.md",
       "continuum-ba/references/slot-brief.md",
       "continuum-ba/references/steps.md",
       "continuum-decompose/SKILL.md",

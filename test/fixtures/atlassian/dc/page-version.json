@@ -1,0 +1,51 @@
+{
+  "id": "700100",
+  "type": "page",
+  "status": "current",
+  "title": "Checkout contract v3",
+  "space": {
+    "id": 65537,
+    "key": "CNTM",
+    "name": "Contract Review",
+    "type": "global"
+  },
+  "history": {
+    "latest": true,
+    "createdBy": {
+      "type": "known",
+      "username": "ba.person",
+      "userKey": "8a7f00000000900000000000000000",
+      "profilePicture": {
+        "path": "/images/icons/profilepics/default.svg",
+        "width": 48,
+        "height": 48,
+        "isDefault": true
+      },
+      "displayName": "Bao An (BA)"
+    },
+    "createdDate": "2026-03-02T08:00:00.000Z"
+  },
+  "version": {
+    "by": {
+      "type": "known",
+      "username": "ba.person",
+      "userKey": "8a7f00000000900000000000000000",
+      "profilePicture": {
+        "path": "/images/icons/profilepics/default.svg",
+        "width": 48,
+        "height": 48,
+        "isDefault": true
+      },
+      "displayName": "Bao An (BA)"
+    },
+    "when": "2026-03-10T09:00:00.000Z",
+    "message": "continuum: contract version v3 sha256:0123456789abcdef",
+    "number": 7,
+    "minorEdit": false,
+    "hidden": false
+  },
+  "_links": {
+    "webui": "/spaces/CNTM/pages/700100/Checkout+contract+v3",
+    "self": "https://confluence.example.invalid/rest/api/content/700100"
+  }
+}

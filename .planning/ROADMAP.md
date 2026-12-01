@@ -113,7 +113,7 @@
 | 1. Protocol & CLI Core | P1-01..P1-21 done; P1-22 in review | Close-out (SC1–SC5 done, SC6 partial, CI not yet run) | - |
 | 2. BA Workflow on Claude Code | 0/? | Not started | - |
 | 3. Kiro Adapter & Host Switch | 0/? | Code complete; SC1 and SC2 not shown, waiting on the manual Kiro check | - |
-| 4. Review, Sign-off & Handoff | 0/? | Not started | - |
+| 4. Review, Sign-off & Handoff | 0/? | Code complete and merged (about 3,068 tests, 99% line coverage); SC3 and SC4 shown by tests; SC1, SC2, SC5 and SC6 not shown, waiting on the manual check against a real Confluence, Jira and Word (`docs/ba-test/kiem-tra-review.md`) | - |
 | 5. DEV Workflow & Gates | 0/? | Not started | - |
 | 6. Tester Workflows | 0/? | Not started | - |
 | 7. Codex, Antigravity & End-to-End | 0/? | Not started | - |

@@ -2,7 +2,7 @@
 
 **Status:** v1-draft, Phase 1 close-out (2026-11-30). Formats may still break compatibility until the end of Phase 2 (GATE 1 decision 5).
 **For:** Phase 2 Base Skill and Workflow Skill authors, and Host Agents that read or write `.continuum/`.
-**Terms:** as defined in [GLOSSARY.md](../GLOSSARY.md). **Decisions behind the formats:** [ADR-0005](adr/0005-cli-is-typescript-and-zod-shipped-as-one-binary.md), [ADR-0006](adr/0006-contract-is-yaml-and-acs-are-stored-as-ears-parts.md).
+**Terms:** as defined in [GLOSSARY.md](../GLOSSARY.md). **Decisions behind the formats:** [ADR-0005](adr/0005-cli-is-typescript-and-zod-shipped-as-one-binary.md), [ADR-0006](adr/0006-contract-is-yaml-and-acs-are-stored-as-ears-parts.md), [ADR-0008](adr/0008-review-surface-and-jira-calls-run-in-the-host-agent-and-ci.md) (Review Surface and Jira). Setup: [setup/atlassian.md](setup/atlassian.md).
 
 The source of truth is the Zod schemas in `src/schemas/`. `continuum schema export` prints the same formats as JSON Schema (Draft 2020-12). Schemas are structural only: they accept an incomplete draft. Completeness and cross-file rules are checked by `continuum check` (integrity rules and the Readiness Gate), and every finding has a stable rule code (see [Rule codes](#rule-codes)).
 
@@ -22,6 +22,10 @@ Every example below is synthetic and generic. It comes from `test/fixtures/synth
 - [Install: `continuum install kiro`](#install-kiro)
 - [Export: `continuum export kiro-spec`](#export-kiro-spec)
 - [Git plans](#git-plans)
+- [Review plans: `continuum review publish` and `review record`](#review-plans-continuum-review-publish-and-review-record)
+- [Handoff: `continuum handoff plan` and `jira record`](#handoff-continuum-handoff-plan-and-jira-record)
+- [Export: `continuum export docx`](#export-continuum-export-docx)
+- [Known limits of the Review Surface](#known-limits-of-the-review-surface)
 - [Rule codes](#rule-codes)
 - [Exit codes and the `--json` envelope](#exit-codes-and-the---json-envelope)
 
@@ -41,6 +45,8 @@ Everything for one feature lives in one folder (GATE 1 decision 3). The folder n
       defects/DEF-YYYYMMDD-xxxx.yaml       Defect: one per file
       signoffs/<reviewerId>--v<N>.yaml     SignoffRecord: unverified mirror of one Sign-off
       state/<role>.yaml                    WorkflowState: ba.yaml, dev.yaml or tester.yaml
+      state/review.yaml                    ReviewState: the Review Surface page (written only by the CLI)
+      review/comments.yaml                 CommentLedger: every review comment (written only by the CLI)
       test-spec.yaml                       TestSpec: optional, schema only in Phase 1
   .work/                                   the agent's Decision drafts; never read, never staged (D36)
     .gitignore                             `*`: git ignores the whole folder
@@ -389,9 +395,68 @@ contract:
 
 The hashes in this example are synthetic. A real file carries the hashes `publish` computed; any other value makes `check` report `version/hash-mismatch`.
 
+### ReviewState
+
+**File:** `state/review.yaml`. It is in the `state/` folder but is not a Workflow state: the loader reads it on its own, never as `state/<role>.yaml`. **Purpose:** where the feature's Contract is published on the Review Surface (Confluence Data Center), and which page version holds which Contract Version. It is written only by the CLI (`review record`) and is bookkeeping: it never counts as Sign-off evidence.
+
+Required: `schemaVersion`, `feature`, `pageId` (the Confluence content ID, digits, as a string), `publishedBy` (the publisher's Confluence username; their own comments never count as a Sign-off) and `publications`, at least one, in the order they were recorded. Each publication requires `contractVersion`, `contentHash`, `pageVersion` (a positive integer) and `recordedAt`. `jiraIssue` (a key such as `PAY-101`) is optional. `check` reports a publication that names a version with no `versions/` file (`review/unknown-version`) or a hash that is not that version's (`review/hash-mismatch`).
+
+```yaml
+schemaVersion: 1
+feature: password-reset
+pageId: "700001"
+publishedBy: ba.example
+publications:
+  - contractVersion: v1
+    contentHash: sha256:1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b
+    pageVersion: 1
+    recordedAt: 2026-11-29T15:05:00Z
+jiraIssue: PAY-101
+```
+
+### CommentLedger
+
+**File:** `review/comments.yaml`. **Purpose:** the comment ledger (REV-02): one entry per Confluence comment or direct-edit suggestion on the feature's page, and how it was resolved. It is written only by the CLI (`review pull`, `review edits`, `review map`). The text comes from the org's own Confluence and stays in the org's own repo; it is never sent anywhere else.
+
+Required: `schemaVersion`, `feature` and `comments`, in `ref` order. Each comment requires every key below except `parent`; an empty value is written as `null`, never left out.
+
+- `ref`: `C1`, `C2`, … Stable across Contract Versions and never reused (`review/duplicate-ref`).
+- `confluenceId`: the Confluence comment ID, or `null` for a direct-edit suggestion. One Confluence comment has one entry (`review/duplicate-comment`).
+- `kind`: `footer`, `inline`, `direct-edit` or `signoff`.
+- `author`: as the Review Surface shows it. It is never used to confirm a Sign-off.
+- `onVersion`: the Contract Version the comment was made on. An unresolved comment carries forward to later versions and keeps this origin.
+- `anchor`: the Contract item the comment is about, or `null` when it cannot be placed.
+- `parent`: optional; the `ref` this comment replies to.
+- `text`.
+- `resolution`: the Decision or Open Question it was turned into, or `null` while it is open.
+
+`check` reports an `onVersion` with no `versions/` file (`review/unknown-version`), and a `parent` or `resolution` that names nothing (`review/dangling-reference`). A resolution may name an Open Question of `contract.yaml` or of any published version.
+
+```yaml
+schemaVersion: 1
+feature: password-reset
+comments:
+  - ref: C1
+    confluenceId: "800010"
+    kind: footer
+    author: Reviewer One
+    onVersion: v1
+    anchor: REQ-002
+    text: Is the reset link valid for 30 or 60 minutes?
+    resolution: DEC-20261129-7f3a
+  - ref: C2
+    confluenceId: null
+    kind: direct-edit
+    author: Space admin
+    onVersion: v2
+    anchor: REQ-002.AC-01
+    text: reject a reset link older than 45 minutes
+    resolution: null
+```
+
 ### Config
 
-**File:** `.continuum/config.yaml` (required). **Purpose:** repo-wide settings. Required: `schemaVersion` and `language` (`vi` or `en`), the language Contracts are written and rendered in. `init` writes `vi` unless `--language` says otherwise. Required Reviewers arrive here in Phase 4.
+**File:** `.continuum/config.yaml` (required). **Purpose:** repo-wide settings. Required: `schemaVersion` and `language` (`vi` or `en`), the language Contracts are written and rendered in. `init` writes `vi` unless `--language` says otherwise.
 
 ```yaml
 schemaVersion: 1
@@ -408,6 +473,26 @@ slots:
 ```
 
 `continuum slots` prints the skill that serves each Slot: the binding when there is one, else the Base Skill. The Workflow Skill reads only that output, never `config.yaml`. When the Host Agent lacks a bound skill, the Workflow Skill tells the BA and falls back to the Base Skill. Personal bindings and the full Slot Brief arrive in Phase 7.
+
+**Review Surface keys** (all optional, added in Phase 4; a config without them loads unchanged):
+
+- `review: { edition: dc, spaceKey, parentPageId? }` is where the Review Surface lives. Only `edition: dc` (Confluence Data Center) is accepted; `cloud` is `schema/invalid` until after the pilot.
+- `requiredReviewers` is a list of at most 20 of `{ id, name, role?, confluenceUser }`. `id` is a kebab-case slug and must be unique; `role` is `BA`, `DEV` or `Tester`; `confluenceUser` is the Confluence username a Sign-off is checked against. When `review` is set, at least one reviewer must have `role: Tester`, or `check` reports `config/tester-reviewer-missing`.
+- `tieBreaker` is the `id` of one Required Reviewer, whose Decision settles a `reviewer-conflict`.
+- `jira: { readyTransition }` names the Jira transition for a Ready Contract, for example `Ready for Dev`.
+
+`status` and `ready` read the Required Reviewers from here; `status` lists one missing-Sign-off reason per reviewer.
+
+```yaml
+schemaVersion: 1
+language: vi
+review: { edition: dc, spaceKey: CONT, parentPageId: "12345" }
+requiredReviewers:
+  - { id: business-owner, name: Lan Tran, confluenceUser: lan.tran }
+  - { id: qa-lead, name: Minh Le, role: Tester, confluenceUser: minh.le }
+tieBreaker: business-owner
+jira: { readyTransition: Ready for Dev }
+```
 
 ### GitPlan
 
@@ -524,7 +609,7 @@ A Contract Version is **Contract Ready** when both of these hold (CTRT-07):
 
 **Inheritance.** A version that is not Ready on its own inherits Contract Ready from v(N-1) when three things hold: v(N-1) is Ready, the version's own Gate passes, and every difference from v(N-1) is a Clarification after classification Decisions. Any Change resets it, and the version needs fresh Sign-off.
 
-**In Phase 1 no version is ever Ready.** Required Reviewers cannot be configured yet, and a verified Sign-off can only come from the Review Surface. The CLI has a type for a verified Sign-off that nothing in `src/` creates, and a test guards that. Neither a `signoffs/*.yaml` file nor a `readiness: { passed: true }` written by an agent can make a version Ready. `status` lists the reasons, for example "no Required Reviewers configured" and "Sign-off verification on the Review Surface arrives in Phase 4". `publish` does not require the Gate to pass (GATE 1 decision 2), but Contract Ready does.
+**A version is Ready only on trusted evidence.** Required Reviewers are configured in `config.yaml`, and a verified Sign-off can only come from the Review Surface, fetched by CI or the DEV (see [Ready: Sign-off evidence](#ready-sign-off-evidence)). Computed in the BA's host without that fetch, Ready is advisory. The CLI has a type for a verified Sign-off that only one factory creates, from raw Review Surface evidence (see [Ready: Sign-off evidence](#ready-sign-off-evidence)). A test guards that no other file names it or casts to it, and Contract Ready also checks its brand at run time, so an object read from a file never counts. Neither a `signoffs/*.yaml` file nor a `readiness: { passed: true }` written by an agent can make a version Ready. `status` lists the reasons, for example "no Required Reviewers configured" and "a Sign-off counts only when `continuum ready --evidence` verifies it on the Review Surface". `publish` does not require the Gate to pass (GATE 1 decision 2), but Contract Ready does.
 
 ## Install: `continuum install claude-code`
 
@@ -603,6 +688,68 @@ The CLI writes every Step change but never runs git or `gh` (ADR-0007, D3). Wher
 - **The skill never writes the message files.** It runs the steps as given; `-F` and `--body-file` read the files the CLI wrote. A Host Agent sandbox's refusal of writes under `.git/` (Claude Code's, for example) binds only the agent's file tools; the CLI is an ordinary process. A plan enforces nothing: a link planted inside the git dir between the CLI's write and the step would still be read, which takes local write access to the git dir and is one more reason CI stays authoritative.
 - The PR body is English only. It holds the version, `contentHash`, `publishedAt`, the Readiness summary, the open counts, a table of the items that differ from the previous version with their Change or Clarification outcome, and a line saying a DEV merges by hand until Phase 4. It quotes no Contract text, only IDs, counts and hashes.
 
+## Review plans: `continuum review publish` and `review record`
+
+`continuum review publish <feature> --as <username> [--json]` renders the latest Contract Version as the Review Surface page, writes it to `.continuum/.work/review/page-body.xhtml`, and prints a review plan. The BA Workflow Skill carries the plan out through the person's own Atlassian MCP server; the CLI never calls Confluence. `--as` is the publisher's Confluence username. It needs `review` in `config.yaml` and a published version.
+
+- **Ops.** The first publish has `page.upsert` with `mode: create` (`spaceKey`, `title`, `parentId?`, `contentFormat: storage`, `contentFile`, and no version comment), then `page.restrict` and `page.label`. Once `review record` has bound a page, `page.upsert` has `mode: update` (`pageId`, `title`, `contentFormat`, `contentFile`, `versionComment: continuum/<feature>/v<N>`), then `page.restrict`. A `pageId` of `{ fromStep: upsert }` means the ID the create step returned.
+- **`page.restrict` keeps the view restrictions.** Its args are `editUsers: [<publisher>]`, `editGroups: []` and `read: keep`. The tool replaces every restriction list, so the skill first reads the current restrictions and passes the view lists back unchanged. A view list is never part of the plan. `ifFails: continue`: a BA who may not set restrictions still publishes.
+- **Arguments** pass the git plans' character test and never start with `-`; the body path is absolute with `/` separators. Otherwise `plan/unsafe-argument` (exit 3) and nothing is written. The body file is written with the work folder's refusals; anything unsafe is `plan/unsafe-path` (exit 3).
+
+`continuum review record <feature> --input <file|-> [--json]` records the result in `state/review.yaml`: `{ contractVersion, pageId, pageVersion?, publishedBy }` as YAML or JSON. The first result binds the page and the publisher. Later results append a publication; the same result twice changes nothing. Another page (`review/page-changed`), another publisher (`review/publisher-changed`) or a page version not above the last one (`review/page-version-regressed`) is refused with exit 2. A result with no `pageVersion` (a create result may carry none) records nothing and prints a `review-version` plan with one `page.version` step; the skill reads the version and records again. This is bookkeeping only: Sign-off is checked on a trusted fetch (`ready --evidence`), never on this file.
+
+### Pulling comments: `review pull`, `review edits` and `review map`
+
+- `continuum review pull <feature> --input <file|-> [--json]` merges the comments the agent fetched (`{ pageId, truncated?, comments: [{ id, location, author, username?, text, selection?, parentId?, resolved?, createdAt? }] }`, as YAML or JSON) into `review/comments.yaml` and prints the unresolved comments as the Slot Brief list. The input needs no username, comment version or UTC time, so mcp-atlassian output fits as is. It is refused with exit 2 when `truncated` is set (`review/comments-truncated`) or when `pageId` is not the page recorded in `state/review.yaml` (`review/page-changed`). A Sign-off line for a published version writes an **unverified** `signoffs/<reviewerId>--v<N>.yaml` when the comment's username equals a Required Reviewer's `confluenceUser` (case-insensitive) and is not the publisher's, never over an existing file; a display name alone never writes a record. The output says "author unconfirmed; to be confirmed at merge": a Sign-off seen here never makes a Contract Version Contract Ready. Pulling the same input again changes nothing.
+- `continuum review edits <feature> --base <file> --edited <file> --editor <name> --page-version <n> [--json]` diffs two page texts from the same converter and appends one `direct-edit` entry per changed hunk to the ledger, with the nearest item ID. The same suggestion twice changes nothing.
+- `continuum review map <feature> --input <file|-> [--json]` applies the comment map the resolve-review skill prints (`C1 → DEC-20261130-8c7f, intended class: clarification`, `C3 → OQ-003, open`; `->` also works) to the ledger's `resolution`. One bad line refuses the whole map and writes nothing.
+
+## Handoff: `continuum handoff plan` and `jira record`
+
+`continuum handoff plan <feature> [v<N>] --evidence <dir> --trusted-config <file> [--changed-files <file|->] [--pr <number>] [--json]` (HND-01, HND-02) decides Contract Ready exactly as [`ready`](#ready-sign-off-evidence) does, on the base branch's config, and then prints the handoff plan. It makes no GitHub or Jira call and writes nothing: CI (`gh`, `curl`) or the BA Workflow Skill (mcp-atlassian) carries the plan out. `--trusted-config` is required: a plan is a merge decision, never advisory.
+
+- **No plan unless Ready.** A version that is not Contract Ready gives `handoff/not-ready` (exit 1) with the reasons, and no plan.
+- **Scope.** With `--changed-files` (the pull request's paths, one per line, from `git diff --no-renames --name-only <base>...<head>`, or the output of `git diff --name-status <base>...<head>`, where a line with tabs is a status followed by one path, or two for a rename or copy and both are checked, because rename detection would otherwise hide a file moved in from outside `.continuum/`), any path outside `.continuum/` gives `handoff/out-of-scope` (exit 1) and no plan. A path with `..`, a backslash or a control character counts as outside.
+- **Ops.** `git.merge-auto` has an argv `gh pr merge [<number>] --auto --merge`: GitHub merges when the required check passes. `jira.transition` has `{ issueKey, transition }`, the transition **by name** from `jira.readyTransition` in the trusted config and the story from `jiraIssue` in `state/review.yaml`; without either, the plan has no transition step and says so. Each open Escalation and open Defect gives a `jira.issue.upsert` step `{ recordKind, recordId, file, ownerRole, projectKey?, parentKey? }` with `ifFails: continue`. `ownerRole` is the Escalation's `ownerRole`, or for a Defect its classification's Role (`code-fault` DEV, `requirement-gap` BA, `wrong-test` Tester). The record's text is read from `file`, never carried in the plan. This is the thin slice: live mirroring is shown in Phases 5 and 6.
+- **Arguments** pass the git plans' character test (the pull request is digits only; the transition name is letters, digits, spaces and `._-`). Otherwise `plan/unsafe-argument` (exit 3) and no plan.
+- **Plan shape.** `{ schemaVersion, kind: handoff, feature, version, steps }`.
+
+```yaml
+schemaVersion: 1
+kind: handoff
+feature: checkout
+version: v2
+steps:
+  - id: merge
+    op: git.merge-auto
+    argv: [gh, pr, merge, "42", --auto, --merge]
+  - id: transition
+    op: jira.transition
+    args: { issueKey: PAY-101, transition: Ready for Dev }
+    ifFails: continue
+```
+
+`continuum jira record <feature> --issue <key> [--json]` stores the Jira story key (such as `PAY-101`) as `jiraIssue` in `state/review.yaml`. The same key again changes nothing; another key than the recorded one is refused with `handoff/jira-issue-changed` (exit 3).
+
+## Export: `continuum export docx`
+
+`continuum export docx <feature> [v<N>] [--json]` writes a published Contract Version as a Word document at `.continuum/.work/export/<feature>-v<N>.docx` (REV-07). With no version it exports the latest; `draft` is not a version. It reads the repo and writes only that file; it runs no process and makes no network call. The folder is the work folder, so git ignores it.
+
+- **Content.** A cover (feature, version, content hash, `publishedAt`, the recorded Readiness Gate result), a table of contents, each Requirement with its story, Fields as a table and acceptance criteria in the `language` of `config.yaml`, then the Messages, Open Questions, the Decisions the version published, the Supporting material, and a Sign-off table with one row per Required Reviewer (name, ID, Role) and blank Signature and Date columns for paper. Item IDs are written as stored. The table of contents is a Word field: Word asks to update it on opening.
+- **Same bytes every time.** The `docx` library writes the clock into `docProps/core.xml` and into every zip entry. The export freezes the clock at the version's `publishedAt` while it builds the file, so two exports of one version are byte-identical.
+- **Safe paths.** `.continuum/.work/`, its `export/` folder and the target file are never symlinks and stay inside the repo; anything else is `export/unsafe-path` (exit 3) and nothing is written. An older export of the same name is replaced.
+
+## Known limits of the Review Surface
+
+Accepted by the founder on 2026-12-01 for the first release. Each one is a limit of what Phase 4 checks, not a bug to be fixed in Phase 4.
+
+- **The page body is not checked against the Contract Version (M2).** Nothing checks that the Confluence page a reviewer reads holds the text of the Contract Version they sign. A BA's agent holds the BA's Confluence token and could save different page content. The Sign-off line names the version and hash, so reviewers sign that version, but they may have read other text. The page body is rendered by the CLI and published through the plan, and the repo version stays the source of truth (ADR-0002). A reviewer or the DEV who needs certainty compares the page with `continuum export docx` output. No fix is built.
+- **With CI off, Sign-off protection rests on the DEV.** The trusted check runs where the evidence is fetched independently: the CI handoff job, or the DEV's own fetch before a hand merge. Without CI, nothing stops a merge except the DEV running `continuum ready --evidence --trusted-config` first.
+- **A direct edit makes earlier Sign-offs stale (M5).** A direct edit on the page makes the plan re-publish it as a new page version, so every Sign-off posted before then fails with `ready/evidence-stale` and each Required Reviewer signs again. See [Ready: Sign-off evidence](#ready-sign-off-evidence).
+- **A Review Surface downgrade of a Change to a Clarification is deferred.** The trusted `ready` and `handoff plan` use the default classification table only, so a Change always needs fresh Sign-off. Classification Decisions in files still apply to `diff`, `check` and `status`, but nothing trusted uses them.
+- **In-host comment capture is advisory.** mcp-atlassian drops the author's username and the comment's page version, so a Sign-off seen through MCP is "author unconfirmed" and never makes a version Ready.
+- **Live behaviour is not proven.** Publish, restrict, comment capture, auto-merge, the Jira transition and the docx look in Word are shown only by tests on fixtures until the manual check script (`docs/validation/phase4-manual-check.md`) is run.
+
 ## Rule codes
 
 Every finding and every command error carries a stable rule code `<group>/<name>`. Findings of kind `invalid` mean the files are malformed or inconsistent, and `check` exits 2. Findings of kind `gate` mean the files are valid but the Readiness Gate fails, and `check` exits 1. Usage and internal errors have no kind. `test/docs/formats.test.ts` fails when a rule code used in `src/` is missing here.
@@ -627,7 +774,7 @@ Every finding and every command error carries a stable rule code `<group>/<name>
 | `integrity/item-id-date` | invalid | The date in a `DEC`/`ESC`/`DEF` ID does not exist (for example 20260231) | Use the real UTC date the item was created |
 | `integrity/dangling-reference` | invalid | `relatesTo`, `resolvedBy`, `resolves`, `acId` or `acs` names an item or Decision that does not exist | Correct the ID, or add the missing item or Decision |
 
-### Version: Contract Versions and Sign-off records
+### Version: Contract Versions, Sign-off records and review files
 
 | Code | Kind | Meaning | Fix |
 |---|---|---|---|
@@ -640,6 +787,17 @@ Every finding and every command error carries a stable rule code `<group>/<name>
 | `signoff/file-name` | invalid | A Sign-off record is not named `<reviewerId>--<contractVersion>.yaml` | Rename the file |
 | `signoff/unknown-version` | invalid | A Sign-off record names a version that does not exist | Correct `contractVersion` or remove the record |
 | `signoff/hash-mismatch` | invalid | A Sign-off record's `contentHash` is not the hash of the version it names | Record the Sign-off against the right version and hash |
+| `review/unknown-version` | invalid | The review state, or a ledger comment's `onVersion`, names a Contract Version with no `versions/` file | Restore the version, or correct the entry through `continuum review` |
+| `review/page-version-order` | invalid | A review state publication is on a page version not above the one recorded before it: page versions must rise strictly | Restore `state/review.yaml` from git history; `review record` keeps them in order |
+| `review/hash-mismatch` | invalid | A review state publication's `contentHash` is not the hash of the version it names | Restore `state/review.yaml` from git history; never edit it by hand |
+| `review/duplicate-ref` | invalid | Two ledger comments have the same `ref` | Restore `review/comments.yaml` from git history; refs are never reused |
+| `review/duplicate-comment` | invalid | One Confluence comment has two ledger entries | Restore `review/comments.yaml` from git history |
+| `review/dangling-reference` | invalid | A ledger comment's `parent` is not in the ledger, or its `resolution` names no Decision or Open Question of the feature | Correct the resolution with `continuum review map`, or add the missing Decision |
+| `review/page-changed` | invalid | `review record` was given another page than the feature's recorded `pageId` | Record the result of the feature's own page; a feature has one Review Surface page |
+| `review/publisher-changed` | invalid | `review record` was given another `publishedBy` than the recorded one | Publish as the recorded publisher (`review publish --as`) |
+| `review/page-version-regressed` | invalid | `review record` was given a page version not above the last recorded one, for another Contract Version or page version | Read the page's current version (`page.version`) and record that |
+| `review/comments-truncated` | invalid | `review pull` was given an input marked `truncated`: the tool capped the read, so the comment list is incomplete | Page through the comments, or paste them (the paste fallback), and pull again |
+| `review/comment-map-invalid` | invalid | `review map` was given a line that is not a comment map line, or names a comment ref, Decision or Open Question that does not exist; nothing was written | Correct the line, or print the map again with the resolve-review skill |
 | `state/unknown-step` | invalid | A BA state's `currentStep` is not one of `elicit`, `decompose`, `publish`, `resolve-review`, `update` | Set it with `continuum step`; never edit state by hand |
 | `publish/conflict` | none (exit 3) | Another `publish` wrote the same version number at the same moment | Run `publish` again |
 
@@ -670,6 +828,36 @@ The Readiness Gate checks form, not meaning. It runs only on a feature whose fil
 | `gate/message-refs` | gate | An AC refers to a Message that does not exist, no AC refers to a Message, or a Message lacks the keys its kind needs | Add or correct the Message, link it from an AC, or remove it |
 | `gate/open-questions` | gate | An Open Question is unresolved, or its `resolvedBy` Decision is missing, does not list it in `resolves`, is `ai-inferred`, or (for `reviewer-conflict`) names no `decidedBy` | Record a confirmed Decision that resolves it and set `resolvedBy` |
 | `gate/provenance` | gate | A Requirement, Field, AC or Message is still `ai-inferred` | Have the BA confirm it (`provenance: confirmed`) |
+| `gate/tie-breaker` | gate | `tieBreaker` is set in the Config and a `reviewer-conflict` is resolved by a Decision whose `decidedBy` is not that reviewer (ID or name) | Have the tie-breaker record the Decision |
+
+### Ready: Sign-off evidence
+
+`continuum ready <feature> [v<N>] --evidence <dir> [--trusted-config <file>] [--json]` checks each Required Reviewer's Sign-off on the raw Confluence Data Center REST responses fetched by CI or by the DEV (never by the BA's agent), saved in `<dir>` as they came: `page.json` (`GET /rest/api/content/{pageId}?expand=history,version`), `comments.json` (`GET /rest/api/content/{pageId}/child/comment?expand=body.storage,version,history,…`) and `versions.json` (`GET /rest/api/content/{pageId}/version?limit=200`, every page version and who saved it). A Sign-off is verified only when a live, top-level footer comment on the bound page holds exactly the Sign-off line for that version and hash, is by the reviewer's `confluenceUser`, is not by a publisher, and was created while the page showed that Contract Version: after the page version that holds it, and before the next page version was saved. So an earlier version can be verified too, and Clarification-only inheritance works on verified Sign-offs. In `ready` (and so in `handoff plan`) that inheritance uses the default classification table only: a classification Decision is a file on the pull request branch, so it never turns a Change into a Clarification there, and a Change always needs a fresh Sign-off. A downgrade confirmed on the Review Surface is not built yet. The latest publication of a version is the one with the highest page version, whatever the order of `publications`. These are reasons a version is not Contract Ready, not findings in repo files. MCP output is never evidence: it drops the author's username.
+
+- **Publishers.** These accounts are publishers, and their comments never count: the page creator (`history.createdBy` in the fetched page), every account that saved any page version (`versions.json`), and the recorded `publishedBy`. The server, not the repo, names them. The version list must hold every page version from 1 to the current one, end with the fetched page version and start with the creator, or the evidence is refused. A `publishedBy` in `state/review.yaml` that is neither the creator nor the saver of the current page version refuses the evidence.
+- **Trusted inputs come from the base branch.** The BA's agent writes the pull request branch, so `requiredReviewers`, `tieBreaker` and `review` are read only from `--trusted-config`: the base branch's `config.yaml`, which CI or the DEV reads with `git show <base>:.continuum/config.yaml`. When the branch's `config.yaml` has other values for those keys (compared as data, not as text), the version is not Ready and each changed key is a `ready/config-changed`. A reviewer-list change goes through its own pull request, merged by a DEV first. Without `--trusted-config` the result is advisory: it is never printed as "Ready to merge".
+- **Output and exit.** Exit 0 when the version is Ready, 1 when it is not, 2 when an evidence file or the trusted config cannot be read or is invalid, 3 on a usage error (`usage/no-review-state`, `usage/unknown-version`, `usage/no-version`). `--json` data: `{ feature, version, ready, trusted, verified, reasons }`, where `verified` lists the reviewer IDs with a verified Sign-off of that version and `errors` holds each `ready/*` reason, a reviewer's prefixed with its ID.
+- **Plain text only.** The line counts only as plain text. A comment whose body has styling (`style=`) or a Confluence macro or resource (`<ac:…>`, `<ri:…>`) never holds a Sign-off, because that markup can hide the line from a reader. Bold or italic around the line is fine.
+- **A direct edit makes earlier Sign-offs stale.** The check measures a comment against the **latest** recorded page version of the Contract Version. When someone edits the page directly, the plan re-publishes it as a new page version, with the same Contract Version and hash. Every Sign-off posted before that re-publish then fails with `ready/evidence-stale`, and each Required Reviewer posts the line again. This is deliberate: a reviewer must have seen the page as it now stands.
+
+| Code | Kind | Meaning | Fix |
+|---|---|---|---|
+| `ready/config-changed` | none | The pull request's `config.yaml` changes `requiredReviewers`, `tieBreaker` or `review` compared with the base branch's (`--trusted-config`) | Change those keys in their own pull request, merged by a DEV first |
+| `ready/evidence-invalid` | none | The evidence is not raw DC REST JSON (for example mcp-atlassian output with no `history.createdBy.username`, or a file that is not JSON), is paged, lists a comment twice, has an incomplete version list, or does not fit `state/review.yaml` (another feature, a version never recorded as published, another page version, a `publishedBy` that is neither the page creator nor the saver of the page version) | Fetch both responses again with `curl`, in one page; publish the version again if the page was edited |
+| `ready/evidence-wrong-page` | none | The page response, or a top-level comment, is for another page than the feature's `pageId` | Fetch the page bound to the feature |
+| `ready/evidence-no-line` | none | No live top-level footer comment holds the exact Sign-off line for this version and hash (a line for another version or hash, an inline comment, a reply, a line edited away, or a line inside styling or a macro) | The reviewer posts the line shown on the page as a new footer comment |
+| `ready/evidence-wrong-author` | none | The line is in a comment by, or last saved by, someone other than the reviewer's `confluenceUser` | The reviewer posts the line from their own account |
+| `ready/evidence-publisher` | none | The line was posted by a publisher: the page creator, an account that saved any page version, or the recorded `publishedBy` | Another Required Reviewer signs off; a publisher cannot sign off their own version |
+| `ready/evidence-stale` | none | The reviewer's comment is not newer than the latest page version that holds the Contract Version, for example after a direct edit was overwritten by a re-publish, or it was posted after the page moved on to a later page version | The reviewer signs off again on the current page |
+| `ready/evidence-deleted` | none | The reviewer's comment holding the line is deleted or trashed: the Sign-off was withdrawn | The reviewer posts the line again if they still sign off |
+
+### Handoff: plan and Jira record
+
+| Code | Exit | Meaning | Fix |
+|---|---|---|---|
+| `handoff/not-ready` | 1 | The Contract Version is not Contract Ready on the trusted check (a missing Sign-off, a failing Gate, a changed reviewer list), so `handoff plan` prints no plan | Fix what the message lists, then run it again |
+| `handoff/out-of-scope` | 1 | The pull request changes a file outside `.continuum/` (`--changed-files`) | Hand off only a pull request that touches `.continuum/` alone |
+| `handoff/jira-issue-changed` | 3 | `jira record` was given another key than the one in `state/review.yaml` | Edit `state/review.yaml` by hand if the story really changed |
 
 ### Usage and internal errors
 
@@ -681,17 +869,22 @@ These are errors about the command, not findings in files. They carry no kind, f
 | `usage/no-repo` | 3 | No `.continuum/` folder here or in any parent folder inside the git repository | Run `continuum init`, or run from inside the repo |
 | `usage/continuum-not-a-directory` | 3 | `.continuum` exists but is not a folder | Remove or rename it |
 | `usage/unknown-feature` | 3 | No folder `.continuum/features/<feature>/` | Check the feature ID |
-| `usage/unknown-version` | 3 | `diff` was given a version with no `versions/` file | Name a published version or `draft` |
-| `usage/no-version` | 3 | `diff` with no `from` on a feature with no published version | Run `publish` first, or name both sides |
+| `usage/unknown-version` | 3 | `diff`, `export docx` or `ready` was given a version with no `versions/` file | Name a published version or `draft` |
+| `usage/no-version` | 3 | `diff` with no `from`, or `export docx` or `ready`, on a feature with no published version | Run `publish` first, or name both sides |
 | `usage/unsafe-path` | 3 | `publish` or `install` would write through a symlink or outside the repo | Replace the symlink with a real folder |
 | `install/user-content` | 3 | `install` would replace a skill file you changed or that has no manifest entry, or `AGENTS.md` has malformed Continuum markers; nothing was written | Move or restore the listed files, or fix the markers, then run `install` again |
 | `step/illegal-transition` | 3 | `step` or `publish` would move the BA Step along a move the table does not allow; the message lists the legal targets | Move through the listed Steps first |
 | `plan/unsafe-argument` | 3 | A git plan argument (the git dir path, a file path) has characters outside `[A-Za-z0-9._/@:=-]`, or a derived one starts with `-`; nothing was written and no plan was emitted | Move the repo or worktree to a path without spaces or special characters |
 | `sync/merge-in-progress` | 3 | `start` or `step` found a merge in progress (`MERGE_HEAD` in the git dir); `data` lists the conflicted files (`outsideFeature: true` when any is outside the feature), carries a merge-abort or merge-finish `plan`, and always the merge-abort `abortPlan`; nothing was written | Resolve the markers and repeat the command, then run the merge-finish plan; or run the merge-abort plan |
-| `plan/unsafe-path` | 3 | `.continuum/.work/` (D36) is a symlink, sits behind one, or is not a folder; or a work file in it (`.gitignore`, `commit-message.txt`, `pr-body.md`, `decision-draft.yaml`) is not a plain file; or git tracks a path under it; or, for `publish`, the git dir, `<git dir>/continuum` or a message file in it is a symlink or not a folder or plain file. `start`, `step`, `publish` and `decision add` (for an `--input` inside it) wrote nothing and emitted no plan | Replace the symlink or file with a real folder or plain file; a DEV removes tracked files from git (`git rm --cached`) |
+| `plan/unsafe-path` | 3 | `.continuum/.work/` (D36) is a symlink, sits behind one, or is not a folder; or a work file in it (`.gitignore`, `commit-message.txt`, `pr-body.md`, `decision-draft.yaml`) is not a plain file; or git tracks a path under it; or, for `publish`, the git dir, `<git dir>/continuum` or a message file in it is a symlink or not a folder or plain file. or, for `review publish`, `.continuum/.work/review/` or `page-body.xhtml` is a symlink or not a folder or plain file. `start`, `step`, `publish`, `review publish`, and `decision add` or `review record` (for an `--input` inside it) wrote nothing and emitted no plan | Replace the symlink or file with a real folder or plain file; a DEV removes tracked files from git (`git rm --cached`) |
 | `step/no-state` | 3 | `step` on a feature with no `state/ba.yaml` | Run `continuum start <feature>` |
 | `decision/id-conflict` | 3 | `decision add` drew 8 Decision IDs in a row that already exist | Run the command again |
+| `usage/no-review-config` | 3 | `review publish` on a repo whose `config.yaml` has no `review` section | Add `review` (`edition`, `spaceKey`) to `config.yaml` |
+| `usage/no-review-state` | 3 | `review pull`, `edits`, `map` or `ready` on a feature with no `state/review.yaml` | Publish for review and run `review record` first |
+| `usage/no-ledger` | 3 | `review map` on a feature with no `review/comments.yaml` | Run `review pull` first |
+| `usage/diff-too-large` | 3 | `review edits` was given two page texts that differ over too many lines to compare (2,000 lines each, after the common first and last lines are cut) | Compare the two page versions by hand in Confluence |
 | `usage/unsafe-out` | 3 | `schema export --out` is outside the current folder or goes through a symlink | Choose a folder inside the current folder |
+| `export/unsafe-path` | 3 | `export docx` would write through a symlink or outside the repo: `.continuum/.work/` or `.continuum/.work/export/` is a symlink or not a folder, or the target `<feature>-v<N>.docx` is not a plain file; nothing was written | Replace the symlink with a real folder or plain file |
 | `internal/error` | 4 | A bug in continuum, not in your files | Report it with the command and its output |
 
 `init` has no `--json`. It writes its refusals (an existing file, an invalid feature ID, a symlink) as text on stderr and exits 3.
@@ -736,10 +929,16 @@ These are errors about the command, not findings in files. They carry no kind, f
   - `start` and `step` during a merge (exit 3, `ok: false`, `sync/merge-in-progress`): `{ feature, conflicts: [<path>, …], outsideFeature?: true, plan, abortPlan }`. `plan` is a merge-abort plan while `conflicts` is not empty, else a merge-finish plan; `abortPlan` is always the merge-abort plan.
   - `step`: `{ feature, from, to, gateResult?, sync?, syncSkipped? }`. `gateResult` appears when leaving `decompose`. `syncSkipped: "no-remote"` appears when `update` was entered without `--synced` because the repo has no `origin` remote; the Step did move. `sync` appears when entering `update` without `--synced`, and then **the Step did not move**: `to` names the requested Step, not the current one, and nothing was written. A skill reads `sync` before `to`: when `sync` is present it runs the plan and repeats the command with `--synced`.
   - `publish`: `{ feature, version, file, contentHash, readiness, plan }`, or `{ feature, version, unchanged: true, from?, to?, plan }` when nothing was published. `from` and `to` appear when the unchanged publish moved the BA Step (`to` is always `publish`). `plan` is the publish plan (see [Git plans](#git-plans)); its two message files are already written (`messageFiles.*.written: true`).
-  - `status`: `{ language, features: [{ feature, latestVersion, contentHash, draft, gate: { latest, draft }, contractReady: { ready, reasons }, open: { openQuestions, escalations, defects }, steps: { BA, DEV, Tester }, contract? }] }`. `draft` is `unpublished`, `same` or `changed`.
+  - `status`: `{ language, features: [{ feature, latestVersion, contentHash, draft, gate: { latest, draft }, contractReady: { ready, reasons }, signoffsSeen, open: { openQuestions, escalations, defects }, steps: { BA, DEV, Tester }, contract? }] }`. `draft` is `unpublished`, `same` or `changed`. `signoffsSeen` lists the reviewer IDs whose unverified `signoffs/*.yaml` (written by `review pull`) match the latest version and hash; the text output shows them as "Sign-off seen (to be confirmed at merge)". They never count for Contract Ready.
   - `diff`: `{ items: [{ itemId, change, aspects, outcome, decidedBy? }], overall }`. `change` is `added`, `removed` or `modified`; `outcome` is `change` or `clarification`; `overall` is `none`, `change` or `clarification`.
   - `decision add`: `{ feature, id, file, createdAt }`. `createdAt` has second precision, on the UTC day of `id`.
   - `slots`: `{ slots: [{ slot, skill, source }, …] }` in the order `elicit`, `decompose`, `resolve-review`. `source` is `team` (bound in `config.yaml`) or `base` (the Base Skill: `continuum-elicit`, `continuum-decompose`, `continuum-resolve-review`). Exit 2 when `config.yaml` is invalid.
+  - `review publish`: `{ feature, version, bodyFile, plan }`, with `bodyFile` absolute. Exit 3 with `usage/no-review-config`, `usage/no-version`, `plan/unsafe-argument` or `plan/unsafe-path`.
+  - `review record`: `{ feature, version, recorded, file, pageVersion }`, or `{ feature, version, recorded: false, plan }` when the result has no page version. Exit 2 with `review/page-changed`, `review/publisher-changed` or `review/page-version-regressed`; exit 3 with `usage/unknown-version` or `plan/unsafe-path`.
+  - `review pull`: `{ feature, pageId, version, ledgerFile, comments, unresolved, signoffsSeen, signoffRecords }`. `unresolved` is the Slot Brief comment list, one `C1 (author, kind, on v1, REQ-001.AC-01): text` line each. Exit 2 with `review/page-changed` or `review/comments-truncated`; exit 3 with `usage/no-review-state` or `plan/unsafe-path`.
+  - `review edits`: `{ feature, pageVersion, suggestions, added, ledgerFile }`. Exit 3 with `usage/diff-too-large`, `usage/invalid-arguments` or `usage/no-review-state`.
+  - `review map`: `{ feature, changed, ledgerFile }`. Exit 2 with `review/comment-map-invalid`; exit 3 with `usage/no-ledger`.
+  - `export docx`: `{ feature, version, file, bytes }`, with `file` repo-relative. Exit 2 when a file is invalid; exit 3 with `usage/unknown-feature`, `usage/unknown-version`, `usage/no-version` or `export/unsafe-path`.
   - `install claude-code` and `install kiro`: `{ written: [<path>, …], unchanged: [<path>, …] }`, repo-relative and sorted; `written` is empty on a repeat run. Exit 2 when `config.yaml` is invalid; exit 3 with `install/user-content` or `usage/unsafe-path`.
 - `schema export` without `--out` always writes the schemas object itself, keyed by format name, with or without `--json`, so the output can be compared byte for byte. With `--out <dir>` and `--json` it writes `{ ok, data: { written: [<path>, …] }, errors }`.
 - The envelope is pretty-printed with two spaces, ends with a newline, and escapes control and bidi characters.

@@ -1,4 +1,5 @@
 import type { Contract } from "../../schemas/contract.ts";
+import type { RequiredReviewer } from "../../schemas/config.ts";
 import type { Decision } from "../../schemas/decision.ts";
 import type { LoadedFile } from "../integrity.ts";
 import type { Finding } from "../report.ts";
@@ -10,6 +11,8 @@ import type { Finding } from "../report.ts";
 export interface GateSubject {
   readonly contract?: LoadedFile<Contract> | undefined;
   readonly decisions: readonly LoadedFile<Decision>[];
+  /** The configured tie-breaker reviewer, when the team set one (REV-06). */
+  readonly tieBreaker?: RequiredReviewer | undefined;
 }
 
 /** A Readiness Gate rule: one finding per failing item. */

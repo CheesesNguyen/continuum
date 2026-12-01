@@ -54,6 +54,7 @@ describe("continuum install claude-code", () => {
       "wrote .claude/skills/continuum-ba/references/git-plans.md",
       "wrote .claude/skills/continuum-ba/references/host.md",
       "wrote .claude/skills/continuum-ba/references/language.md",
+      "wrote .claude/skills/continuum-ba/references/review-plans.md",
       "wrote .claude/skills/continuum-ba/references/slot-brief.md",
       "wrote .claude/skills/continuum-ba/references/steps.md",
       "wrote .claude/skills/continuum-decompose/.continuum-manifest.json",
@@ -98,6 +99,7 @@ describe("continuum install claude-code", () => {
       "references/git-plans.md",
       "references/host.md",
       "references/language.md",
+      "references/review-plans.md",
       "references/slot-brief.md",
       "references/steps.md",
     ]);

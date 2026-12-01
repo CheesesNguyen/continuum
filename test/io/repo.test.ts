@@ -395,6 +395,8 @@ describe("loadRepo — I/O limits and failures", () => {
   const MAX_READS_IN_FLIGHT = 32;
   const DECISION_COUNT = 70;
 
+  const READ_DELAY_MS = 25;
+
   test("never has more than 32 reads in flight, however many files there are", async () => {
     // Arrange
     const files = Object.fromEntries(
@@ -410,7 +412,8 @@ describe("loadRepo — I/O limits and failures", () => {
       inFlight += 1;
       maxInFlight = Math.max(maxInFlight, inFlight);
       try {
-        await new Promise((resolve) => setTimeout(resolve, 1));
+        // Long enough that every slot is busy at once, even after each file's symlink walk.
+        await new Promise((resolve) => setTimeout(resolve, READ_DELAY_MS));
         return await readFile(path, "utf8");
       } finally {
         inFlight -= 1;
@@ -501,5 +504,110 @@ describe("loadRepo ignores .continuum/.work/ (D36)", () => {
     // Assert
     expect(repo.errors).toEqual([]);
     expect(repo.features).toEqual([]);
+  });
+});
+
+describe("loadRepo — review state and comment ledger (P4-05)", () => {
+  const review = (name: string) => readFile(join(SYNTHETIC_DIR, "review", name), "utf8");
+
+  test("reads state/review.yaml as the review state, not as a Workflow state", async () => {
+    // Arrange
+    const root = await repos.create({ ".continuum/config.yaml": CONFIG_YAML });
+    await copySyntheticFeature(root);
+    const dir = `.continuum/features/${SYNTHETIC_FEATURE}`;
+    await writeRepoFiles(root, {
+      [`${dir}/state/review.yaml`]: await review("review-state.yaml"),
+      [`${dir}/review/comments.yaml`]: await review("comments.yaml"),
+    });
+
+    // Act
+    const repo = await loadRepo(root);
+
+    // Assert
+    const [feature] = repo.features;
+    expect(feature?.errors).toEqual([]);
+    expect(feature?.states.map((f) => f.file)).toEqual([`${dir}/state/dev.yaml`]);
+    expect(feature?.reviewState?.file).toBe(`${dir}/state/review.yaml`);
+    expect(feature?.reviewState?.value.pageId).toBe("700001");
+    expect(feature?.commentLedger?.file).toBe(`${dir}/review/comments.yaml`);
+    expect(feature?.commentLedger?.value.comments.map((c) => c.ref)).toEqual([
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+    ]);
+  });
+
+  test("both files are optional", async () => {
+    const root = await alphaRepo();
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(feature?.errors).toEqual([]);
+    expect(feature?.reviewState).toBeUndefined();
+    expect(feature?.commentLedger).toBeUndefined();
+  });
+
+  test("reports schema errors in both files and marks each source as failed", async () => {
+    const root = await alphaRepo({
+      [`${FEATURE_A}/state/review.yaml`]: await review("invalid-review-state.yaml"),
+      [`${FEATURE_A}/review/comments.yaml`]: await review("invalid-comments.yaml"),
+    });
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(new Set(feature?.errors.map((e) => [e.file, e.code].join(" ")))).toEqual(
+      new Set([
+        `${FEATURE_A}/review/comments.yaml schema`,
+        `${FEATURE_A}/state/review.yaml schema`,
+      ]),
+    );
+    expect(feature?.failed).toEqual(new Set(["reviewState", "commentLedger"]));
+    expect(feature?.states).toEqual([]);
+  });
+
+  test.each([
+    ["review", "review/comments.yaml", "comments.yaml", "commentLedger"],
+    ["state", "state/review.yaml", "review-state.yaml", "reviewState"],
+  ] as const)(
+    "a symlinked %s/ folder is never followed to read %s",
+    async (folder, file, fixtureName, key) => {
+      // Arrange: the real folder lives outside the feature, with a valid file in it
+      const outside = `elsewhere/${folder}`;
+      const root = await alphaRepo({
+        [`${outside}/${file.slice(folder.length + 1)}`]: await review(fixtureName),
+      });
+      await symlink(join(root, outside), join(root, ...FEATURE_A.split("/"), folder));
+
+      // Act
+      const [feature] = (await loadRepo(root)).features;
+
+      // Assert
+      expect(feature?.[key]).toBeUndefined();
+      expect(feature?.failed.has(key)).toBe(true);
+      expect(feature?.errors).toContainEqual(
+        expect.objectContaining({
+          file: `${FEATURE_A}/${file}`,
+          code: "file-ignored",
+          message: `${FEATURE_A}/${folder} is a symlink; symlinks are not followed`,
+        }),
+      );
+    },
+  );
+
+  test("a symlinked review state is reported, never followed", async () => {
+    const root = await alphaRepo({ "elsewhere.yaml": await review("review-state.yaml") });
+    await mkdir(join(root, ...FEATURE_A.split("/"), "state"), { recursive: true });
+    await symlink(
+      join(root, "elsewhere.yaml"),
+      join(root, ...FEATURE_A.split("/"), "state", "review.yaml"),
+    );
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(feature?.reviewState).toBeUndefined();
+    expect(feature?.errors.map((e) => [e.file, e.code])).toEqual([
+      [`${FEATURE_A}/state/review.yaml`, "file-ignored"],
+    ]);
   });
 });

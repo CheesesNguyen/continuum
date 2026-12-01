@@ -7,8 +7,10 @@ import {
   isContractReady,
   NO_REQUIRED_REVIEWERS,
   readinessByVersion,
+  isVerifiedSignoff,
   SIGNOFF_VERIFICATION_LATER,
   snapshotGate,
+  VERIFIED_SIGNOFF,
 } from "../../src/ready/contract-ready.ts";
 import type { Contract } from "../../src/schemas/contract.ts";
 import type { ContractVersion } from "../../src/schemas/contract-version.ts";
@@ -19,15 +21,16 @@ import { buildVersion } from "../../src/version/publish.ts";
 // --- Test helpers ---------------------------------------------------------------------------------
 
 /**
- * The only way to get a VerifiedSignoff in Phase 1: a cast in a test. src/ exports no factory, so
- * nothing a Role or an agent writes into the repo can become one.
+ * A branded Sign-off built directly in a test. In src/ only `verifySignoffs` may set the brand
+ * (test/ready/verified-signoff-guard.test.ts), from raw Review Surface evidence.
  */
 function verified(reviewerId: string, version: ContractVersion): VerifiedSignoff {
   return {
     reviewerId,
     contractVersion: version.version,
     contentHash: version.contentHash,
-  } as VerifiedSignoff;
+    [VERIFIED_SIGNOFF]: true,
+  };
 }
 
 const AT = { line: 1, column: 1 };
@@ -357,6 +360,38 @@ describe("isContractReady — Gate passes and every Required Reviewer signed off
 
     // Assert
     expect(signoffs).toHaveLength(1);
+  });
+
+  test("an unbranded object with the right fields never counts, whatever a cast says (M2)", () => {
+    // Arrange: what `JSON.parse(text) as ContractReadyInput` would hand over
+    const text = JSON.stringify([
+      { reviewerId: OWNER, contractVersion: "v1", contentHash: first.contentHash },
+    ]);
+    const parsed: unknown = JSON.parse(text);
+    const signoffs = parsed as ContractReadyInput["signoffs"];
+
+    // Act
+    const result = isContractReady(readyInput(first, { signoffs }));
+
+    // Assert
+    expect(result.ready).toBe(false);
+    expect(result.reasons).toContain(`no verified Sign-off from "${OWNER}" for v1`);
+  });
+
+  test("a brand copied through JSON or a spread of a parsed file is gone", () => {
+    // Arrange
+    const real = verified(OWNER, first);
+
+    // Act
+    const throughJson: unknown = JSON.parse(JSON.stringify(real));
+    const spread = { ...(throughJson as object) };
+
+    // Assert
+    expect(isVerifiedSignoff(real)).toBe(true);
+    expect(isVerifiedSignoff(throughJson)).toBe(false);
+    expect(isVerifiedSignoff(spread)).toBe(false);
+    expect(isVerifiedSignoff({ ...real, [VERIFIED_SIGNOFF]: "true" })).toBe(false);
+    expect(isVerifiedSignoff(null)).toBe(false);
   });
 });
 

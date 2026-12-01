@@ -34,6 +34,10 @@ const RULE_GROUPS = new Set([
   "state",
   "step",
   "plan",
+  "review",
+  "ready",
+  "export",
+  "handoff",
 ]);
 /** Groups of command errors (usage, internal, a lost publish race): they carry no kind. */
 const COMMAND_GROUPS = new Set([
@@ -44,6 +48,9 @@ const COMMAND_GROUPS = new Set([
   "step",
   "plan",
   "sync",
+  "ready",
+  "export",
+  "handoff",
 ]);
 /** Single codes in a file-finding group that are command errors: no kind, no file. */
 const COMMAND_CODES = new Set(["decision/id-conflict"]);
@@ -53,7 +60,7 @@ const TABLE_ROW = /^\| `([a-z]+\/[a-z0-9-]+)` \| ([^|]+) \|/gm;
 const MIN_RULE_CODES = 40;
 
 type Kind = "invalid" | "gate" | "none";
-const REGISTRY_FORMATS = 10;
+const REGISTRY_FORMATS = 12;
 
 /** The first fenced YAML block after `### <name>`, before the next heading of level 2 or 3. */
 function exampleOf(doc: string, name: string): string | undefined {
@@ -167,6 +174,7 @@ describe("docs/formats.md", () => {
       "gate/open-questions",
       "gate/provenance",
       "gate/requirement-coverage",
+      "gate/tie-breaker",
     ]);
   });
 

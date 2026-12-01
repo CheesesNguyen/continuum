@@ -1,0 +1,17 @@
+# Synthetic review state (generic content, not from any BA document): the Confluence page the
+# password-reset Contract is published to, and which page version holds which Contract Version.
+# Written only by the CLI (`review record`).
+schemaVersion: 1
+feature: password-reset
+pageId: "700001"
+publishedBy: ba.example
+publications:
+  - contractVersion: v1
+    contentHash: sha256:1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b
+    pageVersion: 1
+    recordedAt: 2026-11-29T15:05:00Z
+  - contractVersion: v2
+    contentHash: sha256:5e0f3a1c9b7d2e4f6a8c0b1d3e5f7a9c2b4d6e8f0a1c3e5b7d9f2a4c6e8b0d1f
+    pageVersion: 3
+    recordedAt: 2026-11-29T15:40:00Z
+jiraIssue: PAY-101

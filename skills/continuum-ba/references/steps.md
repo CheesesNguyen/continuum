@@ -59,11 +59,19 @@ If the BA wants to go back from Decompose to Elicit, run `continuum step <featur
 1. `continuum publish <feature> --json` writes the next Contract Version, or nothing when the
    draft equals the latest version (`data.unchanged: true`), and returns `data.plan` either way.
 2. Carry out the plan (`git-plans.md`) and give the BA the pull request URL.
-3. Tell the BA: Required Reviewers comment on the published Contract Version on the Review
-   Surface; a DEV merges the pull request by hand. When comments come back, the BA pastes or
-   forwards them to you.
-4. Next:
-   - The BA brings review comments: `continuum step <feature> resolve-review --json`.
+3. Then publish the page on the Review Surface: run
+   `continuum review publish <feature> --as <username> --json`, carry out its review plan
+   through the Atlassian MCP server, record the result with `continuum review record`, and
+   give the BA the page link (`review-plans.md`). With no MCP server or no `review` in the
+   config, skip this and say the pull request is the review for now.
+4. Tell the BA: Required Reviewers comment on the page and sign off there by posting the
+   Sign-off line the page shows. Their Sign-off is confirmed when CI or a DEV checks it at
+   merge; you never confirm it. A DEV merges the pull request, or CI merges it once every
+   Sign-off is confirmed.
+5. Next:
+   - The BA says reviewers have commented, or brings comments:
+     `continuum step <feature> resolve-review --json`.
+   - The pull request was merged: the Jira story moves (`review-plans.md`, "After the merge").
    - The BA wants to edit the Contract again, or work starts again after a merge:
      `continuum step <feature> update --json` (a sync plan comes first when there is a remote).
    - A push or pull request failed: fix the cause, then run `continuum publish <feature> --json`
@@ -71,15 +79,22 @@ If the BA wants to go back from Decompose to Elicit, run `continuum step <featur
 
 ## Resolve Review (Slot `resolve-review`)
 
-1. Collect the comments the BA pastes or forwards. Never fetch them from the Review Surface
-   yourself.
+1. Pull the comments through the Atlassian MCP server, checking for direct edits first, and
+   run `continuum review pull` (`review-plans.md`). Its unresolved list, with each comment's
+   `C<n>` ref and the version it was made on, is the comment list. With no MCP server, no
+   recorded page, or a truncated read, collect the comments the BA pastes or forwards instead
+   (the paste fallback); never fetch them another way.
 2. Dispatch the resolve-review Slot with a Slot Brief that lists every comment and the Contract
    Version it was made on. The Slot skill asks the BA what was decided on each comment, records
    a Decision with `continuum decision add`, edits `contract.yaml` to match, and turns a comment
    that cannot be settled into an Open Question.
 3. Run `continuum check <feature> --json`.
 4. Keep the comment map the Slot skill printed (one line per comment, such as
-   `C1 → DEC-20261130-8c7f, intended class: clarification`).
+   `C1 → DEC-20261130-8c7f, intended class: clarification`). When the comments were pulled,
+   write it unchanged to `.continuum/.work/review/comment-map.txt` and run
+   `continuum review map <feature> --input .continuum/.work/review/comment-map.txt --json`, so
+   each comment points at its Decision or Open Question. `review/comment-map-invalid` means a
+   line or ID is wrong: hand the map back to the Slot skill once to correct it.
 5. Run `continuum publish <feature> --json` to write the new Contract Version. Do not carry out
    its plan yet. The Step is now `publish`; the classification below runs at that Step, which is
    expected.
@@ -93,6 +108,8 @@ If the BA wants to go back from Decompose to Elicit, run `continuum step <featur
    Decision it returns `unchanged` with the plan for the latest version. Carry out that latest
    plan once, and give the BA the pull request URL. When a version was added, tell the BA in one
    sentence that it holds the reviewed edits plus the classification Decisions.
+8. Publish the page for the new version as in Publish step 3. Unresolved comments are carried
+   onto it. Reviewers sign the new version; earlier Sign-offs do not carry over to a Change.
 
 ## Update (no Slot)
 

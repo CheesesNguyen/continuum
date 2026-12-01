@@ -1,0 +1,94 @@
+{
+  "results": [
+    {
+      "id": "800020",
+      "type": "comment",
+      "status": "current",
+      "title": "Re: Checkout contract",
+      "body": {
+        "storage": {
+          "value": "<p>continuum sign-off checkout v3 sha256:0123456789abcdef</p>",
+          "representation": "storage",
+          "_expandable": {
+            "content": "/rest/api/content/800020"
+          }
+        },
+        "_expandable": {
+          "editor": "",
+          "view": "",
+          "export_view": "",
+          "styled_view": "",
+          "anonymous_export_view": ""
+        }
+      },
+      "version": {
+        "by": {
+          "type": "known",
+          "username": "someone.else",
+          "userKey": "8a7f000000001200000000000000000",
+          "profilePicture": {
+            "path": "/images/icons/profilepics/default.svg",
+            "width": 48,
+            "height": 48,
+            "isDefault": true
+          },
+          "displayName": "Someone Else"
+        },
+        "when": "2026-03-11T10:00:00.000Z",
+        "number": 1,
+        "minorEdit": false,
+        "hidden": false,
+        "_expandable": {
+          "content": "/rest/api/content/800020"
+        }
+      },
+      "history": {
+        "latest": true,
+        "createdBy": {
+          "type": "known",
+          "username": "someone.else",
+          "userKey": "8a7f000000001200000000000000000",
+          "profilePicture": {
+            "path": "/images/icons/profilepics/default.svg",
+            "width": 48,
+            "height": 48,
+            "isDefault": true
+          },
+          "displayName": "Someone Else"
+        },
+        "createdDate": "2026-03-11T10:00:00.000Z",
+        "_expandable": {
+          "lastUpdated": "",
+          "previousVersion": "",
+          "contributors": "",
+          "nextVersion": ""
+        }
+      },
+      "extensions": {
+        "location": "footer"
+      },
+      "container": {
+        "id": "700100",
+        "type": "page",
+        "status": "current",
+        "title": "Checkout contract v3"
+      },
+      "ancestors": [],
+      "_expandable": {
+        "space": "/rest/api/space/CNTM"
+      },
+      "_links": {
+        "webui": "/spaces/CNTM/pages/700100/Checkout+contract+v3?focusedCommentId=800020",
+        "self": "https://confluence.example.invalid/rest/api/content/800020"
+      }
+    }
+  ],
+  "start": 0,
+  "limit": 25,
+  "size": 1,
+  "_links": {
+    "self": "https://confluence.example.invalid/rest/api/content/700100/child/comment",
+    "base": "https://confluence.example.invalid",
+    "context": ""
+  }
+}

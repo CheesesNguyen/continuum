@@ -6,10 +6,12 @@ import { renderContract } from "../../render/contract.ts";
 import { plural } from "../../render/plural.ts";
 import type { Language, Role } from "../../schemas/common.ts";
 import { ROLES } from "../../schemas/common.ts";
+import type { RequiredReviewer } from "../../schemas/config.ts";
 import type { Contract } from "../../schemas/contract.ts";
 import type { ContractVersion, ReadinessSummary } from "../../schemas/contract-version.ts";
 import { latestVersion, publishedDecisions, versionHash } from "../../version/publish.ts";
 import type { CliContext } from "../context.ts";
+import { tieBreakerOf } from "./check.ts";
 import { EXIT_OK } from "../exit-codes.ts";
 import { loadRepoFor, refuseInvalid } from "../load-feature.ts";
 import { escapeControls, jsonEnvelope } from "../output.ts";
@@ -19,8 +21,10 @@ import { escapeControls, jsonEnvelope } from "../output.ts";
 // Contract Ready and why not, open items, and each Role's current Step (CTRT-03, CTRT-07).
 // `--json` also gives the repo's `language` (F6), so a skill never reads config.yaml itself.
 // Read-only and information only: exit 0 whatever the Gate says, 2 when files are invalid.
-// Readiness is recomputed from each snapshot; no Sign-off can be verified and no Required
-// Reviewer configured before Phase 4, so no version is Ready yet (src/ready/contract-ready.ts).
+// Readiness is recomputed from each snapshot against the Required Reviewers in config.yaml; no
+// Sign-off is verified here, so no version is Ready yet (src/ready/contract-ready.ts). A Sign-off
+// `review pull` saw is listed as "Sign-off seen (to be confirmed at merge)", never as Ready:
+// only `ready --evidence` on a trusted fetch decides.
 
 export interface StatusOptions {
   readonly json?: boolean;
@@ -45,6 +49,11 @@ interface FeatureStatus {
     readonly draft: GateCount;
   };
   readonly contractReady: ContractReady;
+  /**
+   * Reviewers whose Sign-off of the latest version `review pull` saw on the Review Surface
+   * (`signoffs/*.yaml`, unverified). Advisory: never counted for Contract Ready.
+   */
+  readonly signoffsSeen: readonly string[];
   readonly open: {
     readonly openQuestions: number;
     readonly escalations: number;
@@ -58,6 +67,7 @@ const NOT_PUBLISHED_REASON = "no Contract Version published";
 const UNAVAILABLE = "status unavailable: fix the problems above first";
 const NO_FEATURES = "no features";
 const NO_STEP = "—";
+const SIGNOFF_SEEN = "Sign-off seen (to be confirmed at merge)";
 const OPEN_STATUS = "open";
 
 /** The draft Contract; present because `status` refuses a repo with any invalid file. */
@@ -79,6 +89,16 @@ function latestGate(
   return { passed: entry.gate.passed, findings: entry.gate.findings, recorded: latest.readiness };
 }
 
+/** Reviewers with an advisory Sign-off record of exactly the latest version and its hash. */
+function signoffsSeen(feature: LoadedFeature, latest: ContractVersion | undefined): string[] {
+  if (latest === undefined) return [];
+  const seen = feature.signoffs
+    .map((source) => source.value)
+    .filter((s) => s.contractVersion === latest.version && s.contentHash === latest.contentHash)
+    .map((s) => s.reviewerId);
+  return [...new Set(seen)].sort();
+}
+
 function openCounts(feature: LoadedFeature): FeatureStatus["open"] {
   const isOpen = (source: { readonly value: { readonly status: string } }) =>
     source.value.status === OPEN_STATUS;
@@ -95,15 +115,24 @@ function stepsOf(feature: LoadedFeature): FeatureStatus["steps"] {
   return { BA: stepOf("BA"), DEV: stepOf("DEV"), Tester: stepOf("Tester") };
 }
 
-function featureStatus(feature: LoadedFeature, language: Language, isContract: boolean) {
+function featureStatus(
+  feature: LoadedFeature,
+  settings: {
+    readonly language: Language;
+    readonly reviewerIds: readonly string[];
+    readonly tieBreaker: RequiredReviewer | undefined;
+  },
+  isContract: boolean,
+) {
   const entry = readinessByVersion({
     versions: feature.versions,
     decisions: feature.decisions,
     signoffs: [],
-    requiredReviewers: [],
+    requiredReviewers: settings.reviewerIds,
+    tieBreaker: settings.tieBreaker,
   }).at(-1);
   const latest = latestVersion(feature.versions.map((source) => source.value));
-  const draftFindings = checkReadiness(feature).length;
+  const draftFindings = checkReadiness({ ...feature, tieBreaker: settings.tieBreaker }).length;
   const status: FeatureStatus = {
     feature: feature.id,
     latestVersion: latest?.version ?? null,
@@ -114,11 +143,15 @@ function featureStatus(feature: LoadedFeature, language: Language, isContract: b
       draft: { passed: draftFindings === 0, findings: draftFindings },
     },
     contractReady: entry?.ready ?? { ready: false, reasons: [NOT_PUBLISHED_REASON] },
+    signoffsSeen: signoffsSeen(feature, latest),
     open: openCounts(feature),
     steps: stepsOf(feature),
   };
   if (!isContract) return status;
-  return { ...status, contract: renderContract(latest?.contract ?? draftOf(feature), language) };
+  return {
+    ...status,
+    contract: renderContract(latest?.contract ?? draftOf(feature), settings.language),
+  };
 }
 
 // --- Text output ----------------------------------------------------------------------------------
@@ -153,6 +186,11 @@ function openLine({ open }: FeatureStatus): string {
   return `  open: ${counts.join(", ")}`;
 }
 
+function seenLine({ signoffsSeen: seen }: FeatureStatus): string[] {
+  if (seen.length === 0) return [];
+  return [`  ${SIGNOFF_SEEN}: ${seen.map(escapeControls).join(", ")}`];
+}
+
 function featureText(status: FeatureStatus): string {
   const { steps, contractReady } = status;
   const stepText = ROLES.map((role) => `${role} ${escapeControls(steps[role] ?? NO_STEP)}`);
@@ -162,6 +200,7 @@ function featureText(status: FeatureStatus): string {
     `  Readiness Gate on draft: ${gateText(status.gate.draft)}`,
     `  Contract Ready: ${contractReady.ready ? "yes" : "no"}`,
     ...contractReady.reasons.map((reason) => `    - ${escapeControls(reason)}`),
+    ...seenLine(status),
     openLine(status),
     `  current Step: ${stepText.join(", ")}`,
   ];
@@ -190,9 +229,15 @@ export async function runStatus(
   const refused = refuseInvalid(repo, isJson, context, UNAVAILABLE);
   if (refused !== undefined) return refused;
   // No invalid finding, so config.yaml loaded.
-  const { language } = (repo.config as NonNullable<LoadedRepo["config"]>).value;
+  const config = (repo.config as NonNullable<LoadedRepo["config"]>).value;
+  const { language, requiredReviewers = [] } = config;
+  const settings = {
+    language,
+    reviewerIds: requiredReviewers.map((reviewer) => reviewer.id),
+    tieBreaker: tieBreakerOf(config),
+  };
   const isContract = options.contract === true;
-  const statuses = repo.features.map((feature) => featureStatus(feature, language, isContract));
+  const statuses = repo.features.map((feature) => featureStatus(feature, settings, isContract));
   const data = { language, features: statuses };
   context.writeOut(isJson ? jsonEnvelope(true, data, []) : textReport(statuses));
   return EXIT_OK;

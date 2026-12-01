@@ -7,6 +7,8 @@ import type { DecisionAddOptions } from "./commands/decision-add.ts";
 import { runDecisionAdd } from "./commands/decision-add.ts";
 import type { DiffOptions } from "./commands/diff.ts";
 import { runDiff } from "./commands/diff.ts";
+import type { ExportDocxOptions } from "./commands/export.ts";
+import { runExportDocx } from "./commands/export.ts";
 import type { InitOptions } from "./commands/init.ts";
 import { runInit } from "./commands/init.ts";
 import type { ExportKiroSpecOptions } from "./commands/export-kiro-spec.ts";
@@ -15,6 +17,10 @@ import type { InstallOptions } from "./commands/install.ts";
 import { runInstall, runInstallKiro } from "./commands/install.ts";
 import type { PublishOptions } from "./commands/publish.ts";
 import { runPublish } from "./commands/publish.ts";
+import type { ReadyOptions } from "./commands/ready.ts";
+import { runReady } from "./commands/ready.ts";
+import { registerHandoffCommands } from "./commands/handoff.ts";
+import { registerReviewCommands } from "./commands/review/register.ts";
 import type { SchemaExportOptions } from "./commands/schema-export.ts";
 import { runSchemaExport } from "./commands/schema-export.ts";
 import type { SlotsOptions } from "./commands/slots.ts";
@@ -165,6 +171,34 @@ function registerPublish(program: Command, context: CliContext, setExitCode: Set
     });
 }
 
+const READY_HELP_AFTER = `
+Reads the raw Confluence Data Center REST responses CI or the DEV fetched:
+<dir>/page.json, <dir>/comments.json and <dir>/versions.json. Required
+Reviewers, tieBreaker and review come from --trusted-config, the base branch's
+config.yaml; a PR head that changes them is refused (ready/config-changed).
+Without it the result is advisory. Exits 0 when Ready, 1 when not, 2 when a
+file is unreadable or invalid, 3 on a usage error.`;
+
+function registerReady(program: Command, context: CliContext, setExitCode: SetExitCode): void {
+  program
+    .command("ready")
+    .description(
+      "Decide Contract Ready from Sign-off evidence fetched from Confluence by CI or the DEV; read-only",
+    )
+    .argument("<feature>", "the feature to check")
+    .argument("[version]", "a published version such as v2 (default: the latest)")
+    .requiredOption("--evidence <dir>", "the folder holding the fetched REST responses")
+    .option(
+      "--trusted-config <file>",
+      "the base branch's config.yaml (git show <base>:.continuum/config.yaml)",
+    )
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", READY_HELP_AFTER)
+    .action(async (feature: string, version: string | undefined, options: ReadyOptions) => {
+      setExitCode(await runReady(feature, version, options, context));
+    });
+}
+
 function registerStatus(program: Command, context: CliContext, setExitCode: SetExitCode): void {
   program
     .command("status")
@@ -281,21 +315,6 @@ edit is overwritten (edited: true). Never touches design.md or tasks.md. Exits
 0; 2 while any file is invalid; 3 on a usage error, no published version or an
 unsafe path.`;
 
-function registerExport(program: Command, context: CliContext, setExitCode: SetExitCode): void {
-  program
-    .command("export")
-    .description("Write derived output for another tool")
-    .command("kiro-spec")
-    .description("Write a published Contract Version as a Kiro requirements.md")
-    .argument("<feature>", "the feature to export")
-    .option("--contract-version <vN>", "the published version to export (default: the latest)")
-    .option("--json", JSON_OPTION)
-    .addHelpText("after", EXPORT_KIRO_SPEC_HELP_AFTER)
-    .action(async (feature: string, options: ExportKiroSpecOptions) => {
-      setExitCode(await runExportKiroSpec(feature, options, context));
-    });
-}
-
 function registerSchema(program: Command, context: CliContext, setExitCode: SetExitCode): void {
   program
     .command("schema")
@@ -315,6 +334,39 @@ function registerSchema(program: Command, context: CliContext, setExitCode: SetE
     });
 }
 
+const EXPORT_DOCX_HELP_AFTER = `
+Writes .continuum/.work/export/<feature>-v<N>.docx in the Contract language: a
+cover, a table of contents, the Requirements with their acceptance criteria, the
+Messages, Open Questions and Decisions, and a Sign-off table with one row per
+Required Reviewer. The same version always gives the same bytes. Exits 0 when
+written; 2 when a file is invalid; 3 on a usage error or an unsafe path.`;
+
+function registerExport(program: Command, context: CliContext, setExitCode: SetExitCode): void {
+  const exportCommand = program
+    .command("export")
+    .description("Export a published Contract Version");
+  exportCommand
+    .command("kiro-spec")
+    .description("Write a published Contract Version as a Kiro requirements.md")
+    .argument("<feature>", "the feature to export")
+    .option("--contract-version <vN>", "the published version to export (default: the latest)")
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", EXPORT_KIRO_SPEC_HELP_AFTER)
+    .action(async (feature: string, options: ExportKiroSpecOptions) => {
+      setExitCode(await runExportKiroSpec(feature, options, context));
+    });
+  exportCommand
+    .command("docx")
+    .description("Write a published Contract Version as a Word document")
+    .argument("<feature>", "the feature to export")
+    .argument("[version]", "a published version such as v1 (default: the latest version)")
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", EXPORT_DOCX_HELP_AFTER)
+    .action(async (feature: string, version: string | undefined, options: ExportDocxOptions) => {
+      setExitCode(await runExportDocx(feature, version, options, context));
+    });
+}
+
 /** Every command, in the order `--help` lists them. */
 const REGISTRATIONS = [
   registerInit,
@@ -322,6 +374,9 @@ const REGISTRATIONS = [
   registerStep,
   registerCheck,
   registerPublish,
+  registerReviewCommands,
+  registerReady,
+  registerHandoffCommands,
   registerStatus,
   registerDiff,
   registerDecision,

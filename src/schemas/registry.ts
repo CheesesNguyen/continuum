@@ -1,11 +1,13 @@
 import type { z } from "zod";
 import { Config } from "./config.ts";
 import { Contract } from "./contract.ts";
+import { CommentLedger } from "./comment-ledger.ts";
 import { ContractVersion } from "./contract-version.ts";
 import { Decision } from "./decision.ts";
 import { Defect } from "./defect.ts";
 import { Escalation } from "./escalation.ts";
 import { GitPlan } from "./git-plan.ts";
+import { ReviewState } from "./review-state.ts";
 import { SignoffRecord } from "./signoff.ts";
 import { TestSpec } from "./test-spec.ts";
 import { WorkflowState } from "./workflow-state.ts";
@@ -34,6 +36,16 @@ export const SCHEMA_REGISTRY: readonly SchemaEntry[] = Object.freeze([
   ),
   entry("WorkflowState", WorkflowState, "state/<role>.yaml: one Role's Workflow progress"),
   entry("ContractVersion", ContractVersion, "versions/v<N>.yaml: a published Contract Version"),
+  entry(
+    "ReviewState",
+    ReviewState,
+    "state/review.yaml: the Review Surface page and the page version of each Contract Version",
+  ),
+  entry(
+    "CommentLedger",
+    CommentLedger,
+    "review/comments.yaml: every review comment on the page and how it was resolved",
+  ),
   entry("Config", Config, ".continuum/config.yaml: repo-wide settings"),
   entry(
     "GitPlan",

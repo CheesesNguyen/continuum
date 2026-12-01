@@ -1,4 +1,5 @@
 import { checkIntegrity } from "../../gate/integrity.ts";
+import type { Config, RequiredReviewer } from "../../schemas/config.ts";
 import { checkReadiness } from "../../gate/readiness.ts";
 import type { Finding } from "../../gate/report.ts";
 import { sortFindings } from "../../gate/report.ts";
@@ -30,6 +31,11 @@ function isInFeature(file: string, dir: string): boolean {
   return file === dir || file.startsWith(`${dir}/`);
 }
 
+/** The reviewer named by `tieBreaker`, if any; the schema guarantees it is a Required Reviewer. */
+export function tieBreakerOf(config: Config | undefined): RequiredReviewer | undefined {
+  return config?.requiredReviewers?.find((reviewer) => reviewer.id === config.tieBreaker);
+}
+
 /** Readiness Gate findings for each feature with no `invalid` finding (structure first). */
 function gateFindings(repo: LoadedRepo, structural: readonly Finding[]): Finding[] {
   const invalidFiles = [
@@ -37,7 +43,9 @@ function gateFindings(repo: LoadedRepo, structural: readonly Finding[]): Finding
   ];
   return repo.features
     .filter((feature) => !invalidFiles.some((file) => isInFeature(file, feature.dir)))
-    .flatMap((feature) => checkReadiness(feature));
+    .flatMap((feature) =>
+      checkReadiness({ ...feature, tieBreaker: tieBreakerOf(repo.config?.value) }),
+    );
 }
 
 /** Every problem in the loaded repo: load errors, integrity and Readiness Gate findings, sorted. */
