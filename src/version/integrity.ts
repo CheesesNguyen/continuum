@@ -249,23 +249,37 @@ function reviewFeature(
   return [at(source, ["feature"], "integrity/wrong-feature", message)];
 }
 
+/** Page versions must rise strictly in recording order, so list order cannot hide a re-publish. */
+function pageVersionOrder(source: VersionSource<ReviewState>): Finding[] {
+  return source.value.publications.flatMap((publication, i) => {
+    const previous = source.value.publications[i - 1];
+    if (previous === undefined || publication.pageVersion > previous.pageVersion) return [];
+    const message = `publication ${String(i + 1)} is on page version ${String(publication.pageVersion)}, not above the ${String(previous.pageVersion)} recorded before it`;
+    return [at(source, ["publications", i, "pageVersion"], "review/page-version-order", message)];
+  });
+}
+
 function publications(
   source: VersionSource<ReviewState>,
   versions: ReadonlyMap<string, ContractVersion> | undefined,
 ): Finding[] {
-  if (versions === undefined) return [];
-  return source.value.publications.flatMap((publication, i) => {
-    const { contractVersion, pageVersion, contentHash } = publication;
-    const version = versions.get(contractVersion);
-    if (version === undefined) {
-      const message = `the review state records ${contractVersion} on page version ${String(pageVersion)}, but there is no versions/${contractVersion}.yaml`;
-      const path = ["publications", i, "contractVersion"];
-      return [at(source, path, "review/unknown-version", message)];
-    }
-    if (version.contentHash === contentHash) return [];
-    const message = `the review state records a contentHash for ${contractVersion} that is not the hash of ${contractVersion}`;
-    return [at(source, ["publications", i, "contentHash"], "review/hash-mismatch", message)];
-  });
+  const order = pageVersionOrder(source);
+  if (versions === undefined) return order;
+  return [
+    ...order,
+    ...source.value.publications.flatMap((publication, i) => {
+      const { contractVersion, pageVersion, contentHash } = publication;
+      const version = versions.get(contractVersion);
+      if (version === undefined) {
+        const message = `the review state records ${contractVersion} on page version ${String(pageVersion)}, but there is no versions/${contractVersion}.yaml`;
+        const path = ["publications", i, "contractVersion"];
+        return [at(source, path, "review/unknown-version", message)];
+      }
+      if (version.contentHash === contentHash) return [];
+      const message = `the review state records a contentHash for ${contractVersion} that is not the hash of ${contractVersion}`;
+      return [at(source, ["publications", i, "contentHash"], "review/hash-mismatch", message)];
+    }),
+  ];
 }
 
 type CommentCheck = (comment: LedgerComment, index: number) => Finding[];

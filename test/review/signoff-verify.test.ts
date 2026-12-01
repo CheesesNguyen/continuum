@@ -934,3 +934,30 @@ describe("an older Contract Version is verified inside the time the page showed 
     expect(result.findings[0]?.message).toContain("does not hold");
   });
 });
+
+describe("the publication is chosen by page version, not list order (W2 M1)", () => {
+  test("Sign-offs made before a re-publish are stale however the publications are ordered", () => {
+    // Arrange: v3 at page versions 6 and 7 (the page now shows 7); both lines were posted
+    // while page version 6 was shown
+    const comments = edited("comments-signed-off", (value) => {
+      for (const comment of results(value)) {
+        field(comment, "history")["createdDate"] = "2026-03-09T10:00:00.000Z";
+      }
+    });
+    const evidence = parsed(fixture("page-version"), comments, fixture("page-versions"));
+    const at = (pageVersion: number) => ({ ...PUBLICATION, pageVersion });
+    const inOrder = { ...REVIEW, publications: [at(6), at(7)] };
+    const reordered = { ...REVIEW, publications: [at(7), at(6)] };
+
+    // Act
+    const first = verifySignoffs(input(evidence, { review: inOrder }));
+    const second = verifySignoffs(input(evidence, { review: reordered }));
+
+    // Assert
+    expect(rules(first)).toEqual([
+      "business-owner ready/evidence-stale",
+      "tester ready/evidence-stale",
+    ]);
+    expect(second).toEqual(first);
+  });
+});

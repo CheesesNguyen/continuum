@@ -151,6 +151,46 @@ describe("checkReview — review state", () => {
     ]);
   });
 
+  test.each([
+    ["equal", 1],
+    ["lower", 0],
+  ])(
+    "review/page-version-order: a later publication on an %s page version (W2 M1)",
+    (_name, offset) => {
+      // Arrange
+      const state = reviewState(v1());
+      const first = firstPublication(state);
+      const again = { ...first, pageVersion: first.pageVersion - 1 + offset };
+      const reordered = {
+        ...state,
+        publications: [{ ...first, pageVersion: first.pageVersion + 1 }, again],
+      };
+
+      // Act
+      const findings = checkReview(input({ reviewState: source(STATE_FILE, reordered) }));
+
+      // Assert
+      expect(findings.map((f) => f.rule)).toEqual(["review/page-version-order"]);
+      expect(findings[0]?.message).toContain("not above");
+    },
+  );
+
+  test("review/page-version-order: strictly rising page versions pass", () => {
+    // Arrange
+    const state = reviewState(v1());
+    const first = firstPublication(state);
+    const rising = {
+      ...state,
+      publications: [first, { ...first, pageVersion: first.pageVersion + 1 }],
+    };
+
+    // Act
+    const findings = checkReview(input({ reviewState: source(STATE_FILE, rising) }));
+
+    // Assert
+    expect(findings).toEqual([]);
+  });
+
   test("review/hash-mismatch: a publication's hash is not the hash of the version it names", () => {
     const state = reviewState(v1());
     const forged = {

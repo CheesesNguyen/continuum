@@ -3,7 +3,9 @@ import type { Finding } from "../../gate/report.ts";
 import type { LoadedFeature, LoadedRepo } from "../../io/repo.ts";
 import { loadYaml } from "../../io/yaml.ts";
 import type { ContractReady } from "../../ready/contract-ready.ts";
+import type { Classify } from "../../ready/contract-ready.ts";
 import { readinessByVersion } from "../../ready/contract-ready.ts";
+import { classifyVersions } from "../../diff/classify.ts";
 import type { DcEvidence } from "../../review/evidence/dc-rest.ts";
 import { parseDcEvidence } from "../../review/evidence/dc-rest.ts";
 import type { EvidenceFinding } from "../../review/signoff-verify.ts";
@@ -191,6 +193,15 @@ interface Inputs {
   readonly trusted: boolean;
 }
 
+/**
+ * Clarification-only inheritance on the default classification table only (review W2 H1). A
+ * classification Decision is a repo file the BA's agent writes on the pull request, so it could
+ * downgrade a Change to a Clarification and inherit Ready from a version no reviewer saw. Here
+ * every Change needs a fresh Sign-off; a downgrade backed by the Review Surface is deferred.
+ */
+const defaultTableOnly: Classify = (from, to, _decisions, refs) =>
+  classifyVersions(from, to, [], refs);
+
 function decide(inputs: Inputs): Decided {
   const { feature, checked, base, evidence, trusted } = inputs;
   const changed = trusted ? configChanges(inputs.head, base) : [];
@@ -198,13 +209,16 @@ function decide(inputs: Inputs): Decided {
   const verified: Verified = isParsed
     ? verifyChain(feature, checked, inputs.review, base, evidence)
     : { signoffs: [], findings: [] };
-  const entry = readinessByVersion({
-    versions: feature.versions,
-    decisions: feature.decisions,
-    signoffs: verified.signoffs,
-    requiredReviewers: (base.requiredReviewers ?? []).map((reviewer) => reviewer.id),
-    tieBreaker: tieBreakerOf(base),
-  }).find((e) => e.version === checked.version);
+  const entry = readinessByVersion(
+    {
+      versions: feature.versions,
+      decisions: feature.decisions,
+      signoffs: verified.signoffs,
+      requiredReviewers: (base.requiredReviewers ?? []).map((reviewer) => reviewer.id),
+      tieBreaker: tieBreakerOf(base),
+    },
+    defaultTableOnly,
+  ).find((e) => e.version === checked.version);
   // The checked version is one of the feature's versions, so it has an entry.
   const contractReady = entry?.ready as ContractReady;
   const ready = contractReady.ready && changed.length === 0;

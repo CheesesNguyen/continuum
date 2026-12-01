@@ -60,10 +60,18 @@ const ON_PAGE = "page";
 
 const q = (value: string): string => JSON.stringify(value);
 
-/** The latest publication of the version: a re-publish after a direct edit replaces earlier ones. */
+/**
+ * The latest publication of the version, by page version, never by list order: a re-publish after
+ * a direct edit replaces earlier ones, and reordering `publications` cannot revive them (W2 M1).
+ */
 function publicationOf(input: SignoffVerifyInput): Publication | undefined {
   const { version } = input.version;
-  return input.review.publications.filter((p) => p.contractVersion === version).at(-1);
+  return input.review.publications
+    .filter((p) => p.contractVersion === version)
+    .reduce<Publication | undefined>(
+      (best, p) => (best === undefined || p.pageVersion > best.pageVersion ? p : best),
+      undefined,
+    );
 }
 
 /**

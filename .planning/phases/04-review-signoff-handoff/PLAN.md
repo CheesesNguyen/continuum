@@ -395,6 +395,9 @@ Size: **S** < ½ day · **M** 1–2 days · **L** ≥ 3 days. Every task writes 
     - Without `--trusted-config`, the result is advisory and says so: exit 0 is never printed as "Ready to merge".
     - Test input: a PR head that repoints `requiredReviewers[0].confluenceUser` at a second account, with honest evidence from that account, is refused.
 
+- **Classification Decisions are not trusted in `ready` (W2 review H1).** A classification Decision is a file on the PR branch, so it could turn a Change into a Clarification and inherit Ready from a version no reviewer saw. The trusted `ready`, and so `handoff plan`, uses the default classification table only; a Change always needs fresh Sign-off. A downgrade backed by the Review Surface (a reviewer's comment, ordered by the server) is **deferred** to a later phase. This replaces the Phase 1 P1-19 note that escalation order "must come from the Review Surface" in Phase 4: until it is built, `diff`, `check` and `status` still apply the file Decisions, but nothing trusted does.
+- **Publications are ordered by page version (W2 review M1).** The factory takes the publication with the highest `pageVersion`, and `check` refuses a `state/review.yaml` whose page versions do not rise strictly (`review/page-version-order`).
+
 **P4-14 `handoff plan` and the Jira mirror plan** (M, Sonnet). Deps: P4-13. HND-01, HND-02, SC5.
 - Files: `src/schemas/handoff-plan.ts`, `src/handoff/plan.ts`, `src/handoff/scope.ts`, `src/cli/commands/handoff.ts`, `jira record` (in `handoff.ts`), tests.
 - Tests:

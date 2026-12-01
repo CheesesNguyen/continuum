@@ -605,3 +605,95 @@ createdAt: 2026-03-01T07:00:00Z
     expect(json.envelope.errors[0]).toMatchObject({ file: trusted });
   });
 });
+
+describe("continuum ready — PR-branch files cannot forge readiness (W2 review)", () => {
+  const signedV1At = async (root: string, createdDate: string) =>
+    writeEvidence(root, await signedComments(root, "v1", { createdDate }));
+  const args = (evidence: string, trusted: string) => [
+    "checkout",
+    "--evidence",
+    evidence,
+    "--trusted-config",
+    trusted,
+  ];
+
+  test("H1: a classification Decision on the PR that downgrades a Change gets no inherited Ready", async () => {
+    // Arrange: v1 signed while shown; v2 rewrites the AC (a Change), and the BA's agent adds a
+    // confirmed Decision classifying it as a Clarification
+    const root = await publishedRepo();
+    await writeFile(
+      join(root, CONTRACT),
+      contractYaml().replace(
+        "end a session after 30 minutes without activity",
+        "never end a session",
+      ),
+    );
+    expect((await cli(root, ["publish", "checkout"])).exitCode).toBe(0);
+    await mkdir(join(root, FEATURE, "decisions"), { recursive: true });
+    await writeFile(
+      join(root, FEATURE, "decisions", "DEC-20260301-abcd.yaml"),
+      `schemaVersion: 1
+id: DEC-20260301-abcd
+feature: checkout
+what: The rewording is a Clarification.
+raisedBy: BA
+decidedBy: BA
+why: No test changes.
+createdAt: 2026-03-01T08:00:00Z
+provenance: confirmed
+classification: { from: v1, to: v2, items: [REQ-001.AC-01], outcome: clarification }
+`,
+    );
+    await writeReviewState(root, [
+      { version: "v1", pageVersion: 6 },
+      { version: "v2", pageVersion: 7 },
+    ]);
+    const evidence = await signedV1At(root, "2026-03-09T10:00:00.000Z");
+    const trusted = await writeTrusted(root);
+
+    // Act
+    const text = await cli(root, ["ready", ...args(evidence, trusted)]);
+    const json = await jsonReady(root, args(evidence, trusted));
+
+    // Assert
+    expect(text.exitCode).toBe(1);
+    expect(text.stdout).not.toContain("Ready to merge");
+    expect(json.data?.version).toBe("v2");
+    expect(json.data?.ready).toBe(false);
+    expect(json.data?.reasons).toContain("v2 has a Change from v1: it needs a fresh Sign-off");
+  });
+
+  test.each([
+    ["in order", [6, 7]],
+    ["reordered by hand", [7, 6]],
+  ])(
+    "M1: Sign-offs made before a re-publish stay stale with publications %s",
+    async (_name, order) => {
+      // Arrange: v1 recorded at page versions 6 and 7; both reviewers signed while 6 was shown
+      const root = await publishedRepo();
+      await writeReviewState(
+        root,
+        order.map((pageVersion) => ({ version: "v1", pageVersion })),
+      );
+      const evidence = await signedV1At(root, "2026-03-09T10:00:00.000Z");
+      const trusted = await writeTrusted(root);
+
+      // Act
+      const json = await jsonReady(root, args(evidence, trusted));
+      const check = await cli(root, ["check", "checkout"]);
+
+      // Assert: in order, both are stale; reordered, the state file itself is refused (exit 2)
+      if (order[0] === 6) {
+        expect(json.exitCode).toBe(1);
+        expect(json.rules).toEqual(["ready/evidence-stale", "ready/evidence-stale"]);
+        expect(check.exitCode).toBe(0);
+      } else {
+        expect(json.exitCode).toBe(2);
+        expect(json.rules).toEqual(["review/page-version-order"]);
+        expect(check.exitCode).toBe(2);
+        expect(check.stdout).toContain("review/page-version-order");
+      }
+      expect(json.envelope.ok).toBe(false);
+    },
+  );
+});
