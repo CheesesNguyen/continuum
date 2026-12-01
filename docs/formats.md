@@ -1025,7 +1025,7 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 
 **Case ↔ test link.** A Tester test file names a case when its text holds the exact token `TC-NNN` (`TC-0010` does not name `TC-001`). A file can name a case without testing it (known limit).
 
-**Tester-owned paths.** The Tester folder (`dev.testerTests.dir`, default `tests/continuum/`) and, in each feature folder, `test-spec.yaml`, `test-runs/` and `defects/`. Only a pull request authored by a trusted Tester may change them (`verify/tester-test-edited`, widened in Phase 6); a pull request from `tester/<feature>` may change only these paths of that feature and Tester-raised Escalations (`verify/tester-scope`).
+**Tester-owned paths.** The Tester folder (`dev.testerTests.dir`, default `tests/continuum/`) and, in each feature folder, `test-spec.yaml`, `test-runs/` and `defects/`. Only a pull request authored by a trusted Tester may change them (`verify/tester-test-edited`, widened in Phase 6); a pull request from `tester/<feature>` may change only these paths of that feature, its `state/tester.yaml` and Tester-raised Escalations (`verify/tester-scope`), the same set the Tester PR plan stages.
 
 **Tester-raised Escalations.** No schema change: `raisedBy: Tester`, `origin.gate: locator` (a missing locator, `ownerRole: DEV`) or `test-run` (the companion of a `requirement-gap` Defect, `ownerRole: BA`).
 
@@ -1177,7 +1177,7 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 | `verify/gate-loosened` | 1 | Compared with the trusted config, the head config turns `planApproval` off, removes an `extraChecks` entry or a Tester, or changes `testerTests.dir` or `exemptPaths` | Change `dev` config in its own pull request |
 | `verify/tester-test-edited` | 1 | A changed path is inside the Tester tests folder and the pull request author is not a trusted Tester | Leave Tester tests to the Tester; raise a `test-dispute` |
 | `verify/ci-changed` | 1 | A changed path is `.github/workflows/continuum-*.yml` or under `.github/continuum/` | Change the CI files in their own pull request |
-| `verify/tester-scope` | 1 | **Planned.** A pull request from `tester/<feature>` has an author who is not a trusted Tester, or changes a path that is not Tester-owned for that feature or a Tester-raised Escalation | Keep Tester pull requests to Tester-owned paths |
+| `verify/tester-scope` | 1 | **Planned.** A pull request from `tester/<feature>` has an author who is not a trusted Tester, or changes a path that is not Tester-owned for that feature, its `state/tester.yaml` or a Tester-raised Escalation | Keep Tester pull requests to Tester-owned paths |
 | `verify/test-spec-not-ready` | 1 | **Planned.** On a `tester/` pull request, the Test Spec fails readiness or the automation link (the message lists the `test-spec/*` codes) | Fix the Test Spec or the tests |
 | `verify/defect-open` | 1 | **Planned.** A `dev/<feature>` pull request while the base holds an open `code-fault` or `requirement-gap` Defect of the feature for the DEV's Contract Version | Fix the fault and ask the Tester to re-run, or wait for the BA's answer |
 | `verify/handoff-scope` | 1 | A pull request from `ba/<feature>` touches a path outside `.continuum/` | Keep BA pull requests to `.continuum/` |
@@ -1194,14 +1194,14 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
-| `test-spec/ac-uncovered` | 1 | **Planned.** An AC of the Tester's Contract Version is listed by no case | Add a case for it |
-| `test-spec/unknown-ac` | 1 | **Planned.** A case lists an AC the Contract Version does not have | Remove it or correct the ID |
-| `test-spec/wrong-version` | 1 | **Planned.** The draft's `contractVersion` is not the Tester's Contract Version | Design against the version `tester status` names |
-| `test-spec/unreviewed-change` | 1 | **Planned.** The draft moves to a newer Contract Version without naming every flagged case in `--reviewed` | Review each flagged case and name it |
-| `test-spec/automated-missing` | 1 | **Planned.** An `automated: true` case is named by no file under the Tester folder | Write its test, with the case ID in its name |
-| `test-spec/test-unknown-case` | 1 | **Planned.** A Tester test file names a `TC-` ID that is not in the Test Spec | Correct the ID or add the case |
-| `test-spec/model-judged` | 1 | **Planned.** A Tester test file imports a known LLM SDK. **Heuristic:** only imports of the packages listed in `src/gate/rules/test-spec-readiness.ts` (JS/TS `import`/`require`, Python `import`/`from`) are seen, comments are ignored; a model called over HTTP, through a wrapper or an unlisted SDK is not caught | Assert deterministically; no model in a gating test |
-| `test-spec/tests-unreadable` | 1 | **Planned.** A path under the Tester folder was not read: a symlink (the folder, a parent, a subfolder or a file), a file over 1 MiB, a file that is not UTF-8 text, or a folder with more than 500 files | Replace the link with a plain file, split or remove the file |
+| `test-spec/ac-uncovered` | 1 | An AC of the Tester's Contract Version is listed by no case | Add a case for it |
+| `test-spec/unknown-ac` | 1 | A case lists an AC the Contract Version does not have | Remove it or correct the ID |
+| `test-spec/wrong-version` | 1 | The draft's `contractVersion` is not the Tester's Contract Version | Design against the version `tester status` names |
+| `test-spec/unreviewed-change` | 1 | The draft moves to a newer Contract Version without naming every flagged case in `--reviewed` | Review each flagged case and name it |
+| `test-spec/automated-missing` | 1 | An `automated: true` case is named by no file under the Tester folder | Write its test, with the case ID in its name |
+| `test-spec/test-unknown-case` | 1 | A Tester test file names a `TC-` ID that is not in the Test Spec | Correct the ID or add the case |
+| `test-spec/model-judged` | 1 | A Tester test file imports a known LLM SDK. **Heuristic:** only imports of the packages listed in `src/gate/rules/test-spec-readiness.ts` (JS/TS `import`/`require`, Python `import`/`from`) are seen, comments are ignored; a model called over HTTP, through a wrapper or an unlisted SDK is not caught | Assert deterministically; no model in a gating test |
+| `test-spec/tests-unreadable` | 1 | A path under the Tester folder was not read: a symlink (the folder, a parent, a subfolder or a file), a file over 1 MiB, a file that is not UTF-8 text, or a folder with more than 500 files | Replace the link with a plain file, split or remove the file |
 
 ### Results: recording a Verify run (Phase 6)
 

@@ -545,14 +545,14 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 
 | Chỉ số | Giá trị | Nguồn |
 |---|---|---|
-| Số test | 3.768 test pass, 1 bỏ qua có chủ đích (Phase 5 code xong, đã qua rà soát cuối P5-21) | `vitest run --coverage` |
-| Độ phủ | 98,44% dòng, 93,79% nhánh (Phase 5 code xong, đã qua rà soát cuối P5-21) | `vitest run --coverage` |
+| Số test | 4.058 test pass, 1 bỏ qua có chủ đích (Phase 6 W1 xong, đã qua rà soát P6-06) | `vitest run --coverage` |
+| Độ phủ | 98,49% dòng, 93,78% nhánh (Phase 6 W1 xong, đã qua rà soát P6-06) | `vitest run --coverage` |
 | Skill BA | 4 (1 Workflow Skill và 3 Base Skill), nhúng trong binary | `skills/`, `NOTICE` |
 | Skill DEV | 3 (`continuum-dev` và 2 Base Skill `continuum-plan`, `continuum-implement`), nhúng trong binary; chưa có Eval (founder bỏ Eval ở Phase 5) | `skills/` |
 | Phase 5: tiêu chí đã chứng minh bằng test | SC5, SC6, SC7 (và phần cơ chế của SC1 đến SC4); phần cần agent hay người thật của SC1 đến SC4 **chưa chứng minh**, chờ `docs/ba-test/kiem-tra-dev.md` | `test/criteria/sc5-verify.test.ts`, `test/cli/escalation-trace.test.ts`, `test/cli/dev-workflow.test.ts`, `test/gate/rules/plan-coverage.test.ts` |
 | Bộ Eval Base Skill (đã dựng, chưa chạy trên skill thật) | Elicit 12/12, Decompose 18/18, Resolve Review 7/7 mẫu cho kết quả như mong đợi | `docs/validation/eval-*.md` |
 | Độ dài hàm | Không hàm nào quá 50 dòng | Kiểm toán đóng Phase 1, `.planning/phases/01-protocol-cli-core/PLAN.md` |
-| Định dạng file có schema | 14 | `src/schemas/registry.ts` |
+| Định dạng file có schema | 16 (Phase 6 thêm TestRun và TestResultsInput) | `src/schemas/registry.ts` |
 | Luật Readiness Gate | 6 (đúng 53 chỗ hở trên bản as-found, 0 trên bản resolved) | `src/gate/rules/`, `test/gate/readiness.test.ts` |
 | Tài liệu BA thật đã phân tích | 6 | Mục 2 |
 | Fixture dựng từ tài liệu thật (đã ẩn danh) | 2 (một tính năng đầy đủ; một cặp hai phiên bản liên tiếp) | `test/fixtures/features/` |
@@ -573,7 +573,8 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 - Phase 3: Adapter cho Kiro và Host Switch giữa hai agent (đã lên kế hoạch 2026-12-01; W1 nền chung, W2 hai lệnh Kiro và W3 test chuyển host cùng kịch bản chạy tay xong, mục 3.18; code hoàn tất nhưng chưa chạy trong Kiro, SC1 và SC2 chưa được chứng minh, Phase 3 chưa đóng).
 - Phase 4: review và Sign-off trên Confluence, Contract Ready, Handoff, Jira mirror, xuất docx (code xong và đã gộp, mục 3.19; SC3 và SC4 có test, SC1, SC2, SC5, SC6 chờ kiểm tay trên Confluence, Jira, Word thật).
 - Phase 5: DEV Workflow với Gate, Escalation và `continuum verify` (code xong, mục 3.20, đã qua rà soát cuối P5-21, chưa gộp vào nhánh chính; mẫu CI có nhưng chưa bật; SC1 đến SC5 phần cần agent hay người thật chờ `docs/ba-test/kiem-tra-dev.md`; SC6 và SC7 có test).
-- Phase 6 và 7: Tester thiết kế test độc lập từ Contract, Defect chuyển đúng Role; Codex, Antigravity và kịch bản end-to-end V1.
+- Phase 6: Tester thiết kế test độc lập từ Contract, Defect chuyển đúng Role (đang làm: W1 xong và đã rà soát, mục 3.21: định dạng TestRun, Tester Steps, Slot, nhánh `tester/<feature>` và lõi thuần có test; chưa có lệnh `tester`, skill, hook hay luật `verify` nào cho Tester; mọi điều Tester sẽ thấy đều chưa chứng minh).
+- Phase 7: Codex, Antigravity và kịch bản end-to-end V1.
 
 **Phase 2 đã lên kế hoạch (GATE 1 duyệt 2026-11-30).** Kế hoạch có 37 task chia thành các wave W0 đến W4; founder đã duyệt 34 quyết định. Trạng thái hôm nay:
 - **W0 (4 spike): xong**, cả 4 đều chạy được.
@@ -599,7 +600,7 @@ Kết quả 4 spike W0 (`SPIKES.md` trong kế hoạch Phase 2):
 **Chưa có, nói thẳng khi pitch:**
 - BA Workflow mới có trên Claude Code: 4 skill đã viết và cài được, nhưng chưa có BA thật nào dùng đầu-cuối; chưa có Kiro hay host khác.
 - Chưa chạy Eval nào được tính điểm trên skill thật; mới có khung đo, các bộ kit và các lần chạy thử không tính điểm; bộ chấm đã sửa xong theo rà soát độc lập và founder đã ký, W4 đang chạy nhưng chưa có kết quả. SC1 đến SC6 của Phase 2 chưa được chứng minh; chất lượng khai thác, tách yêu cầu và xử lý góp ý của skill chưa có số đo.
-- DEV Workflow đã có code, skill và Adapter Claude Code (mục 3.20) nhưng chưa có agent thật chạy qua; chưa có Tester Workflow và chưa có Adapter nào hoàn chỉnh cho Kiro, Codex hay Antigravity.
+- DEV Workflow đã có code, skill và Adapter Claude Code (mục 3.20) nhưng chưa có agent thật chạy qua; Tester Workflow mới có định dạng và lõi thuần (Phase 6 W1, mục 3.21), chưa có lệnh `tester`, skill hay hook; chưa có Adapter nào hoàn chỉnh cho Kiro, Codex hay Antigravity.
 - Chưa chạy trên Confluence, Jira hay Word thật (code Phase 4 đã có, mục 3.19); chưa có Sign-off thật.
 - Chưa có version nào đạt Contract Ready trong thực tế (lệnh `ready` đã có và có test, nhưng chưa có Required Reviewer thật ký trên Confluence).
 - Đáp án phân loại SC6 vẫn là bản nháp, chờ BA trả lời.
@@ -615,6 +616,9 @@ V1 nhắm tới Claude Code, Kiro, Codex và Antigravity, theo thứ tự xây C
 
 **BA không dùng git thì sao?**
 Mục tiêu của Phase 2 là BA làm việc trong agent và không gõ lệnh git nào; agent lo phần đó. Thiết kế đã được duyệt, spike cho thấy `gh` chạy được trong sandbox, phần CLI tạo git plan an toàn đã có (mục 3.15), và skill `continuum-ba` đã viết để thực hiện các plan đó, kể cả xử lý xung đột khi gộp (mục 3.16). Nhưng chưa có lần chạy đầu-cuối nào với BA thật hay với remote thật, nên đây vẫn chưa được chứng minh.
+
+**Tester đã dùng được chưa?**
+Chưa. Phase 6 mới xong W1 (mục 3.21): định dạng TestRun, Tester Steps, Slot `test-design` và `automate`, nhánh `tester/<feature>`, cùng lõi thuần có test (Test Spec sẵn sàng, nối test với test case bằng token `TC-`, đánh dấu test case khi Contract đổi, định tuyến Defect). Chưa có lệnh `tester`, skill, hook hay luật `verify` nào cho Tester, nên Tester chưa chạy được gì trong agent; mọi điều Tester sẽ thấy đều chưa chứng minh.
 
 **Sao không dùng luôn Jira/Confluence?**
 Hai công cụ đó không kiểm tra được hình thức của yêu cầu hay đối chiếu code với từng AC. Continuum giữ nội dung Contract chỉ ở repo (ADR-0002); Confluence là nơi đọc, comment và Sign-off, còn Jira chỉ nhận thông báo một chiều. Không đồng bộ hai chiều.
