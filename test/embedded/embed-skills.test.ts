@@ -186,7 +186,10 @@ describe("collectHostFiles", () => {
 
     expect(Object.keys(hosts)).toEqual(["claude-code", "kiro"]);
     for (const files of Object.values(hosts)) {
-      expect(files.map((f) => f.path)).toEqual(["continuum-ba/references/host.md"]);
+      expect(files.map((f) => f.path)).toEqual([
+        "continuum-ba/references/host.md",
+        "continuum-dev/references/host.md",
+      ]);
     }
   });
 

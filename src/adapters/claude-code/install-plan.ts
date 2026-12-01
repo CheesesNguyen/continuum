@@ -1,5 +1,12 @@
 import type { InstallLanguage, PlannedSkill } from "../shared/skill-install.ts";
 import { agentsBlock, planSkills } from "../shared/skill-install.ts";
+import type { PlannedFile } from "../shared/skill-install.ts";
+import {
+  REVIEWER_AGENT,
+  REVIEWER_AGENT_PATH,
+  SETTINGS_LOCAL_PATH,
+  withPreEditHook,
+} from "./settings-plan.ts";
 
 // What `continuum install claude-code` writes, as pure data (P2-12, D18). Wiring only: the
 // Claude Code skills root, the Claude Code-only frontmatter line and the CLAUDE.md import; the
@@ -24,13 +31,25 @@ export interface PointerEdit {
   readonly line: string;
 }
 
+/** An edit of a settings file (`""` when absent); undefined refuses it. */
+export interface SettingsEdit {
+  readonly path: string;
+  readonly edit: (text: string) => string | undefined;
+}
+
 export interface InstallPlan {
   readonly skills: readonly PlannedSkill[];
   /** The whole block, markers included, without a trailing newline. */
   readonly agentsBlock: string;
   readonly claudeImport: string;
   readonly pointer: PointerEdit;
+  /** `--role dev` only: the Gate reviewer subagent (P5-17). */
+  readonly files?: readonly PlannedFile[];
+  /** `--role dev` only: our PreToolUse hook in `.claude/settings.local.json` (P5-17). */
+  readonly settings?: SettingsEdit;
 }
+
+export type InstallRole = "dev";
 
 export interface InstallInput {
   /** Skill path (`continuum-ba/SKILL.md`) → text, as in the embedded module. */
@@ -39,6 +58,8 @@ export interface InstallInput {
   readonly hostFiles?: Readonly<Record<string, string>>;
   readonly language: InstallLanguage;
   readonly continuumVersion: string;
+  /** `dev` adds the reviewer subagent and the pre-edit hook; absent adds neither. */
+  readonly role?: InstallRole;
 }
 
 /** Adds the Claude Code-only key as the last frontmatter line; the rest stays byte for byte. */
@@ -55,10 +76,16 @@ export function planInstall(input: InstallInput): InstallPlan {
     adaptSkillFile: withClaudeFrontmatter,
     hostFiles: input.hostFiles ?? {},
   };
-  return {
+  const plan = {
     skills: planSkills(input.skills, layout, input.continuumVersion),
     agentsBlock: agentsBlock(input.language),
     claudeImport: CLAUDE_IMPORT,
     pointer: { path: CLAUDE_FILE, line: CLAUDE_IMPORT },
+  };
+  if (input.role !== "dev") return plan;
+  return {
+    ...plan,
+    files: [{ path: REVIEWER_AGENT_PATH, text: REVIEWER_AGENT }],
+    settings: { path: SETTINGS_LOCAL_PATH, edit: withPreEditHook },
   };
 }

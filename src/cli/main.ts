@@ -286,6 +286,9 @@ function registerSlots(program: Command, context: CliContext, setExitCode: SetEx
 const INSTALL_HELP_AFTER = `
 Writes only files: the skills under .claude/skills/, one block in AGENTS.md and,
 when CLAUDE.md exists, an @AGENTS.md line. Never writes .claude/settings.json.
+With --role dev it also writes .claude/agents/continuum-gate-reviewer.md and adds
+one PreToolUse hook (continuum hook pre-edit) to .claude/settings.local.json,
+keeping the rest of that file; it refuses one that is not valid JSON.
 Refuses (exit 3, nothing written) to replace a file you changed.`;
 
 const INSTALL_KIRO_HELP_AFTER = `
@@ -293,11 +296,16 @@ Writes only files: the skills under .kiro/skills/ and one block in AGENTS.md.
 Never writes CLAUDE.md, .kiro/steering/, .kiro/hooks/ or any permission file.
 Refuses (exit 3, nothing written) to replace a file you changed.`;
 
+const INSTALL_ROLES = ["dev"] as const;
+
 function registerInstall(program: Command, context: CliContext, setExitCode: SetExitCode): void {
   const install = program.command("install").description("Install Continuum into a Host Agent");
   install
     .command("claude-code")
     .description("Install the Continuum skills and the AGENTS.md routing block for Claude Code")
+    .addOption(
+      new Option("--role <role>", "also install the wiring for this Role").choices(INSTALL_ROLES),
+    )
     .option("--json", JSON_OPTION)
     .addHelpText("after", INSTALL_HELP_AFTER)
     .action(async (options: InstallOptions) => {

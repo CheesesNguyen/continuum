@@ -301,11 +301,15 @@ const INSTALL_CLAUDE_CODE_HELP = `Usage: continuum install claude-code [options]
 Install the Continuum skills and the AGENTS.md routing block for Claude Code
 
 Options:
-  --json      write a { ok, data, errors } envelope on stdout
-  -h, --help  display help for command
+  --role <role>  also install the wiring for this Role (choices: "dev")
+  --json         write a { ok, data, errors } envelope on stdout
+  -h, --help     display help for command
 
 Writes only files: the skills under .claude/skills/, one block in AGENTS.md and,
 when CLAUDE.md exists, an @AGENTS.md line. Never writes .claude/settings.json.
+With --role dev it also writes .claude/agents/continuum-gate-reviewer.md and adds
+one PreToolUse hook (continuum hook pre-edit) to .claude/settings.local.json,
+keeping the rest of that file; it refuses one that is not valid JSON.
 Refuses (exit 3, nothing written) to replace a file you changed.
 `;
 

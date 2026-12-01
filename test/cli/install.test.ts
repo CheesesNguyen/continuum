@@ -68,6 +68,7 @@ describe("continuum install claude-code", () => {
       "wrote .claude/skills/continuum-dev/SKILL.md",
       "wrote .claude/skills/continuum-dev/references/escalation.md",
       "wrote .claude/skills/continuum-dev/references/gate-review.md",
+      "wrote .claude/skills/continuum-dev/references/host.md",
       "wrote .claude/skills/continuum-dev/references/steps.md",
       "wrote .claude/skills/continuum-elicit/.continuum-manifest.json",
       "wrote .claude/skills/continuum-elicit/SKILL.md",
