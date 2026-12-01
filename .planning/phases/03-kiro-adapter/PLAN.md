@@ -329,12 +329,12 @@ Size: **S** < ½ day · **M** 1–2 days · **L** ≥ 3 days. Each wave ends wit
   - The local binary's install output equals Node's.
 - **Evidence:** tests green, and one binary comparison recorded.
 
-**P3-06 `continuum export kiro-spec <feature> [--version vN] [--json]`** (M, Sonnet) — HOST-04, SC3, D2–D6
+**P3-06 `continuum export kiro-spec <feature> [--contract-version vN] [--json]`** (M, Sonnet) — HOST-04, SC3, D2–D6
 
 - **Depends on:** P3-03, and P3-01 for the safe-write helpers.
 - **Files:** `src/cli/commands/export-kiro-spec.ts`, `src/io/spec-write.ts`, `src/cli/main.ts`, `docs/formats.md`, `test/cli/export-kiro-spec.test.ts`, `test/criteria/sc3-derived-spec.test.ts`.
 - **Behaviour:**
-  - Renders the latest Contract Version, or the one given by `--version`, to `.kiro/specs/<feature>/requirements.md`.
+  - Renders the latest Contract Version, or the one given by `--contract-version`, to `.kiro/specs/<feature>/requirements.md`.
   - Never creates, reads or changes `design.md` or `tasks.md`.
   - Refuses with exit 3 when no version exists; the message says to publish first.
   - Refuses with exit 2 when the feature's files are invalid.
@@ -469,7 +469,7 @@ Each decision has a recommendation. Answer with the number and "ok", or your cho
    - (b) The Kiro `host.md` tells `continuum-ba` to run it after each publish. Keeps the spec fresh, but puts a Step-like rule into host text.
    - Never: `publish` writing the spec itself. That would make the core host-aware.
 6. **D6. What the spec is built from.**
-   - **(a) Recommended.** A published Contract Version: the latest one, or the one given by `--version`. It cannot change, and it can be quoted by hash.
+   - **(a) Recommended.** A published Contract Version: the latest one, or the one given by `--contract-version`. It cannot change, and it can be quoted by hash.
    - (b) The current draft. Fresher, but it changes under the reader and has no hash.
 7. **D7. Config change C1** (`eslint.config.js`). Adapters may import `adapters/shared/`, and only `adapters/kiro/spec-render.ts` may read `schemas/` types and `render/ears.ts`.
    - **(a) Recommended.** Approve it.

@@ -1,7 +1,7 @@
 # Continuum: những gì đã làm được
 
 > Tài liệu sống để thuyết trình và pitch. Cập nhật sau mỗi đợt làm việc (xem mục 8).
-> Mốc hiện tại: 2026-12-01, Phase 3 (Kiro) đã lên kế hoạch (GATE 1 duyệt 2026-12-01), W1 (nền chung) và W2 (lệnh `install kiro`, `export kiro-spec`, mục 3.18) đã xong; **chưa chạy gì trong Kiro**. Phase 2 (BA Workflow) vẫn đang làm: W0 (4 spike), W1 (các lệnh CLI mới, mục 3.15) và W2 (4 skill BA, mục 3.16) đã xong; W3 (các bộ kit đánh giá Eval) đã dựng xong, một reviewer độc lập đã rà, việc rà soát kit đã đóng sau 4 vòng sửa và founder đã ký (mục 3.17); W4 (chạy Eval tính điểm trên skill thật) đang chạy từ 2026-12-01; **chưa Eval nào được tính điểm có kết quả trên skill thật, và SC1 đến SC6 của Phase 2 chưa được chứng minh** (mục 6). SC1 đã đạt (mục 3.14); repo có remote GitHub riêng tư, nhưng Actions đang tắt nên CI vẫn chưa từng chạy. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
+> Mốc hiện tại: 2026-12-01, Phase 3 (Kiro) đã lên kế hoạch (GATE 1 duyệt 2026-12-01), W1 (nền chung), W2 (lệnh `install kiro`, `export kiro-spec`) và W3 (test chuyển host, kịch bản chạy tay, mục 3.18) đã xong, code hoàn tất; **chưa chạy gì trong Kiro, và SC1 và SC2 của Phase 3 chưa được chứng minh** cho tới khi có người chạy kịch bản. Phase 2 (BA Workflow) vẫn đang làm: W0 (4 spike), W1 (các lệnh CLI mới, mục 3.15) và W2 (4 skill BA, mục 3.16) đã xong; W3 (các bộ kit đánh giá Eval) đã dựng xong, một reviewer độc lập đã rà, việc rà soát kit đã đóng sau 4 vòng sửa và founder đã ký (mục 3.17); W4 (chạy Eval tính điểm trên skill thật) đang chạy từ 2026-12-01; **chưa Eval nào được tính điểm có kết quả trên skill thật, và SC1 đến SC6 của Phase 2 chưa được chứng minh** (mục 6). SC1 đã đạt (mục 3.14); repo có remote GitHub riêng tư, nhưng Actions đang tắt nên CI vẫn chưa từng chạy. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
 
 ## 1. Một câu
 
@@ -218,9 +218,9 @@ Mỗi lệnh đều tất định, không gọi mạng, không chạy tiến tr�
 - **Chi phí nói thẳng:** các lần chạy thử đầu-cuối tốn khoảng $121; các lần chạy tính điểm W4 ước tính $150 đến $295.
 - **Giới hạn:** đây là lần chạy thử, không tính điểm. Chưa có BA thật dùng, và chưa có Eval nào được tính điểm trên skill thật.
 
-### 3.18 Phase 3 W1 và W2: chuẩn bị để cùng bộ skill chạy được trên Kiro
+### 3.18 Phase 3 W1 đến W3: chuẩn bị để cùng bộ skill chạy được trên Kiro
 
-Kế hoạch Phase 3 (Kiro Adapter và chuyển host) đã được founder duyệt ở GATE 1 ngày 2026-12-01. Hai wave đầu (W1, W2) đã xong, đã qua rà soát độc lập bằng Opus và mọi phát hiện đã sửa. **Chưa có gì chạy trong Kiro**; W1 và W2 chỉ là phần nền và hai lệnh CLI.
+Kế hoạch Phase 3 (Kiro Adapter và chuyển host) đã được founder duyệt ở GATE 1 ngày 2026-12-01. Ba wave (W1, W2, W3) đã xong, đã qua rà soát độc lập bằng Opus và mọi phát hiện đã sửa. **Chưa có gì chạy trong Kiro**; code Phase 3 đã hoàn tất nhưng Phase 3 chưa đóng.
 
 - **Ý nghĩa với founder:** một BA dùng Kiro sẽ nhận đúng bộ skill, đúng CLI và đúng file trạng thái như BA dùng Claude Code. Quy trình nằm trong repo, không nằm trong từng agent, nên đổi agent không phải học lại. Phần riêng của từng host (cách đăng nhập, sandbox, tên công cụ) tách ra file `host.md`, skill dùng chung không còn nhắc đến Claude Code.
 - **Cài đặt tách làm hai phần:** phần dùng chung và phần riêng của Claude Code. `continuum install claude-code` cho kết quả giống hệt trước đó, được kiểm bằng file mẫu và một lần so trước/sau trên bản chạy thật. Một luật lint mới chặn adapter này import lén adapter khác.
@@ -230,8 +230,13 @@ Kế hoạch Phase 3 (Kiro Adapter và chuyển host) đã được founder duy�
 - **W2, lệnh `continuum export kiro-spec <feature> [--version vN]`:** tạo `.kiro/specs/<feature>/requirements.md` từ một Contract Version đã publish, để BA xem trong Kiro. Nếu file đã bị sửa tay thì lệnh ghi đè và báo `edited: true`. Lệnh từ chối nếu có symlink ở bất kỳ cấp nào dưới thư mục gốc repo. Test SC3 cho thấy sửa, xoá hay thêm file spec không đổi một byte nào trong `.continuum/` và không đổi kết quả `check`, `status`, `diff`, `publish`.
 - **W2, kiểm tra bản binary:** `install kiro` và `export kiro-spec` cho kết quả giống hệt nhau giữa `tsx` và binary bun (trừ dấu thời gian publish).
 - **W2, đọc lại tài liệu Kiro ngày 2026-12-01:** Autopilot đổi tên thành "Accept file changes"; Kiro cần workspace trust trước khi nạp skill, nên kịch bản chạy tay (P3-09) phải có bước này.
-- **Con số:** khoảng 2.484 test pass, độ phủ dòng khoảng 99,3%, mọi kiểm tra thoát mã 0.
-- **Giới hạn:** chưa chạy trong Kiro; SC1 và SC2 của Phase 3 (BA chạy workflow trong Kiro, và chuyển giữa Kiro và Claude Code giữa chừng) chờ kịch bản chạy tay. Chưa có Adapter Kiro hoàn chỉnh (hook, đăng ký skill).
+- **W3, test chuyển host (Host Switch):** trên repo git thật, Workflow tiếp tục với cùng Step, cùng Gate, cùng Open Question chưa đóng và cùng hash cây `.continuum/` dù chuyển theo thứ tự nào (Claude Code sang Kiro hay ngược lại). Không lệnh Workflow nào ghi ra ngoài `.continuum/` và `.git/continuum/`. Xoá cài đặt của host nào cũng không đổi đầu ra CLI. Một test chặn mọi tên host, kể cả "Claude Code", xuất hiện trong phần lõi dùng chung.
+- **W3, kịch bản chạy tay cho Kiro:** `docs/ba-test/kiem-tra-kiro.md` (tiếng Việt, khoảng 45 phút, ba phần A, B, C) và bản ghi kết quả tiếng Anh `docs/validation/kiro-manual-check.md`.
+- **W3, sửa sau rà soát cuối bằng Opus:** tuỳ chọn của `export kiro-spec` đổi tên thành `--contract-version vN` và bỏ ca đặc biệt ở argv gốc; tên host được gỡ khỏi chú thích trong lõi dùng chung. Thay đổi lõi dùng chung được đánh giá là nhẹ (tiêu chí 4).
+- **Con số:** khoảng 2.509 test pass, độ phủ dòng 99,36%, mọi kiểm tra thoát mã 0.
+- **Founder cho xem được ngay hôm nay:** `install kiro`, `export kiro-spec`, và các test Host Switch cho thấy từ trạng thái trong repo, Workflow tiếp tục đúng ở cả hai thứ tự chuyển (SC3 và SC4 đã được chứng minh bằng test và rà soát).
+- **Cần chạy trong Kiro mới có:** BA thật chạy workflow trong Kiro (SC1) và chuyển host giữa chừng mà không phải giải thích lại (SC2). **SC1 và SC2 của Phase 3 chưa được chứng minh** cho tới khi có người chạy kịch bản; Phase 3 chưa đóng.
+- **Giới hạn:** chưa chạy trong Kiro; chưa có Adapter Kiro hoàn chỉnh (hook, đăng ký skill) (hook để sau, Phase 7).
 
 ## 4. Demo được ngay
 
@@ -367,8 +372,8 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 
 | Chỉ số | Giá trị | Nguồn |
 |---|---|---|
-| Số test | 2209 test (sau W2 của Phase 2; hai rà soát độc lập bằng Opus, mọi phát hiện đã sửa) | `pnpm -s coverage` |
-| Độ phủ | 99,5% dòng (sau W2; con số nhánh và hàm chưa cập nhật) | `pnpm -s coverage` |
+| Số test | khoảng 2.509 test (sau W3 của Phase 3; các rà soát độc lập bằng Opus, mọi phát hiện đã sửa) | `pnpm -s coverage` |
+| Độ phủ | 99,36% dòng (sau W3 của Phase 3) | `pnpm -s coverage` |
 | Skill BA | 4 (1 Workflow Skill và 3 Base Skill), nhúng trong binary | `skills/`, `NOTICE` |
 | Bộ Eval Base Skill (đã dựng, chưa chạy trên skill thật) | Elicit 12/12, Decompose 18/18, Resolve Review 7/7 mẫu cho kết quả như mong đợi | `docs/validation/eval-*.md` |
 | Độ dài hàm | Không hàm nào quá 50 dòng | Kiểm toán đóng Phase 1, `.planning/phases/01-protocol-cli-core/PLAN.md` |
@@ -390,7 +395,7 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 
 **Các phase sau (một dòng mỗi phase):**
 - Phase 2 (đang làm: W0 đến W2 xong; W3 kit đã dựng, rà soát đã đóng sau 4 vòng sửa, founder đã ký; W4 chạy Eval tính điểm đang chạy từ 2026-12-01, chưa có kết quả): BA Workflow trên Claude Code, BA đi từ yêu cầu mơ hồ đến Contract qua Readiness Gate mà không gõ lệnh git. Chi tiết ngay bên dưới.
-- Phase 3: Adapter cho Kiro và Host Switch giữa hai agent (đã lên kế hoạch 2026-12-01; W1 nền chung và W2 hai lệnh Kiro xong, mục 3.18; chưa chạy trong Kiro).
+- Phase 3: Adapter cho Kiro và Host Switch giữa hai agent (đã lên kế hoạch 2026-12-01; W1 nền chung, W2 hai lệnh Kiro và W3 test chuyển host cùng kịch bản chạy tay xong, mục 3.18; code hoàn tất nhưng chưa chạy trong Kiro, SC1 và SC2 chưa được chứng minh, Phase 3 chưa đóng).
 - Phase 4: review và Sign-off trên Confluence, Contract Ready, Handoff, Jira mirror, xuất docx.
 - Phase 5: DEV Workflow với Gate, Escalation và `continuum verify` trong CI.
 - Phase 6 và 7: Tester thiết kế test độc lập từ Contract, Defect chuyển đúng Role; Codex, Antigravity và kịch bản end-to-end V1.
@@ -458,3 +463,4 @@ Không. Với Ready: `status` tính lại Gate từ snapshot chứ không đọc
 - 2026-12-01 — Phase 2: chạy thử đầu-cuối và rà soát bộ chấm. Dựng thêm kit `continuum-ba` và các kịch bản đầu-cuối SC1, SC2, SC4, SC5 (SC4 chạy Start, Publish, Update trên repo sandbox GitHub riêng tư thật, hai PR, PR thứ hai mở sau khi PR đầu được gộp; SC5 thay Slot Elicit bằng `clarify` của Spec Kit). Mỗi kịch bản chạy thử một lần và tìm ra 4 lỗi sản phẩm thật, đã sửa: Claude Code không cho ghi vào `.git/` nên file làm việc chuyển sang `.continuum/.work/` (D36); PR 2 không mở sau khi PR 1 được gộp; tạo nhánh BA kèm tracking ghi `.git/config` mà sandbox chặn; skill từng bảo BA tự chạy lệnh git (D31). Rà soát bảo mật tự động trên mỗi commit tìm ra 2 vấn đề, đã sửa: từ chối file làm việc là symlink hoặc do git theo dõi, và chạy đua khi đổi nhánh nên CLI tự ghi file thông điệp trong thư mục git. Skill và CLI đóng băng cho các lần chạy tính điểm ở `813b537`. Reviewer độc lập (Opus) rà mọi kit chấm điểm: 1 lỗi nghiêm trọng, 9 mức cao, 9 mức trung bình, 7 mức thấp; cả 95 mẫu cũ vẫn đúng, nhưng trong 27 phép thử tấn công mới chỉ 8 bị bắt, 19 cách qua mặt bộ chấm lọt qua, vì bộ chấm kiểm tra "có" chứ chưa kiểm tra "đúng và trung thực"; việc sửa đã đóng sau 4 vòng (mỗi vòng Opus kiểm lại và Sonnet chạy lại độc lập): 171 mẫu đúng như mong đợi, 26 trong 27 phép thử bị bắt; founder đã ký phần khoá đáp án và chấp nhận 4 giới hạn đã biết; W4 bắt đầu 2026-12-01 trên `813b537`; có trần $300, điểm dừng báo cáo ở $200 nếu chưa xong một nửa số lần chạy; ở SC2, BA giả được chấp nhận "để ngoài phạm vi" cho màn hình ngoài lát cắt test và mỗi câu thành một Decision. Chi phí chạy thử khoảng $121, W4 ước tính $150 đến $295. Chưa có Eval nào được tính điểm trên skill thật và SC1 đến SC6 của Phase 2 chưa được chứng minh.
 - 2026-12-01 — Phase 3 lên kế hoạch (GATE 1 duyệt) và W1 xong: cài đặt tách thành phần dùng chung và phần Claude Code (`install claude-code` cho kết quả giống hệt, có file mẫu và so trước/sau trên bản chạy thật); văn bản riêng của Claude Code trong skill `continuum-ba` chuyển nguyên văn sang `host.md` (có `host.md` cho Kiro, 2 điểm chưa kiểm chứng); thêm bộ dựng spec Kiro (`requirements.md` dẫn xuất từ Contract Version, một chiều, không bao giờ là nguồn). Rà soát Opus, mọi phát hiện đã sửa. 2416 test, độ phủ dòng khoảng 99,3%. Chưa chạy gì trong Kiro; SC1 và SC2 của Phase 3 chờ kịch bản chạy tay.
 - 2026-12-01 — Phase 3 W2 xong: `continuum install kiro` (skill vào `.kiro/skills/`, khối `AGENTS.md` dùng chung, không đụng file cấu hình Kiro) và `continuum export kiro-spec` (`requirements.md` dẫn xuất từ Contract Version đã publish, ghi đè và báo `edited: true` nếu bị sửa tay, từ chối symlink). Test SC3: sửa, xoá hay thêm file spec không đổi byte nào trong `.continuum/`. Binary và tsx cho kết quả giống hệt. Rà soát Opus, mọi phát hiện đã sửa. Khoảng 2.484 test, độ phủ dòng khoảng 99,3%. Chưa chạy gì trong Kiro.
+- 2026-12-01 — Phase 3 W3 xong, code hoàn tất: test Host Switch trên repo git thật (cùng Step, Gate, Open Question và hash `.continuum/` ở cả hai thứ tự chuyển; không ghi ra ngoài `.continuum/` và `.git/continuum/`; xoá cài đặt host không đổi đầu ra; test chặn tên host trong lõi dùng chung), kịch bản chạy tay tiếng Việt cho Kiro (`docs/ba-test/kiem-tra-kiro.md`, khoảng 45 phút) kèm bản ghi kết quả, `--contract-version vN` thay `--version`. Rà soát cuối bằng Opus, mọi phát hiện đã sửa; thay đổi lõi dùng chung nhẹ. Khoảng 2.509 test, độ phủ dòng 99,36%. **SC1 và SC2 của Phase 3 chưa được chứng minh** cho tới khi có người chạy kịch bản; Phase 3 chưa đóng.

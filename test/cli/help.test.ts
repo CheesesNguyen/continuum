@@ -287,12 +287,12 @@ const EXPORT_KIRO_SPEC_HELP = `Usage: continuum export kiro-spec [options] <feat
 Write a published Contract Version as a Kiro requirements.md
 
 Arguments:
-  feature         the feature to export
+  feature                  the feature to export
 
 Options:
-  --version <vN>  the published version to export (default: the latest)
-  --json          write a { ok, data, errors } envelope on stdout
-  -h, --help      display help for command
+  --contract-version <vN>  the published version to export (default: the latest)
+  --json                   write a { ok, data, errors } envelope on stdout
+  -h, --help               display help for command
 
 Writes only .kiro/specs/<feature>/requirements.md, from a published Contract
 Version (default: the latest). Derived output: nothing reads it back, and a hand

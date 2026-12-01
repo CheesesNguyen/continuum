@@ -288,7 +288,7 @@ function registerExport(program: Command, context: CliContext, setExitCode: SetE
     .command("kiro-spec")
     .description("Write a published Contract Version as a Kiro requirements.md")
     .argument("<feature>", "the feature to export")
-    .option("--version <vN>", "the published version to export (default: the latest)")
+    .option("--contract-version <vN>", "the published version to export (default: the latest)")
     .option("--json", JSON_OPTION)
     .addHelpText("after", EXPORT_KIRO_SPEC_HELP_AFTER)
     .action(async (feature: string, options: ExportKiroSpecOptions) => {
@@ -347,9 +347,6 @@ function buildProgram(context: CliContext, setExitCode: SetExitCode, isJson: boo
     .version(pkg.version)
     .addHelpText("after", ROOT_HELP_AFTER)
     .exitOverride()
-    // Root options (-V, --version) apply only before a command, so `export kiro-spec --version vN`
-    // reaches that command; `run` maps `<command> --version` to the root flag (see rootVersionArgv).
-    .enablePositionalOptions()
     // Subcommands copy this when they are created, so it is set before registerCommands.
     .configureHelp({ helpWidth: HELP_WIDTH })
     .configureOutput({
@@ -392,20 +389,6 @@ function report(context: CliContext, isJson: boolean, error: unknown): number {
   return EXIT_INTERNAL;
 }
 
-const VERSION_FLAGS = ["--version", "-V"];
-
-/**
- * Before `enablePositionalOptions`, `<command> --version` printed the version, whatever the
- * command. Only `export kiro-spec` has an option of that name, so everywhere else the flag still
- * means the root one.
- */
-function rootVersionArgv(argv: readonly string[]): readonly string[] {
-  const exportAt = argv.indexOf("export");
-  const isKiroSpec = exportAt !== -1 && argv[exportAt + 1] === "kiro-spec";
-  const asksVersion = argv.some((arg) => VERSION_FLAGS.includes(arg));
-  return asksVersion && !isKiroSpec ? ["--version"] : argv;
-}
-
 /** Runs the CLI for `argv` (without the node/binary prefix) and returns the exit code. */
 export async function run(argv: readonly string[], context: CliContext): Promise<number> {
   let exitCode = EXIT_OK;
@@ -418,7 +401,7 @@ export async function run(argv: readonly string[], context: CliContext): Promise
     isJson,
   );
   try {
-    await program.parseAsync([...rootVersionArgv(argv)], { from: "user" });
+    await program.parseAsync([...argv], { from: "user" });
     return exitCode;
   } catch (error) {
     return report(context, isJson, error);

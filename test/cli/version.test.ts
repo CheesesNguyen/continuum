@@ -66,19 +66,22 @@ describe("<command> --version", () => {
     expect(io.stderr()).toBe("");
   });
 
-  test("export kiro-spec --version vN still reaches the command's own option", async () => {
+  test("export kiro-spec takes --contract-version, and --version after it is the root flag", async () => {
     // Arrange
-    const io = captureOutput();
+    const own = captureOutput();
+    const root = captureOutput();
 
     // Act
-    const exitCode = await run(
-      ["export", "kiro-spec", "x", "--version", "v1", "--json"],
-      io.context,
+    const ownCode = await run(
+      ["export", "kiro-spec", "x", "--contract-version", "v1", "--json"],
+      own.context,
     );
+    const rootCode = await run(["export", "kiro-spec", "x", "--version"], root.context);
 
-    // Assert: the command ran (it needs a repo), so the output is not the package version
-    expect(io.stdout()).not.toBe(`${pkg.version}\n`);
-    expect(exitCode).toBe(3);
-    expect(io.stdout()).toContain("usage/no-repo");
+    // Assert: the option reaches the command (it needs a repo); --version prints the version
+    expect(ownCode).toBe(3);
+    expect(own.stdout()).toContain("usage/no-repo");
+    expect(rootCode).toBe(0);
+    expect(root.stdout()).toBe(`${pkg.version}\n`);
   });
 });

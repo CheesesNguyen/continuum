@@ -30,8 +30,8 @@ const BRANCH_PREFIX = "ba/";
 const REMOTE = "origin";
 const REMOTE_HEAD = "origin/HEAD";
 /**
- * The agent's working folder, repo-relative (D36): Claude Code refuses agent writes under
- * `.git/`, so Decision drafts live in `.continuum/.work/`, which the CLI creates with a
+ * The agent's working folder, repo-relative (D36): a Host Agent's sandbox refuses agent
+ * writes under `.git/`, so Decision drafts live in `.continuum/.work/`, which the CLI creates with a
  * self-ignoring `.gitignore`. Plans never stage it, and the loader never reads it.
  */
 export const WORK_DIR = ".continuum/.work";
@@ -89,7 +89,7 @@ export function buildSyncPlan(feature: string): SyncPlan {
       {
         id: "branch",
         argv: ["git", "switch", branch],
-        // --no-track: no upstream, so nothing is written to `.git/config`, which the Claude Code
+        // --no-track: no upstream, so nothing is written to `.git/config`, which a Host Agent's
         // sandbox denies (D31). Push names its remote and branch, so it needs no upstream.
         ifFails: ["git", "switch", "-c", branch, "--no-track", REMOTE_HEAD],
       },

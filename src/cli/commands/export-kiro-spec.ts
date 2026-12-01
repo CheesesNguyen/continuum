@@ -9,14 +9,14 @@ import { EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
 import { loadFeature, refuseInvalid } from "../load-feature.ts";
 import { escapeControls, jsonEnvelope, writeUsageError } from "../output.ts";
 
-// `continuum export kiro-spec <feature> [--version vN] [--json]` (HOST-04, SC3): renders one
+// `continuum export kiro-spec <feature> [--contract-version vN] [--json]` (HOST-04, SC3): renders one
 // published Contract Version as `.kiro/specs/<feature>/requirements.md`. One-way derived output:
 // nothing reads it back, and a hand edit is overwritten and reported (`edited: true`, ADR-0002).
 // Exit 2 while any file is invalid, exit 3 for a usage error or an unsafe path.
 
 export interface ExportKiroSpecOptions {
   readonly json?: boolean;
-  readonly version?: string;
+  readonly contractVersion?: string;
 }
 
 const NOT_EXPORTED = "nothing exported: fix the problems above first";
@@ -75,7 +75,7 @@ export async function runExportKiroSpec(
   const refused = refuseInvalid(repo, isJson, context, NOT_EXPORTED);
   if (refused !== undefined) return refused;
   const versions = feature.versions.map((source) => source.value);
-  const chosen = chooseVersion(versions, feature.id, options.version);
+  const chosen = chooseVersion(versions, feature.id, options.contractVersion);
   if ("rule" in chosen) {
     writeUsageError(context, isJson, chosen.rule, chosen.message);
     return EXIT_USAGE;

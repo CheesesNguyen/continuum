@@ -6,7 +6,7 @@ import { run } from "../../src/cli/main.ts";
 import { captureOutput } from "../helpers/capture.ts";
 import { CONFIG_YAML, tempRepos } from "../helpers/temp-repo.ts";
 
-// `continuum export kiro-spec <feature> [--version vN] [--json]` (P3-06, HOST-04): the derived
+// `continuum export kiro-spec <feature> [--contract-version vN] [--json]` (P3-06, HOST-04): the derived
 // Kiro requirements.md. The SC3 "derived" proof lives in test/criteria/sc3-derived-spec.test.ts.
 
 const repos = tempRepos();
@@ -86,12 +86,12 @@ describe("continuum export kiro-spec — what is written", () => {
     expect(spec).toContain("generated from alpha v2 sha256:");
   });
 
-  test("with --version, writes that published version", async () => {
+  test("with --contract-version, writes that published version", async () => {
     // Arrange
     const root = await publishedRepo();
 
     // Act
-    const result = await cli(root, ["export", "kiro-spec", "alpha", "--version", "v1"]);
+    const result = await cli(root, ["export", "kiro-spec", "alpha", "--contract-version", "v1"]);
 
     // Assert
     expect(result.exitCode).toBe(0);
@@ -232,7 +232,7 @@ describe("continuum export kiro-spec — re-export", () => {
   test("an older generated version replaced by a newer export is not an edit", async () => {
     // Arrange
     const root = await publishedRepo();
-    await cli(root, ["export", "kiro-spec", "alpha", "--version", "v1"]);
+    await cli(root, ["export", "kiro-spec", "alpha", "--contract-version", "v1"]);
 
     // Act
     const result = await cli(root, ["export", "kiro-spec", "alpha", "--json"]);
@@ -267,7 +267,14 @@ describe("continuum export kiro-spec — refusals", () => {
     const root = await publishedRepo();
 
     // Act
-    const result = await cli(root, ["export", "kiro-spec", "alpha", "--version", "v9", "--json"]);
+    const result = await cli(root, [
+      "export",
+      "kiro-spec",
+      "alpha",
+      "--contract-version",
+      "v9",
+      "--json",
+    ]);
 
     // Assert
     expect(result.exitCode).toBe(3);
