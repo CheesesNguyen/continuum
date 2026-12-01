@@ -11,6 +11,8 @@ import { GateFindings } from "./gate-findings.ts";
 import { GitPlan } from "./git-plan.ts";
 import { ReviewState } from "./review-state.ts";
 import { SignoffRecord } from "./signoff.ts";
+import { TestResultsInput } from "./test-results-input.ts";
+import { TestRun } from "./test-run.ts";
 import { TestSpec } from "./test-spec.ts";
 import { WorkflowState } from "./workflow-state.ts";
 
@@ -49,6 +51,11 @@ export const SCHEMA_REGISTRY: readonly SchemaEntry[] = Object.freeze([
     "review/comments.yaml: every review comment on the page and how it was resolved",
   ),
   entry("DevPlan", DevPlan, "dev/plan.yaml: the DEV's phases and the ACs each one completes"),
+  entry(
+    "TestRun",
+    TestRun,
+    "test-runs/RUN-*.yaml: one Verify run of the Test Spec against the DEV's branch",
+  ),
   entry("Config", Config, ".continuum/config.yaml: repo-wide settings"),
   entry(
     "GitPlan",
@@ -59,5 +66,10 @@ export const SCHEMA_REGISTRY: readonly SchemaEntry[] = Object.freeze([
     "GateFindings",
     GateFindings,
     "gate record input: the Tester-test result and the Phase Gate reviewer's findings; never stored",
+  ),
+  entry(
+    "TestResultsInput",
+    TestResultsInput,
+    "tester results input: one reported outcome per Test Spec case; never stored",
   ),
 ]);

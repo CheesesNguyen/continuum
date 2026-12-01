@@ -10,6 +10,7 @@ import {
   GATE_OUTCOMES,
   GateResult,
   MAX_GATE_CHANGED_FILES,
+  TESTER_STEPS,
   WorkflowState,
 } from "../../src/schemas/workflow-state.ts";
 
@@ -239,5 +240,23 @@ describe("Workflow state — DEV keys (Phase 5)", () => {
     expect(validate({ ...devState, gateResults: [{ ...result, changedFiles: ["../a.ts"] }] })).toBe(
       false,
     );
+  });
+});
+
+describe("Workflow state — Tester (Phase 6)", () => {
+  test("the Tester Steps are design, automate, verify, done", () => {
+    expect(TESTER_STEPS).toEqual(["design", "automate", "verify", "done"]);
+  });
+
+  test("a Tester state parses with no new key", () => {
+    const tester = {
+      ...minimal,
+      role: "Tester",
+      workflow: "tester",
+      currentStep: "design",
+      contractVersion: "v2",
+    };
+
+    expect(WorkflowState.safeParse(tester).success).toBe(true);
   });
 });

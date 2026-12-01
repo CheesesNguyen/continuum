@@ -29,9 +29,11 @@ const KEBAB_NAMES = [
   "review-state",
   "comment-ledger",
   "dev-plan",
+  "test-run",
   "config",
   "git-plan",
   "gate-findings",
+  "test-results-input",
 ];
 
 describe("continuum schema export", () => {

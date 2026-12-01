@@ -12,6 +12,7 @@ import { DevPlan } from "../schemas/dev-plan.ts";
 import { Escalation } from "../schemas/escalation.ts";
 import { ReviewState } from "../schemas/review-state.ts";
 import { SignoffRecord } from "../schemas/signoff.ts";
+import { TestRun } from "../schemas/test-run.ts";
 import { TestSpec } from "../schemas/test-spec.ts";
 import { WorkflowState } from "../schemas/workflow-state.ts";
 import {
@@ -29,6 +30,7 @@ import {
   reviewStatePath,
   signoffsDir,
   stateDir,
+  testRunsDir,
   testSpecPath,
   versionsDir,
 } from "./layout.ts";
@@ -76,6 +78,8 @@ const FEATURE_FOLDERS = {
   states: { dir: stateDir, schema: WorkflowState, skip: REVIEW_STATE_FILE },
   /** Published Contract Versions; that each file is named after its `version` is a `check` rule. */
   versions: { dir: versionsDir, schema: ContractVersion },
+  /** TestRuns, written only by `tester results` (Phase 6). */
+  testRuns: { dir: testRunsDir, schema: TestRun },
 } as const satisfies Record<string, { dir: FeaturePath; schema: z.ZodType; skip?: string }>;
 
 /** Optional single files. Adding one is one entry: its key becomes an optional typed file. */

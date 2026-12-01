@@ -682,3 +682,71 @@ describe("loadRepo — DEV plan (P5-02)", () => {
     ]);
   });
 });
+
+describe("loadRepo — TestRuns (P6-01)", () => {
+  const RUN_ID = "RUN-20261129-e5f6";
+  const RUN_FILE = `${FEATURE_A}/test-runs/${RUN_ID}.yaml`;
+  const runYaml = async () =>
+    (await readFile(join(SYNTHETIC_DIR, "test-runs", `${RUN_ID}.yaml`), "utf8")).replace(
+      /password-reset/g,
+      "alpha",
+    );
+
+  test("reads test-runs/RUN-*.yaml as the feature's TestRuns", async () => {
+    const root = await alphaRepo({ [RUN_FILE]: await runYaml() });
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(feature?.errors).toEqual([]);
+    expect(feature?.testRuns.map((run) => [run.file, run.value.id])).toEqual([[RUN_FILE, RUN_ID]]);
+    expect(feature?.testRuns[0]?.value.target.branch).toBe("dev/alpha");
+  });
+
+  test("no test-runs folder is the same as none", async () => {
+    const root = await alphaRepo();
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(feature?.testRuns).toEqual([]);
+    expect(feature?.failed).toEqual(new Set());
+  });
+
+  test("reports a schema error and marks the TestRuns as failed", async () => {
+    const invalid = await readFile(
+      join(SYNTHETIC_DIR, "test-runs", "invalid-RUN-20261129-0bad.yaml"),
+      "utf8",
+    );
+    const root = await alphaRepo({ [`${FEATURE_A}/test-runs/RUN-20261129-0bad.yaml`]: invalid });
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(feature?.testRuns).toEqual([]);
+    expect(feature?.failed).toEqual(new Set(["testRuns"]));
+  });
+
+  test("a symlinked test-runs/ folder is never followed", async () => {
+    const root = await alphaRepo({ [`elsewhere/${RUN_ID}.yaml`]: await runYaml() });
+    await symlink(join(root, "elsewhere"), join(root, ...FEATURE_A.split("/"), "test-runs"));
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(feature?.testRuns).toEqual([]);
+    expect(feature?.errors.map((e) => [e.file, e.code])).toEqual([
+      [`${FEATURE_A}/test-runs`, "file-ignored"],
+    ]);
+  });
+
+  test("a symlinked TestRun file is reported, never followed", async () => {
+    const root = await alphaRepo({ "elsewhere.yaml": await runYaml() });
+    await mkdir(join(root, ...FEATURE_A.split("/"), "test-runs"), { recursive: true });
+    await symlink(
+      join(root, "elsewhere.yaml"),
+      join(root, ...FEATURE_A.split("/"), "test-runs", `${RUN_ID}.yaml`),
+    );
+
+    const [feature] = (await loadRepo(root)).features;
+
+    expect(feature?.testRuns).toEqual([]);
+    expect(feature?.errors.map((e) => [e.file, e.code])).toEqual([[RUN_FILE, "file-ignored"]]);
+  });
+});

@@ -5,7 +5,7 @@ import {
   isValidItemIdDate,
   ItemIdError,
 } from "../../src/ids/item-id.ts";
-import { DecisionId, DefectId, EscalationId } from "../../src/schemas/common.ts";
+import { DecisionId, DefectId, EscalationId, TestRunId } from "../../src/schemas/common.ts";
 
 const fixedClock = (iso: string) => () => new Date(iso);
 const fixedHex = (hex: string) => () => hex;
@@ -38,6 +38,7 @@ describe("createItemIdFactory", () => {
 
     expect(DecisionId.safeParse(create("DEC")).success).toBe(true);
     expect(EscalationId.safeParse(create("ESC")).success).toBe(true);
+    expect(TestRunId.safeParse(create("RUN")).success).toBe(true);
     expect(DefectId.safeParse(create("DEF")).success).toBe(true);
   });
 

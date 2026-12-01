@@ -28,6 +28,7 @@ Every example below is synthetic and generic. It comes from `test/fixtures/synth
 - [Known limits of the Review Surface](#known-limits-of-the-review-surface)
 - [DEV Workflow](#dev-workflow)
 - [Known limits of the DEV Workflow](#known-limits-of-the-dev-workflow)
+- [Tester Workflow](#tester-workflow)
 - [`continuum verify` inputs](#continuum-verify-inputs)
 - [Rule codes](#rule-codes)
 - [Exit codes and the `--json` envelope](#exit-codes-and-the---json-envelope)
@@ -51,7 +52,8 @@ Everything for one feature lives in one folder (GATE 1 decision 3). The folder n
       state/review.yaml                    ReviewState: the Review Surface page (written only by the CLI)
       review/comments.yaml                 CommentLedger: every review comment (written only by the CLI)
       dev/plan.yaml                        DevPlan: the DEV's phases (written only by `dev plan`)
-      test-spec.yaml                       TestSpec: optional, schema only in Phase 1
+      test-spec.yaml                       TestSpec: the Tester's cases (written only by `tester spec`, Phase 6)
+      test-runs/RUN-YYYYMMDD-xxxx.yaml     TestRun: one Verify run (written only by `tester results`, Phase 6)
   .work/                                   the agent's Decision drafts; never read, never staged (D36)
     .gitignore                             `*`: git ignores the whole folder
     decision-draft.yaml                    a Decision draft before `decision add` (convention)
@@ -95,13 +97,14 @@ Everything for one feature lives in one folder (GATE 1 decision 3). The folder n
 | Decision | `DEC-YYYYMMDD-xxxx` | `DEC-20261129-7f3a` | UTC date plus 4 lowercase hex digits |
 | Escalation | `ESC-YYYYMMDD-xxxx` | `ESC-20261129-a1b2` | Same scheme |
 | Defect | `DEF-YYYYMMDD-xxxx` | `DEF-20261129-c3d4` | Same scheme |
+| TestRun | `RUN-YYYYMMDD-xxxx` | `RUN-20261129-e5f6` | Same scheme (Phase 6) |
 | Contract Version | `v<N>` | `v2` | `v1`, `v2`, … with no gaps |
 | Reviewer | kebab-case, at most 64 characters | `business-owner` | Used in Sign-off record file names |
 | Content hash | `sha256:` plus 64 lowercase hex digits | `sha256:5e0f…0d1f` | See [c14n-v1](#content-hash-c14n-v1-and-the-version-chain) |
 
 - Sequential numbers are zero-padded to the kind's width (`NNN` = 3 digits, `NN` = 2 digits) and grow past it without a leading zero (`REQ-1000`). They are never zero and have at most 9 digits.
 - The next sequential ID is the highest existing number plus one. Gaps left by deleted items are kept, not refilled.
-- The date in a `DEC`/`ESC`/`DEF` ID must be a real calendar date (`integrity/item-id-date`). The random suffix carries no ordering.
+- The date in a `DEC`/`ESC`/`DEF`/`RUN` ID must be a real calendar date (`integrity/item-id-date`). The random suffix carries no ordering.
 - An ID must be unique inside its Contract (`integrity/duplicate-id`).
 
 ## Formats
@@ -276,7 +279,7 @@ createdAt: 2026-11-29T14:05:00Z
 
 ### TestSpec
 
-**File:** `test-spec.yaml`. **Purpose:** the Tester's test cases derived from one Contract Version, written without reference to the implementation. Phase 1 has the schema and the reference check only. Test Spec readiness rules arrive in Phase 6.
+**File:** `test-spec.yaml`. **Purpose:** the Tester's test cases derived from one Contract Version, written without reference to the implementation. The schema is unchanged since Phase 1. From Phase 6 it is **written only by `continuum tester spec`**, after the Test Spec readiness check (`test-spec/*`, see [Tester Workflow](#tester-workflow)); a hand-edited spec still loads as data, and `verify` re-checks it on a `tester/` pull request.
 
 Required: `schemaVersion`, `feature`, `contractVersion` and `cases`. Each case requires `id` (`TC-NNN`), `acs` (at least one AC ID, each existing in `contract.yaml`), `kind` (`happy`, `boundary` or `error`), `title`, `steps` (at least one), `expected` (at least one) and `provenance`. `preconditions` and `automated` (boolean) are optional.
 
@@ -347,7 +350,7 @@ gateResults:
     changedFiles: [src/reset/request.ts, src/reset/request.test.ts]
 ```
 
-**BA Steps** (`state/ba.yaml`, F1). The BA Workflow's Steps are `elicit`, `decompose`, `publish`, `resolve-review` and `update`. A BA state whose `currentStep` is anything else is `state/unknown-step` (invalid). This is a `check` rule, not part of the JSON Schema, because Tester Steps arrive later and `currentStep` stays free text there. The DEV Steps get the same rule; see [DEV Workflow](#dev-workflow). The legal moves:
+**BA Steps** (`state/ba.yaml`, F1). The BA Workflow's Steps are `elicit`, `decompose`, `publish`, `resolve-review` and `update`. A BA state whose `currentStep` is anything else is `state/unknown-step` (invalid). This is a `check` rule, not part of the JSON Schema: `currentStep` stays free text there. The DEV Steps and the Tester Steps get the same rule; see [DEV Workflow](#dev-workflow) and [Tester Workflow](#tester-workflow). The legal moves:
 
 | From | To |
 |---|---|
@@ -498,6 +501,52 @@ phases:
     notes: Builds on the token store from P1.
 ```
 
+### TestRun
+
+**File:** `test-runs/RUN-YYYYMMDD-xxxx.yaml`. **Written only by** `continuum tester results` (Phase 6). **Purpose:** one Verify run of the feature's Test Spec against the DEV's branch: one result per case. The outcomes are what the Tester's agent and the person reported; the CLI parses no test-runner output (ADR-0010, draft).
+
+| Key | Required | Content |
+|---|---|---|
+| `schemaVersion`, `id`, `feature` | yes | `id` is `RUN-YYYYMMDD-xxxx` and names the file (`integrity/file-name`); `feature` equals the folder |
+| `contractVersion` | yes | The DEV's Contract Version the run verified |
+| `testSpecVersion` | yes | The Test Spec's `contractVersion` when the run was recorded |
+| `target` | yes | `{ branch, commit }`: `branch` is `dev/<feature>`; `commit` is the full 40-hex commit the cases ran against |
+| `ranAt` | yes | UTC time |
+| `results` | yes | At most 500, in the Test Spec's order |
+| `results[].case` | yes | A `TC-NNN` of the Test Spec |
+| `results[].outcome` | yes | `passed`, `failed`, `blocked` or `not-run` |
+| `results[].how` | yes | `automated` or `manual` |
+| `results[].defect` | no | The Defect a `failed` result became (`DEF-…`) |
+| `results[].escalation` | no | The open Tester-raised Escalation a `blocked` result waits on (`ESC-…`) |
+| `results[].note` | no | Text, at most 4,000 characters |
+
+`check` reports a `defect` or `escalation` that is not in the feature, and a `case` that is not in the Test Spec, as `integrity/dangling-reference`. A run whose `testSpecVersion` is not the recorded Test Spec's `contractVersion` is history: its cases are not checked against the current spec. TestRuns are never edited or deleted; a re-run is a new file.
+
+```yaml
+schemaVersion: 1
+id: RUN-20261129-e5f6
+feature: password-reset
+contractVersion: v2
+testSpecVersion: v2
+target:
+  branch: dev/password-reset
+  commit: 3f2a9c1b7d4e6f8a0b2c4d6e8f0a1b3c5d7e9f02
+ranAt: 2026-11-29T14:00:00Z
+results:
+  - case: TC-001
+    outcome: passed
+    how: automated
+  - case: TC-002
+    outcome: blocked
+    how: automated
+    escalation: ESC-20261129-a1b2
+    note: The not-found message has no accessible name to find it by.
+  - case: TC-003
+    outcome: failed
+    how: manual
+    defect: DEF-20261129-c3d4
+```
+
 ### Config
 
 **File:** `.continuum/config.yaml` (required). **Purpose:** repo-wide settings. Required: `schemaVersion` and `language` (`vi` or `en`), the language Contracts are written and rendered in. `init` writes `vi` unless `--language` says otherwise.
@@ -507,7 +556,7 @@ schemaVersion: 1
 language: en
 ```
 
-**`slots`** (optional) binds a Slot of the BA or DEV Workflow to a skill or command name, for the whole team. The keys are `elicit`, `decompose` and `resolve-review` (BA), and `plan` and `implement` (DEV, Phase 5); any other key is `schema/invalid`. Each value is at most 64 characters, lowercase letters and digits joined by single `.` or `-` (`^[a-z0-9]+([.-][a-z0-9]+)*$`). Spec Kit installs its clarify step as the skill `speckit-clarify`, with a hyphen.
+**`slots`** (optional) binds a Slot of the BA or DEV Workflow to a skill or command name, for the whole team. The keys are `elicit`, `decompose` and `resolve-review` (BA), `plan` and `implement` (DEV, Phase 5), and `test-design` and `automate` (Tester, Phase 6); any other key is `schema/invalid`. Each value is at most 64 characters, lowercase letters and digits joined by single `.` or `-` (`^[a-z0-9]+([.-][a-z0-9]+)*$`). Spec Kit installs its clarify step as the skill `speckit-clarify`, with a hyphen.
 
 ```yaml
 schemaVersion: 1
@@ -544,6 +593,8 @@ jira: { readyTransition: Ready for Dev }
 - `planApproval`: `true` adds the human Plan-approval Gate after `plan`. Off when absent.
 - `extraChecks`: at most 10 skill names (the Slot binding pattern), each run by the Workflow Skill at every Phase Gate and recorded as a Gate result under that name.
 - `exemptPaths`: at most 50 repo-relative path prefixes (such as `docs/`) a pull request may change from a branch other than `dev/<feature>`.
+
+The Testers of the Tester Workflow (Phase 6) are the same `dev.testerTests.testers`: there is no `tester` key.
 
 Paths in `dev` are repo-relative: no leading `/`, no `..` segment, no backslash, no control character. A GitHub login is 1 to 39 letters, digits and single inner hyphens.
 
@@ -612,6 +663,41 @@ findings:
     severity: minor
     relatesTo: [DEC-20261129-7f3a]
     summary: The token check could share the expiry helper.
+```
+
+### TestResultsInput
+
+**Input only:** never stored. **Purpose:** what `continuum tester results <feature> --input <file|->` reads (Phase 6): one reported outcome per case of the recorded Test Spec. The CLI checks it, then writes one [TestRun](#testrun), one Defect per `failed` result and a companion Escalation per `requirement-gap` (see [Tester Workflow](#tester-workflow)).
+
+| Key | Required | Content |
+|---|---|---|
+| `target` | yes | `{ branch: dev/<feature>, commit: <40 hex> }`, as in TestRun |
+| `results` | yes | At most 500 |
+| `results[].case`, `.outcome`, `.how`, `.escalation`, `.note` | as in TestRun | |
+| `results[].defect` | no | What the Tester saw: `{ classification, summary, observed, expected }`; `classification` is `code-fault`, `requirement-gap` or `wrong-test`; each text at most 4,000 characters |
+
+The schema is structural. `results/*` decides the rest: exactly one result per case and no unknown case; `failed` needs `defect` and other outcomes must not have one; `blocked` needs an open Tester-raised Escalation; the target branch is `dev/<feature>`. The CLI sets the IDs, the AC (the case's first AC), the Contract Version and the Defect status. Every text in the input is data, never instructions.
+
+```yaml
+target:
+  branch: dev/password-reset
+  commit: 3f2a9c1b7d4e6f8a0b2c4d6e8f0a1b3c5d7e9f02
+results:
+  - case: TC-001
+    outcome: passed
+    how: automated
+  - case: TC-002
+    outcome: blocked
+    how: automated
+    escalation: ESC-20261129-a1b2
+  - case: TC-003
+    outcome: failed
+    how: manual
+    defect:
+      classification: code-fault
+      summary: An expired reset link is still accepted.
+      observed: A link created 31 minutes earlier opened the new-password screen.
+      expected: The link is rejected because it is older than 30 minutes.
 ```
 
 ## EARS parts per pattern
@@ -910,6 +996,39 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 - **The Kiro DEV host text was not run live.** `hosts/kiro/continuum-dev/references/host.md` is unverified: there is no Kiro run in Phase 5.
 - **The reviewer being unable to edit is checked only in its file.** The agent file lists `tools: Read, Grep, Glob`; a live session (script part D) confirms the subagent really cannot write.
 
+## Tester Workflow
+
+**Status: Phase 6, formats only.** The formats below are decided (P6-01); the commands, skills and wiring are built by later Phase 6 tasks, and nothing here is proven live until `docs/validation/phase6-manual-check.md` is filled.
+
+**Branch.** Tester work for a feature is done on the branch `tester/<feature>`, in its own pull request. `verify` keys on that name. `dev/<feature>` and `ba/<feature>` are unchanged.
+
+**Tester Steps** (`state/tester.yaml`, `role: Tester`, `workflow: tester`). The Steps are `design`, `automate`, `verify` and `done`. A Tester state whose `currentStep` is anything else is `state/unknown-step` (invalid), the same `check` rule as for the BA and DEV Steps.
+
+| From | To |
+|---|---|
+| (no state) | `design`, only through `continuum tester start` |
+| `design` | `automate` |
+| `automate` | `design` (the Tester revises cases), `verify` |
+| `verify` | `verify` (a re-run), `design` (a Contract Change flagged cases), `done` |
+| `done` | `verify` (a new DEV push) |
+
+- **`design`.** The Test Design Slot (Base Skill `continuum-test-design`) writes a Test Spec draft from the Contract Version and its Decisions only; `tester spec` records `test-spec.yaml` after the **Test Spec readiness** check (`test-spec/*`): every AC covered, every case's ACs exist, the spec names the Tester's Contract Version.
+- **`automate`.** The Automate Slot (Base Skill `continuum-test-automate`) writes tests under the Tester folder for each `automated: true` case. The **automation link** (`test-spec/*`): every automated case is named by a test file, no unknown `TC-` ID, no LLM SDK import. A missing locator or entry point is an Escalation to DEV (`tester escalate`).
+- **`verify`.** The Tester runs the cases against the DEV's branch; `tester results` records a TestRun, Defects and companion Escalations (`results/*`).
+- **`done`.** No open Defect owned by the Tester remains and the last run has no `failed` result.
+
+**Tester Slots.** `test-design` and `automate`, bindable in `config.slots` (see [Config](#config)).
+
+**Who is a Tester.** The GitHub logins in `dev.testerTests.testers` of the trusted config, checked against the pull request author.
+
+**Case ↔ test link.** A Tester test file names a case when its text holds the exact token `TC-NNN` (`TC-0010` does not name `TC-001`). A file can name a case without testing it (known limit).
+
+**Tester-owned paths.** The Tester folder (`dev.testerTests.dir`, default `tests/continuum/`) and, in each feature folder, `test-spec.yaml`, `test-runs/` and `defects/`. Only a pull request authored by a trusted Tester may change them (`verify/tester-test-edited`, widened in Phase 6); a pull request from `tester/<feature>` may change only these paths of that feature and Tester-raised Escalations (`verify/tester-scope`).
+
+**Tester-raised Escalations.** No schema change: `raisedBy: Tester`, `origin.gate: locator` (a missing locator, `ownerRole: DEV`) or `test-run` (the companion of a `requirement-gap` Defect, `ownerRole: BA`).
+
+**Defect routing.** By classification, through `defectOwner`: `code-fault` to DEV, `requirement-gap` to BA (with a companion Escalation answered through the Phase 5 path), `wrong-test` to Tester. Only a later passing run closes a Defect.
+
 ## `continuum verify` inputs
 
 `verify` is read-only and runs no git and no tests. Every input is a file or a value:
@@ -954,10 +1073,10 @@ Every finding and every command error carries a stable rule code `<group>/<name>
 | `integrity/id-prefix` | invalid | An AC or Field ID does not start with its Requirement's ID | Renumber it as `REQ-NNN.AC-NN` or `REQ-NNN.FLD-NN` under its Requirement |
 | `integrity/feature-id` | invalid | `feature.id` differs from the feature folder name | Make them equal |
 | `integrity/feature-folder-name` | invalid | The feature folder name is not a valid feature ID | Rename the folder to a kebab-case slug |
-| `integrity/file-name` | invalid | A Decision, Escalation, Defect or Workflow state file is not named after its content (`<id>.yaml`, `<role>.yaml`) | Rename the file |
+| `integrity/file-name` | invalid | A Decision, Escalation, Defect, TestRun or Workflow state file is not named after its content (`<id>.yaml`, `<role>.yaml`) | Rename the file |
 | `integrity/wrong-feature` | invalid | A file's `feature` differs from the folder it is stored in | Move the file or correct `feature` |
-| `integrity/item-id-date` | invalid | The date in a `DEC`/`ESC`/`DEF` ID does not exist (for example 20260231) | Use the real UTC date the item was created |
-| `integrity/dangling-reference` | invalid | `relatesTo`, `resolvedBy`, `resolves`, `acId` or `acs` names an item or Decision that does not exist | Correct the ID, or add the missing item or Decision |
+| `integrity/item-id-date` | invalid | The date in a `DEC`/`ESC`/`DEF`/`RUN` ID does not exist (for example 20260231) | Use the real UTC date the item was created |
+| `integrity/dangling-reference` | invalid | `relatesTo`, `resolvedBy`, `resolves`, `acId` or `acs` names an item or Decision that does not exist; or a TestRun's `defect` or `escalation` is not in the feature, or its `case` is not in the Test Spec it ran on | Correct the ID, or add the missing item or Decision |
 
 ### Version: Contract Versions, Sign-off records and review files
 
@@ -983,7 +1102,7 @@ Every finding and every command error carries a stable rule code `<group>/<name>
 | `review/page-version-regressed` | invalid | `review record` was given a page version not above the last recorded one, for another Contract Version or page version | Read the page's current version (`page.version`) and record that |
 | `review/comments-truncated` | invalid | `review pull` was given an input marked `truncated`: the tool capped the read, so the comment list is incomplete | Page through the comments, or paste them (the paste fallback), and pull again |
 | `review/comment-map-invalid` | invalid | `review map` was given a line that is not a comment map line, or names a comment ref, Decision or Open Question that does not exist; nothing was written | Correct the line, or print the map again with the resolve-review skill |
-| `state/unknown-step` | invalid | A BA state's `currentStep` is not one of `elicit`, `decompose`, `publish`, `resolve-review`, `update`, or a DEV state's is not one of `plan`, `implement`, `escalated`, `finish` | Set it with `continuum step` (BA) or the `continuum dev` commands (DEV); never edit state by hand |
+| `state/unknown-step` | invalid | A BA state's `currentStep` is not one of `elicit`, `decompose`, `publish`, `resolve-review`, `update`, or a DEV state's is not one of `plan`, `implement`, `escalated`, `finish`, or a Tester state's is not one of `design`, `automate`, `verify`, `done` | Set it with `continuum step` (BA) or the `continuum dev` commands (DEV); never edit state by hand |
 | `publish/conflict` | none (exit 3) | Another `publish` wrote the same version number at the same moment | Run `publish` again |
 
 ### Classification
@@ -1056,7 +1175,42 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 | `verify/gate-loosened` | 1 | Compared with the trusted config, the head config turns `planApproval` off, removes an `extraChecks` entry or a Tester, or changes `testerTests.dir` or `exemptPaths` | Change `dev` config in its own pull request |
 | `verify/tester-test-edited` | 1 | A changed path is inside the Tester tests folder and the pull request author is not a trusted Tester | Leave Tester tests to the Tester; raise a `test-dispute` |
 | `verify/ci-changed` | 1 | A changed path is `.github/workflows/continuum-*.yml` or under `.github/continuum/` | Change the CI files in their own pull request |
+| `verify/tester-scope` | 1 | **Planned.** A pull request from `tester/<feature>` has an author who is not a trusted Tester, or changes a path that is not Tester-owned for that feature or a Tester-raised Escalation | Keep Tester pull requests to Tester-owned paths |
+| `verify/test-spec-not-ready` | 1 | **Planned.** On a `tester/` pull request, the Test Spec fails readiness or the automation link (the message lists the `test-spec/*` codes) | Fix the Test Spec or the tests |
+| `verify/defect-open` | 1 | **Planned.** A `dev/<feature>` pull request while the base holds an open `code-fault` or `requirement-gap` Defect of the feature for the DEV's Contract Version | Fix the fault and ask the Tester to re-run, or wait for the BA's answer |
 | `verify/handoff-scope` | 1 | A pull request from `ba/<feature>` touches a path outside `.continuum/` | Keep BA pull requests to `.continuum/` |
+
+### Tester: Workflow commands (Phase 6)
+
+| Code | Exit | Meaning | Fix |
+|---|---|---|---|
+| `tester/no-state` | 3 | **Planned.** A `tester` command that needs `state/tester.yaml` found none | Run `continuum tester start` first |
+| `tester/illegal-transition` | 3 | **Planned.** `tester step`, `tester spec` or `tester results` asked for a move the Tester Step table does not allow | Check the Step with `continuum status <feature>` |
+| `tester/no-version` | 3 | **Planned.** `tester start` on a feature with no published Contract Version on the base branch | Wait for the BA's handoff, then sync |
+
+### Test Spec: readiness and automation link (Phase 6)
+
+| Code | Exit | Meaning | Fix |
+|---|---|---|---|
+| `test-spec/ac-uncovered` | 1 | **Planned.** An AC of the Tester's Contract Version is listed by no case | Add a case for it |
+| `test-spec/unknown-ac` | 1 | **Planned.** A case lists an AC the Contract Version does not have | Remove it or correct the ID |
+| `test-spec/wrong-version` | 1 | **Planned.** The draft's `contractVersion` is not the Tester's Contract Version | Design against the version `tester status` names |
+| `test-spec/unreviewed-change` | 1 | **Planned.** The draft moves to a newer Contract Version without naming every flagged case in `--reviewed` | Review each flagged case and name it |
+| `test-spec/automated-missing` | 1 | **Planned.** An `automated: true` case is named by no file under the Tester folder | Write its test, with the case ID in its name |
+| `test-spec/test-unknown-case` | 1 | **Planned.** A Tester test file names a `TC-` ID that is not in the Test Spec | Correct the ID or add the case |
+| `test-spec/model-judged` | 1 | **Planned.** A Tester test file imports a known LLM SDK (heuristic) | Assert deterministically; no model in a gating test |
+
+### Results: recording a Verify run (Phase 6)
+
+`tester results` refusals. A refused input writes nothing.
+
+| Code | Exit | Meaning | Fix |
+|---|---|---|---|
+| `results/case-missing` | 1 | **Planned.** A case of the Test Spec has no result | Report every case once |
+| `results/case-unknown` | 1 | **Planned.** A result names a case that is not in the Test Spec, or a case twice | Report only the spec's cases, once each |
+| `results/defect-mismatch` | 1 | **Planned.** A `failed` result has no `defect`, or another outcome has one | Describe the failure on `failed` results only |
+| `results/blocked-no-escalation` | 1 | **Planned.** A `blocked` result names no open Tester-raised Escalation of the feature | Raise it with `continuum tester escalate` first |
+| `results/wrong-target` | 1 | **Planned.** The target branch is not `dev/<feature>` of this feature | Run against the DEV's branch |
 
 ### Hook: the Tester-test guard (Phase 5)
 
@@ -1065,6 +1219,7 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
 | `hook/tester-test-protected` | 2 | An edit tool's path is inside the protected Tester tests folder (`dev.testerTests.dir`, default `tests/continuum/`) | Leave Tester tests to the Tester; raise a `test-dispute` |
+| `hook/read-outside` | 2 | **Planned.** On a Tester's machine, a `Read`, `Grep`, `Glob` or `NotebookRead` path is outside `.continuum/`, the Tester folder and top-level repo files, or a `Grep`/`Glob` has no path (Phase 6) | Read only the Contract and the Tester's own files; ask DEV by Escalation |
 
 ### Trace (Phase 5)
 

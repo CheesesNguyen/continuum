@@ -7,6 +7,7 @@ import type { Defect } from "../../src/schemas/defect.ts";
 import type { DevPlan } from "../../src/schemas/dev-plan.ts";
 import type { Escalation } from "../../src/schemas/escalation.ts";
 import type { SignoffRecord } from "../../src/schemas/signoff.ts";
+import type { TestRun } from "../../src/schemas/test-run.ts";
 import type { TestSpec } from "../../src/schemas/test-spec.ts";
 import type { WorkflowState } from "../../src/schemas/workflow-state.ts";
 import { buildVersion } from "../../src/version/publish.ts";
@@ -951,12 +952,165 @@ describe("checkIntegrity — DEV Steps (P5-02)", () => {
 
     expect(findings).toEqual([]);
   });
+});
 
-  test("a Tester state's Step is not checked yet", () => {
-    const TESTER_FILE = `${DIR}/state/tester.yaml`;
-    const tester: WorkflowState = { ...baseState, role: "Tester", currentStep: "design" };
+describe("checkIntegrity — Tester Steps (P6-01)", () => {
+  const TESTER_FILE = `${DIR}/state/tester.yaml`;
+  const testerState = (currentStep: string): WorkflowState => ({
+    ...baseState,
+    role: "Tester",
+    workflow: "tester",
+    currentStep,
+  });
 
-    expect(checkIntegrity([feature({ states: [file(TESTER_FILE, tester)] })])).toEqual([]);
+  test.each(["design", "automate", "verify", "done"])("a Tester state at %s is valid", (step) => {
+    const states = [file(TESTER_FILE, testerState(step))];
+
+    expect(checkIntegrity([feature({ states })])).toEqual([]);
+  });
+
+  test("a Tester state at an unknown Step is state/unknown-step at currentStep", () => {
+    const states = [file(TESTER_FILE, testerState("explore"), { currentStep: 5 })];
+
+    const findings = checkIntegrity([feature({ states })]);
+
+    expect(findings.map((f) => [f.rule, f.kind, f.file, f.line])).toEqual([
+      ["state/unknown-step", "invalid", TESTER_FILE, 5],
+    ]);
+    expect(findings[0]?.message).toBe(
+      'currentStep "explore" is not a Tester Step; use one of design, automate, verify, done',
+    );
+  });
+
+  test("a DEV Step is not a Tester Step", () => {
+    const states = [file(TESTER_FILE, testerState("implement"))];
+
+    expect(checkIntegrity([feature({ states })]).map((f) => f.rule)).toEqual([
+      "state/unknown-step",
+    ]);
+  });
+});
+
+describe("checkIntegrity — TestRuns (P6-01)", () => {
+  const RUN_ID = "RUN-20261129-dddd";
+  const RUN_FILE = `${DIR}/test-runs/${RUN_ID}.yaml`;
+  const baseRun: TestRun = {
+    schemaVersion: 1,
+    id: RUN_ID,
+    feature: "alpha",
+    contractVersion: "v1",
+    testSpecVersion: "v1",
+    target: { branch: "dev/alpha", commit: "0123456789abcdef0123456789abcdef01234567" },
+    ranAt: CREATED_AT,
+    results: [{ case: "TC-001", outcome: "failed", how: "manual", defect: DEF_ID }],
+  };
+  const withRun = (run: TestRun, positions?: Record<string, number>, path = RUN_FILE) =>
+    feature({ testRuns: [file(path, run, positions)] });
+
+  test("a run whose case, Defect and Escalation exist is valid", () => {
+    const run: TestRun = {
+      ...baseRun,
+      results: [
+        { case: "TC-001", outcome: "failed", how: "manual", defect: DEF_ID, escalation: ESC_ID },
+      ],
+    };
+
+    expect(checkIntegrity([withRun(run)])).toEqual([]);
+  });
+
+  test("a run naming a case the Test Spec does not have is integrity/dangling-reference", () => {
+    const run: TestRun = {
+      ...baseRun,
+      results: [{ case: "TC-009", outcome: "passed", how: "automated" }],
+    };
+
+    const findings = checkIntegrity([withRun(run, { "results.0.case": 9 })]);
+
+    expect(findings.map((f) => [f.rule, f.itemId, f.file, f.line])).toEqual([
+      ["integrity/dangling-reference", RUN_ID, RUN_FILE, 9],
+    ]);
+    expect(findings[0]?.message).toBe(
+      'case names "TC-009", which is not a case of the Test Spec on v1',
+    );
+  });
+
+  test("a run on an older Test Spec version is history: its cases are not checked", () => {
+    const older: TestRun = {
+      ...baseRun,
+      testSpecVersion: "v2",
+      results: [{ case: "TC-009", outcome: "passed", how: "automated" }],
+    };
+
+    expect(checkIntegrity([withRun(older)])).toEqual([]);
+  });
+
+  test("cases are not checked while the Test Spec failed to load or is absent", () => {
+    const run: TestRun = {
+      ...baseRun,
+      results: [{ case: "TC-009", outcome: "passed", how: "automated" }],
+    };
+    const failedSpec = feature({
+      testSpec: undefined,
+      testRuns: [file(RUN_FILE, run)],
+      failed: new Set(["testSpec"]),
+    });
+    const noSpec = feature({ testSpec: undefined, testRuns: [file(RUN_FILE, run)] });
+
+    expect(checkIntegrity([failedSpec])).toEqual([]);
+    expect(checkIntegrity([noSpec])).toEqual([]);
+  });
+
+  test("reports a Defect or an Escalation the feature does not have", () => {
+    const run: TestRun = {
+      ...baseRun,
+      results: [
+        {
+          case: "TC-001",
+          outcome: "failed",
+          how: "manual",
+          defect: "DEF-20261129-ffff",
+          escalation: "ESC-20261129-ffff",
+        },
+      ],
+    };
+
+    const findings = checkIntegrity([withRun(run)]);
+
+    expect(findings.map((f) => [f.rule, f.message])).toEqual([
+      [
+        "integrity/dangling-reference",
+        'defect names "DEF-20261129-ffff", which does not exist in feature "alpha"',
+      ],
+      [
+        "integrity/dangling-reference",
+        'escalation names "ESC-20261129-ffff", which does not exist in feature "alpha"',
+      ],
+    ]);
+  });
+
+  test("a Defect reference is not checked while a Defect file failed to load", () => {
+    const run: TestRun = {
+      ...baseRun,
+      results: [{ case: "TC-001", outcome: "failed", how: "manual", defect: "DEF-20261129-ffff" }],
+    };
+    const broken = feature({ testRuns: [file(RUN_FILE, run)], failed: new Set(["defects"]) });
+
+    expect(checkIntegrity([broken])).toEqual([]);
+  });
+
+  test("a run stored under another name or feature, or on an impossible date, is reported", () => {
+    const run: TestRun = { ...baseRun, feature: "beta", id: "RUN-20260231-dddd" };
+
+    const findings = checkIntegrity([withRun(run, {}, `${DIR}/test-runs/run.yaml`)]);
+
+    expect(findings.map((f) => f.rule).sort()).toEqual([
+      "integrity/file-name",
+      "integrity/item-id-date",
+      "integrity/wrong-feature",
+    ]);
+    expect(findings.find((f) => f.rule === "integrity/file-name")?.message).toBe(
+      'TestRun "RUN-20260231-dddd" must be stored as "RUN-20260231-dddd.yaml", not "run.yaml"',
+    );
   });
 });
 

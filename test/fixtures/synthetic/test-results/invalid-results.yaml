@@ -1,0 +1,18 @@
+# Synthetic invalid `tester results` input: a commit that is not 40 hex digits, an unknown
+# outcome, a Defect with an unknown classification and no expected result, and an unknown key.
+# Each must be rejected.
+target:
+  branch: dev/password-reset
+  commit: HEAD
+results:
+  - case: TC-001
+    outcome: flaky
+    how: automated
+  - case: TC-003
+    outcome: failed
+    how: manual
+    defect:
+      classification: bug
+      summary: An expired reset link is still accepted.
+      observed: A link created 31 minutes earlier opened the new-password screen.
+runner: vitest
