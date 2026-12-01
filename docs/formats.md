@@ -872,7 +872,7 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 
 ## `continuum verify` inputs
 
-**Status: Phase 5, being built** (`verify/*` codes are Planned). `verify` is read-only and runs no git and no tests. Every input is a file or a value:
+`verify` is read-only and runs no git and no tests. Every input is a file or a value:
 
 | Option | Source (CI or the merger) | Trusted? |
 |---|---|---|
@@ -884,6 +884,16 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 | the repo root (current folder) | the pull request head | **no**: read as data only |
 
 The Tester list, exempt paths, extra checks, plan approval and the handed-off Contract Version are read only from the trusted inputs. Files written in the head (Gate results, Escalation states, the plan) can only make a rule fail, never pass a trusted one. With CI off, the person who merges runs `verify` by hand with the same inputs.
+
+How `verify` reads them:
+
+- **Trees.** The base dir and the head are each read once, every file without following a link. A symlink at the base dir itself or anywhere under either tree's `.continuum/`, or any file there that does not load, stops `verify` with exit 2 before any rule runs; the finding's file is prefixed `base:` or `head:`. Only `config.yaml` and the folder of the feature the branch names are loaded.
+- **Changed paths.** Parsed as `handoff plan` does: a plain line is one path; a `--name-status` line is a status and one path, or both paths of a rename or copy. A git-quoted path (`"tests/\303\244.ts"`) is unquoted first. The Tester folder test ignores letter case and reads `\` as `/`; an exempt prefix matches byte for byte and never a path with `.`, `..`, an empty segment or a backslash.
+- **Code.** A changed path outside `.continuum/` and outside the trusted `exemptPaths` is code. `verify/no-feature` and `verify/gate-loosened` apply only to a pull request with code.
+- **The feature.** `--branch dev/<feature>` names it; it must have a folder on the base branch. The DEV rules (`not-handed-off`, `stale-contract`, `escalation-open`, `plan-uncovered`, `gate-missing`) run only then. The DEV's Contract Version is `contractVersion` in the head's `state/dev.yaml`; its file must be byte-identical in the base and the head, and coverage is checked against the base copy. An Escalation that is not `open` counts as answered only when its `resolvedBy` Decision is on the base branch and names it in `answers`.
+- **Gate names.** A Phase Gate is a `phase-review` result for the phase; plan approval is a `plan-approval` result; an extra check is a result named after the skill. Only results for the DEV's Contract Version count, and for each the last result must be `passed`.
+
+`--json` data: `{ feature, changedPaths, passed }` (`feature` is `null` when the branch names no feature on the base branch); `errors` holds the findings, each of kind `gate`.
 
 ## Rule codes
 
@@ -997,16 +1007,16 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
-| `verify/no-feature` | 1 | **Planned.** A changed path is outside `.continuum/` and outside the trusted `dev.exemptPaths`, and the branch is not `dev/<feature>` for an existing feature | Work on `dev/<feature>`, or add the path prefix to `exemptPaths` in its own pull request |
-| `verify/not-handed-off` | 1 | **Planned.** `state/dev.yaml` names a Contract Version that is not in the base, or whose file differs from the base copy | Start from a version on the base branch |
-| `verify/stale-contract` | 1 | **Planned.** The base has a newer Contract Version whose diff from the DEV's version is a Change | Sync, re-plan on the new version and pass its Gates |
-| `verify/escalation-open` | 1 | **Planned.** An Escalation is `open`, or `answered` without a `resolvedBy` Decision in the head that names it in `answers` | Get the answer, then `continuum dev resume` |
-| `verify/plan-uncovered` | 1 | **Planned.** `dev/plan.yaml` fails plan coverage against the DEV's Contract Version | Fix the plan with `continuum dev plan` |
-| `verify/gate-missing` | 1 | **Planned.** The DEV state is not at `finish`, a phase has no `passed` Phase Gate after its last `failed` one, a trusted `extraChecks` entry has no `passed` result, or plan approval is on and has no result | Run the missing Gates |
-| `verify/gate-loosened` | 1 | **Planned.** Compared with the trusted config, the head config turns `planApproval` off, removes an `extraChecks` entry or a Tester, or changes `testerTests.dir` or `exemptPaths` | Change `dev` config in its own pull request |
-| `verify/tester-test-edited` | 1 | **Planned.** A changed path is inside the Tester tests folder and the pull request author is not a trusted Tester | Leave Tester tests to the Tester; raise a `test-dispute` |
-| `verify/ci-changed` | 1 | **Planned.** A changed path is `.github/workflows/continuum-*.yml` or under `.github/continuum/` | Change the CI files in their own pull request |
-| `verify/handoff-scope` | 1 | **Planned.** A pull request from `ba/<feature>` touches a path outside `.continuum/` | Keep BA pull requests to `.continuum/` |
+| `verify/no-feature` | 1 | A changed path is outside `.continuum/` and outside the trusted `dev.exemptPaths`, and the branch is not `dev/<feature>` for an existing feature | Work on `dev/<feature>`, or add the path prefix to `exemptPaths` in its own pull request |
+| `verify/not-handed-off` | 1 | `state/dev.yaml` names a Contract Version that is not in the base, or whose file differs from the base copy | Start from a version on the base branch |
+| `verify/stale-contract` | 1 | The base has a newer Contract Version whose diff from the DEV's version is a Change | Sync, re-plan on the new version and pass its Gates |
+| `verify/escalation-open` | 1 | An Escalation is `open`, or `answered` without a `resolvedBy` Decision in the head that names it in `answers` | Get the answer, then `continuum dev resume` |
+| `verify/plan-uncovered` | 1 | `dev/plan.yaml` fails plan coverage against the DEV's Contract Version | Fix the plan with `continuum dev plan` |
+| `verify/gate-missing` | 1 | The DEV state is not at `finish`, a phase has no `passed` Phase Gate after its last `failed` one, a trusted `extraChecks` entry has no `passed` result, or plan approval is on and has no result | Run the missing Gates |
+| `verify/gate-loosened` | 1 | Compared with the trusted config, the head config turns `planApproval` off, removes an `extraChecks` entry or a Tester, or changes `testerTests.dir` or `exemptPaths` | Change `dev` config in its own pull request |
+| `verify/tester-test-edited` | 1 | A changed path is inside the Tester tests folder and the pull request author is not a trusted Tester | Leave Tester tests to the Tester; raise a `test-dispute` |
+| `verify/ci-changed` | 1 | A changed path is `.github/workflows/continuum-*.yml` or under `.github/continuum/` | Change the CI files in their own pull request |
+| `verify/handoff-scope` | 1 | A pull request from `ba/<feature>` touches a path outside `.continuum/` | Keep BA pull requests to `.continuum/` |
 
 ### Hook: the Tester-test guard (Phase 5)
 

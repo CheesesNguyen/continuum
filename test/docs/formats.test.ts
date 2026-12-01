@@ -172,7 +172,6 @@ describe("docs/formats.md", () => {
   });
 
   test("a Planned row belongs to a known rule group", () => {
-    expect(planned.size).toBeGreaterThan(0);
     expect([...planned].filter((code) => !RULE_GROUPS.has(groupOf(code)))).toEqual([]);
   });
 

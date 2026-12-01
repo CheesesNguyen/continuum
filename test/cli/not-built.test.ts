@@ -2,48 +2,10 @@ import { describe, expect, test } from "vitest";
 import { run } from "../../src/cli/main.ts";
 import { captureOutput } from "../helpers/capture.ts";
 
-// The Phase 5 commands are registered with their final options, but their bodies come with later
-// tasks (P5-09..P5-12): until then each exits 3 with the rule `usage/not-built`.
+// Every Phase 5 command now has its body (P5-09..P5-12); commander still refuses a missing
+// required option or an unknown host with exit 3.
 
-const COMMANDS: readonly (readonly [string, readonly string[]])[] = [
-  [
-    "verify",
-    ["verify", "--base-dir", "b", "--trusted-config", "b/c.yaml", "--changed-files", "c.txt"],
-  ],
-];
-
-describe("Phase 5 commands before their task fills them", () => {
-  test.each(COMMANDS)("%s exits 3 with usage/not-built", async (name, argv) => {
-    // Arrange
-    const io = captureOutput();
-
-    // Act
-    const exitCode = await run(argv, io.context);
-
-    // Assert
-    expect({ exitCode, stdout: io.stdout(), stderr: io.stderr() }).toEqual({
-      exitCode: 3,
-      stdout: "",
-      stderr: `continuum: continuum ${name} is not built yet\n`,
-    });
-  });
-
-  test.each(COMMANDS)("%s under --json writes a usage/not-built envelope", async (name, argv) => {
-    // Arrange
-    const io = captureOutput();
-
-    // Act
-    const exitCode = await run([...argv, "--json"], io.context);
-
-    // Assert
-    expect(exitCode).toBe(3);
-    expect(JSON.parse(io.stdout())).toEqual({
-      ok: false,
-      data: null,
-      errors: [{ rule: "usage/not-built", message: `continuum ${name} is not built yet` }],
-    });
-  });
-
+describe("Phase 5 commands refuse bad arguments", () => {
   test("verify refuses a missing trusted input with exit 3", async () => {
     const io = captureOutput();
 
