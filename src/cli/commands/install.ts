@@ -1,4 +1,5 @@
 import pkg from "../../../package.json" with { type: "json" };
+import type { InstallRole } from "../../adapters/claude-code/install-plan.ts";
 import { planInstall as planClaudeCode } from "../../adapters/claude-code/install-plan.ts";
 import { planInstall as planKiro } from "../../adapters/kiro/install-plan.ts";
 import { HOST_FILES, SKILLS } from "../../embedded/skills.generated.ts";
@@ -29,11 +30,13 @@ import {
 // never replaces a file the user changed (`install/user-content`, exit 3, nothing written).
 // With `--role dev` (P5-17) it also writes `.claude/agents/continuum-gate-reviewer.md` and adds
 // one PreToolUse entry to `.claude/settings.local.json`, keeping everything else in that file.
+// With `--role tester` (P6-15) it adds only the pre-read PreToolUse entry to that file.
 
 export interface InstallOptions {
   readonly json?: boolean;
-  /** `dev` (claude-code only): also the Gate reviewer subagent and the pre-edit hook (P5-17). */
-  readonly role?: "dev";
+  /** `dev` (claude-code only): also the Gate reviewer subagent and the pre-edit hook (P5-17);
+   * `tester`: also the pre-read hook (P6-15). */
+  readonly role?: InstallRole;
 }
 
 type Skills = Readonly<Record<string, string>>;
@@ -75,7 +78,7 @@ type Planner = (input: {
   hostFiles: Skills;
   language: "vi" | "en";
   continuumVersion: string;
-  role?: "dev";
+  role?: InstallRole;
 }) => InstallWrites;
 
 export async function runInstall(

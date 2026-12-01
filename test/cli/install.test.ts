@@ -90,6 +90,7 @@ describe("continuum install claude-code", () => {
       "wrote .claude/skills/continuum-tester/.continuum-manifest.json",
       "wrote .claude/skills/continuum-tester/SKILL.md",
       "wrote .claude/skills/continuum-tester/references/classify.md",
+      "wrote .claude/skills/continuum-tester/references/host.md",
       "wrote .claude/skills/continuum-tester/references/steps.md",
       "wrote .claude/skills/continuum-tester/references/verify.md",
       "wrote AGENTS.md",

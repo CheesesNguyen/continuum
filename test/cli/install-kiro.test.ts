@@ -88,6 +88,7 @@ describe("continuum install kiro", () => {
       "wrote .kiro/skills/continuum-tester/.continuum-manifest.json",
       "wrote .kiro/skills/continuum-tester/SKILL.md",
       "wrote .kiro/skills/continuum-tester/references/classify.md",
+      "wrote .kiro/skills/continuum-tester/references/host.md",
       "wrote .kiro/skills/continuum-tester/references/steps.md",
       "wrote .kiro/skills/continuum-tester/references/verify.md",
       "wrote AGENTS.md",

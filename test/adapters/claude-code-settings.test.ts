@@ -2,10 +2,13 @@ import { describe, expect, test } from "vitest";
 import {
   PRE_EDIT_COMMAND,
   PRE_EDIT_MATCHER,
+  PRE_READ_COMMAND,
+  PRE_READ_MATCHER,
   REVIEWER_AGENT,
   REVIEWER_AGENT_PATH,
   SETTINGS_LOCAL_PATH,
   withPreEditHook,
+  withPreReadHook,
 } from "../../src/adapters/claude-code/settings-plan.ts";
 
 // P5-17: the DEV wiring for Claude Code, as pure data. SPIKES.md gap 10: a misspelt `tools` key is
@@ -127,5 +130,57 @@ describe("withPreEditHook", () => {
     // Assert
     expect(text).toContain('"__proto__": {\n    "polluted": true\n  }');
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+});
+
+describe("withPreReadHook (P6-15)", () => {
+  const READ_GROUP = {
+    matcher: "Read|Grep|Glob|NotebookRead",
+    hooks: [{ type: "command", command: "continuum hook pre-read --host claude-code" }],
+  };
+
+  test("names the hook exactly as the plan says", () => {
+    expect(PRE_READ_MATCHER).toBe("Read|Grep|Glob|NotebookRead");
+    expect(PRE_READ_COMMAND).toBe("continuum hook pre-read --host claude-code");
+  });
+
+  test("an absent (empty) file becomes one PreToolUse read entry, and never the pre-edit one", () => {
+    // Act
+    const text = withPreReadHook("");
+
+    // Assert
+    expect(text).toBe(`${JSON.stringify({ hooks: { PreToolUse: [READ_GROUP] } }, null, 2)}\n`);
+    expect(text).not.toContain(PRE_EDIT_COMMAND);
+  });
+
+  test("keeps the DEV pre-edit entry and every user hook, adding ours last", () => {
+    // Arrange
+    const user = { hooks: { PreToolUse: [OUR_GROUP] }, model: "x" };
+
+    // Act
+    const next = parse(withPreReadHook(JSON.stringify(user)));
+
+    // Assert
+    expect(next).toEqual({ model: "x", hooks: { PreToolUse: [OUR_GROUP, READ_GROUP] } });
+  });
+
+  test("returns the text unchanged when the read command is already there, any matcher", () => {
+    const current = `{"hooks":{"PreToolUse":[{"matcher":"Read","hooks":[{"type":"command","command":"${PRE_READ_COMMAND}"}]}]}}`;
+
+    expect(withPreReadHook(current)).toBe(current);
+  });
+
+  test("the pre-edit command alone does not count as ours for the read hook", () => {
+    const once = withPreEditHook("") ?? "";
+
+    expect(withPreReadHook(once)).not.toBe(once);
+  });
+
+  test.each([
+    ["not JSON", "{ nope"],
+    ["a JSON array", "[]"],
+    ["PreToolUse that is not a list", '{"hooks":{"PreToolUse":{}}}'],
+  ])("refuses %s (undefined)", (_label, text) => {
+    expect(withPreReadHook(text)).toBeUndefined();
   });
 });

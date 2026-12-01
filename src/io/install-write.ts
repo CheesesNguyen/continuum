@@ -54,7 +54,7 @@ export interface InstallWrites {
   readonly pointer?: InstallPointer;
   /** Whole files with no manifest: written when absent, refused when a different file is there. */
   readonly files?: readonly InstallFile[];
-  /** Absent: no settings file is read, checked or written (P5-17, `--role dev`). */
+  /** Absent: no settings file is read, checked or written (`--role dev` or `tester`). */
   readonly settings?: InstallEdit;
 }
 

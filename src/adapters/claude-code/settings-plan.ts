@@ -1,6 +1,6 @@
 // What `continuum install claude-code --role dev` adds for the DEV Workflow (P5-17), as pure
 // data: the read-only Gate reviewer subagent and the PreToolUse hook entry for
-// `.claude/settings.local.json`. Wiring only. It reads and writes no file; src/io/install-write.ts
+// `.claude/settings.local.json`. `--role tester` (P6-15) adds only the read hook entry. Wiring only. It reads and writes no file; src/io/install-write.ts
 // does that. Facts from SPIKES.md: an unknown frontmatter key is ignored silently and a missing
 // `tools` key inherits every tool, so the `tools` line is exact and tested literally.
 
@@ -8,6 +8,8 @@ export const SETTINGS_LOCAL_PATH = ".claude/settings.local.json";
 export const REVIEWER_AGENT_PATH = ".claude/agents/continuum-gate-reviewer.md";
 export const PRE_EDIT_MATCHER = "Edit|Write|MultiEdit|NotebookEdit";
 export const PRE_EDIT_COMMAND = "continuum hook pre-edit --host claude-code";
+export const PRE_READ_MATCHER = "Read|Grep|Glob|NotebookRead";
+export const PRE_READ_COMMAND = "continuum hook pre-read --host claude-code";
 
 const JSON_INDENT = 2;
 
@@ -35,10 +37,10 @@ type JsonObject = { [key: string]: Json };
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const OUR_GROUP: JsonObject = {
-  matcher: PRE_EDIT_MATCHER,
-  hooks: [{ type: "command", command: PRE_EDIT_COMMAND }],
-};
+const groupOf = (matcher: string, command: string): JsonObject => ({
+  matcher,
+  hooks: [{ type: "command", command }],
+});
 
 function parseObject(text: string): JsonObject | undefined {
   if (text === "") return {};
@@ -50,31 +52,42 @@ function parseObject(text: string): JsonObject | undefined {
   }
 }
 
-/** True when a group's `hooks` list holds our command; undefined when the group is malformed. */
-function groupHasOurs(group: Json): boolean | undefined {
+/** True when a group's `hooks` list holds `command`; undefined when the group is malformed. */
+function groupHas(group: Json, command: string): boolean | undefined {
   if (!isObject(group)) return undefined;
   const handlers = group.hooks;
   if (handlers === undefined) return false;
   if (!Array.isArray(handlers)) return undefined;
-  return handlers.some((handler) => isObject(handler) && handler.command === PRE_EDIT_COMMAND);
+  return handlers.some((handler) => isObject(handler) && handler.command === command);
 }
 
 /**
- * The settings text with our PreToolUse entry added after the user's own, every other key kept.
- * The text is returned unchanged when an entry already runs our command (recognised by the
- * command string alone). `""` stands for an absent file. Undefined (a refusal) when the text is
- * not a JSON object or its `hooks.PreToolUse` is not a list of objects.
+ * The settings text with a PreToolUse entry running `command` added after the user's own, every
+ * other key kept. The text is returned unchanged when an entry already runs `command` (recognised
+ * by the command string alone). `""` stands for an absent file. Undefined (a refusal) when the
+ * text is not a JSON object or its `hooks.PreToolUse` is not a list of objects.
  */
-export function withPreEditHook(text: string): string | undefined {
+function withHook(text: string, matcher: string, command: string): string | undefined {
   const settings = parseObject(text);
   if (settings === undefined) return undefined;
   const hooks = settings.hooks ?? {};
   if (!isObject(hooks)) return undefined;
   const groups = hooks.PreToolUse ?? [];
   if (!Array.isArray(groups)) return undefined;
-  const found = groups.map(groupHasOurs);
+  const found = groups.map((group) => groupHas(group, command));
   if (found.includes(undefined)) return undefined;
   if (found.includes(true)) return text;
-  const next = { ...settings, hooks: { ...hooks, PreToolUse: [...groups, OUR_GROUP] } };
+  const next = {
+    ...settings,
+    hooks: { ...hooks, PreToolUse: [...groups, groupOf(matcher, command)] },
+  };
   return `${JSON.stringify(next, null, JSON_INDENT)}\n`;
 }
+
+/** `--role dev`: the pre-edit hook entry (see withHook). */
+export const withPreEditHook = (text: string): string | undefined =>
+  withHook(text, PRE_EDIT_MATCHER, PRE_EDIT_COMMAND);
+
+/** `--role tester`: the pre-read hook entry (see withHook); never the pre-edit one. */
+export const withPreReadHook = (text: string): string | undefined =>
+  withHook(text, PRE_READ_MATCHER, PRE_READ_COMMAND);

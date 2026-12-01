@@ -195,6 +195,7 @@ describe("collectHostFiles", () => {
       expect(files.map((f) => f.path)).toEqual([
         "continuum-ba/references/host.md",
         "continuum-dev/references/host.md",
+        "continuum-tester/references/host.md",
       ]);
     }
   });
