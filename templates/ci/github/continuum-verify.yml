@@ -1,0 +1,109 @@
+# Continuum verify (template; CLI-02, DEV-04, EXT-03). Copy it to `.github/workflows/` in your repo
+# and merge it to the default branch first.
+#
+# NOT ACTIVE. This template ships, but nothing runs it: GitHub Actions is off by the founder's
+# choice. Until it is on, the person who merges a DEV pull request runs the same `continuum verify`
+# command by hand (docs/setup/dev.md, "Running without CI"), and merges only on exit 0.
+#
+# Repo settings it needs:
+#   vars.CONTINUUM_BINARY_URL           the Linux x64 continuum binary to download
+#   vars.CONTINUUM_BINARY_SHA256        its SHA-256
+#   vars.CONTINUUM_TESTER_TEST_COMMAND  the command that runs the Tester tests, set by an admin
+#                                       (such as `npm test -- tests/continuum`); unset skips them
+# Branch protection on the default branch requires the check `continuum/verify`.
+#
+# Trust. The DEV's agent writes the pull request branch, so nothing trusted comes from it.
+# The base commit is checked out on its own (`git worktree add --detach`) and passed as --base-dir,
+# with its own `.continuum/config.yaml` as --trusted-config. The changed-files list is taken here
+# with --no-renames, so a file moved into the Tester folder still shows both paths. The PR head is
+# the checkout `continuum` runs in, read only as data. The branch, the PR author and the Tester
+# test command reach the shell only through `env:` and are always quoted: no `${{ }}` of a
+# PR-controlled value is ever written into a `run:` block.
+# The Tester tests run the PR's own code, so they run last, after `continuum verify` has reported:
+# code from the PR could otherwise write to $GITHUB_ENV or $GITHUB_PATH, or rewrite the base
+# worktree, the changed-files list or the binary, before the check reads them. A failing test
+# command still fails the job. The job holds no secrets and its token is read-only.
+# The event is `pull_request`, never `pull_request_target`. On `pull_request`, GitHub runs the
+# workflow file of the PR itself, so a PR that edits this file runs its edited copy, which can
+# skip the check (`verify/ci-changed` refuses such a PR only when an unedited copy runs).
+# CODEOWNERS does not stop that run. Block it: a push ruleset that refuses `.github/**` changes
+# from the DEVs' accounts and their agents' tokens, so only a lead changes CI.
+
+name: continuum-verify
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    # The required status check.
+    name: continuum/verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      CONTINUUM_BINARY_URL: ${{ vars.CONTINUUM_BINARY_URL }}
+      CONTINUUM_BINARY_SHA256: ${{ vars.CONTINUUM_BINARY_SHA256 }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Check out the PR head as data
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that the checkout is the PR head
+        shell: bash
+        run: |
+          set -euo pipefail
+          for sha in "$BASE_SHA" "$HEAD_SHA"; do
+            if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "could not read the pull request's base and head SHAs" >&2
+              exit 1
+            fi
+          done
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+
+      - name: Install continuum
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' \
+            --output "$RUNNER_TEMP/continuum" "$CONTINUUM_BINARY_URL"
+          echo "$CONTINUUM_BINARY_SHA256  $RUNNER_TEMP/continuum" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/continuum"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Check out the base commit and list the changed files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE_SHA"
+          git diff --no-renames --name-status "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed-files.txt"
+
+      - name: Verify the pull request against the base branch
+        shell: bash
+        env:
+          PR_BRANCH: ${{ github.head_ref }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          continuum verify --base-dir "$RUNNER_TEMP/base" --trusted-config "$RUNNER_TEMP/base/.continuum/config.yaml" --changed-files "$RUNNER_TEMP/changed-files.txt" --branch "$PR_BRANCH" --pr-author "$PR_AUTHOR"
+
+      - name: Run the Tester tests
+        # Runs the PR's own code, so it is the last step (see the header).
+        shell: bash
+        env:
+          TESTER_TEST_COMMAND: ${{ vars.CONTINUUM_TESTER_TEST_COMMAND }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TESTER_TEST_COMMAND" ]; then
+            echo "::warning::vars.CONTINUUM_TESTER_TEST_COMMAND is not set: no Tester tests ran"
+            exit 0
+          fi
+          bash -c "$TESTER_TEST_COMMAND"
