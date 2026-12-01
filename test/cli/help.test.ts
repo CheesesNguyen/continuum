@@ -41,6 +41,7 @@ Commands:
                                         team binding from config.yaml, or the
                                         Base Skill; read-only
   install                               Install Continuum into a Host Agent
+  export                                Write derived output for another tool
   schema                                Work with the protocol's JSON Schemas
 
 Exit codes:
@@ -237,6 +238,8 @@ Options:
 Commands:
   claude-code [options]  Install the Continuum skills and the AGENTS.md routing
                          block for Claude Code
+  kiro [options]         Install the Continuum skills and the AGENTS.md routing
+                         block for Kiro
   help [command]         display help for command
 `;
 
@@ -251,6 +254,51 @@ Options:
 Writes only files: the skills under .claude/skills/, one block in AGENTS.md and,
 when CLAUDE.md exists, an @AGENTS.md line. Never writes .claude/settings.json.
 Refuses (exit 3, nothing written) to replace a file you changed.
+`;
+
+const INSTALL_KIRO_HELP = `Usage: continuum install kiro [options]
+
+Install the Continuum skills and the AGENTS.md routing block for Kiro
+
+Options:
+  --json      write a { ok, data, errors } envelope on stdout
+  -h, --help  display help for command
+
+Writes only files: the skills under .kiro/skills/ and one block in AGENTS.md.
+Never writes CLAUDE.md, .kiro/steering/, .kiro/hooks/ or any permission file.
+Refuses (exit 3, nothing written) to replace a file you changed.
+`;
+
+const EXPORT_HELP = `Usage: continuum export [options] [command]
+
+Write derived output for another tool
+
+Options:
+  -h, --help                     display help for command
+
+Commands:
+  kiro-spec [options] <feature>  Write a published Contract Version as a Kiro
+                                 requirements.md
+  help [command]                 display help for command
+`;
+
+const EXPORT_KIRO_SPEC_HELP = `Usage: continuum export kiro-spec [options] <feature>
+
+Write a published Contract Version as a Kiro requirements.md
+
+Arguments:
+  feature         the feature to export
+
+Options:
+  --version <vN>  the published version to export (default: the latest)
+  --json          write a { ok, data, errors } envelope on stdout
+  -h, --help      display help for command
+
+Writes only .kiro/specs/<feature>/requirements.md, from a published Contract
+Version (default: the latest). Derived output: nothing reads it back, and a hand
+edit is overwritten (edited: true). Never touches design.md or tasks.md. Exits
+0; 2 while any file is invalid; 3 on a usage error, no published version or an
+unsafe path.
 `;
 
 const SCHEMA_HELP = `Usage: continuum schema [options] [command]
@@ -293,6 +341,9 @@ const CASES: readonly (readonly [string, readonly string[], string])[] = [
   ["slots", ["slots", "--help"], SLOTS_HELP],
   ["install", ["install", "--help"], INSTALL_HELP],
   ["install claude-code", ["install", "claude-code", "--help"], INSTALL_CLAUDE_CODE_HELP],
+  ["install kiro", ["install", "kiro", "--help"], INSTALL_KIRO_HELP],
+  ["export", ["export", "--help"], EXPORT_HELP],
+  ["export kiro-spec", ["export", "kiro-spec", "--help"], EXPORT_KIRO_SPEC_HELP],
   ["schema", ["schema", "--help"], SCHEMA_HELP],
   ["schema export", ["schema", "export", "--help"], SCHEMA_EXPORT_HELP],
 ];

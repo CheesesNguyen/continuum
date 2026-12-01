@@ -44,3 +44,41 @@ describe("continuum --version", () => {
     expect(io.stdout()).toBe("");
   });
 });
+
+describe("<command> --version", () => {
+  test.each([
+    ["check --version", ["check", "--version"]],
+    ["status -V", ["status", "-V"]],
+    ["install claude-code -V", ["install", "claude-code", "-V"]],
+    ["install --version", ["install", "--version"]],
+    ["export -V", ["export", "-V"]],
+    ["decision add x --version", ["decision", "add", "x", "--version"]],
+  ])("%s prints the package version and exits 0, as before", async (_name, argv) => {
+    // Arrange
+    const io = captureOutput();
+
+    // Act
+    const exitCode = await run(argv, io.context);
+
+    // Assert
+    expect(exitCode).toBe(0);
+    expect(io.stdout()).toBe(`${pkg.version}\n`);
+    expect(io.stderr()).toBe("");
+  });
+
+  test("export kiro-spec --version vN still reaches the command's own option", async () => {
+    // Arrange
+    const io = captureOutput();
+
+    // Act
+    const exitCode = await run(
+      ["export", "kiro-spec", "x", "--version", "v1", "--json"],
+      io.context,
+    );
+
+    // Assert: the command ran (it needs a repo), so the output is not the package version
+    expect(io.stdout()).not.toBe(`${pkg.version}\n`);
+    expect(exitCode).toBe(3);
+    expect(io.stdout()).toContain("usage/no-repo");
+  });
+});

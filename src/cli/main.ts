@@ -9,8 +9,10 @@ import type { DiffOptions } from "./commands/diff.ts";
 import { runDiff } from "./commands/diff.ts";
 import type { InitOptions } from "./commands/init.ts";
 import { runInit } from "./commands/init.ts";
+import type { ExportKiroSpecOptions } from "./commands/export-kiro-spec.ts";
+import { runExportKiroSpec } from "./commands/export-kiro-spec.ts";
 import type { InstallOptions } from "./commands/install.ts";
-import { runInstall } from "./commands/install.ts";
+import { runInstall, runInstallKiro } from "./commands/install.ts";
 import type { PublishOptions } from "./commands/publish.ts";
 import { runPublish } from "./commands/publish.ts";
 import type { SchemaExportOptions } from "./commands/schema-export.ts";
@@ -247,16 +249,50 @@ Writes only files: the skills under .claude/skills/, one block in AGENTS.md and,
 when CLAUDE.md exists, an @AGENTS.md line. Never writes .claude/settings.json.
 Refuses (exit 3, nothing written) to replace a file you changed.`;
 
+const INSTALL_KIRO_HELP_AFTER = `
+Writes only files: the skills under .kiro/skills/ and one block in AGENTS.md.
+Never writes CLAUDE.md, .kiro/steering/, .kiro/hooks/ or any permission file.
+Refuses (exit 3, nothing written) to replace a file you changed.`;
+
 function registerInstall(program: Command, context: CliContext, setExitCode: SetExitCode): void {
-  program
-    .command("install")
-    .description("Install Continuum into a Host Agent")
+  const install = program.command("install").description("Install Continuum into a Host Agent");
+  install
     .command("claude-code")
     .description("Install the Continuum skills and the AGENTS.md routing block for Claude Code")
     .option("--json", JSON_OPTION)
     .addHelpText("after", INSTALL_HELP_AFTER)
     .action(async (options: InstallOptions) => {
       setExitCode(await runInstall(options, context));
+    });
+  install
+    .command("kiro")
+    .description("Install the Continuum skills and the AGENTS.md routing block for Kiro")
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", INSTALL_KIRO_HELP_AFTER)
+    .action(async (options: InstallOptions) => {
+      setExitCode(await runInstallKiro(options, context));
+    });
+}
+
+const EXPORT_KIRO_SPEC_HELP_AFTER = `
+Writes only .kiro/specs/<feature>/requirements.md, from a published Contract
+Version (default: the latest). Derived output: nothing reads it back, and a hand
+edit is overwritten (edited: true). Never touches design.md or tasks.md. Exits
+0; 2 while any file is invalid; 3 on a usage error, no published version or an
+unsafe path.`;
+
+function registerExport(program: Command, context: CliContext, setExitCode: SetExitCode): void {
+  program
+    .command("export")
+    .description("Write derived output for another tool")
+    .command("kiro-spec")
+    .description("Write a published Contract Version as a Kiro requirements.md")
+    .argument("<feature>", "the feature to export")
+    .option("--version <vN>", "the published version to export (default: the latest)")
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", EXPORT_KIRO_SPEC_HELP_AFTER)
+    .action(async (feature: string, options: ExportKiroSpecOptions) => {
+      setExitCode(await runExportKiroSpec(feature, options, context));
     });
 }
 
@@ -291,6 +327,7 @@ const REGISTRATIONS = [
   registerDecision,
   registerSlots,
   registerInstall,
+  registerExport,
   registerSchema,
 ] as const;
 
@@ -310,6 +347,9 @@ function buildProgram(context: CliContext, setExitCode: SetExitCode, isJson: boo
     .version(pkg.version)
     .addHelpText("after", ROOT_HELP_AFTER)
     .exitOverride()
+    // Root options (-V, --version) apply only before a command, so `export kiro-spec --version vN`
+    // reaches that command; `run` maps `<command> --version` to the root flag (see rootVersionArgv).
+    .enablePositionalOptions()
     // Subcommands copy this when they are created, so it is set before registerCommands.
     .configureHelp({ helpWidth: HELP_WIDTH })
     .configureOutput({
@@ -352,6 +392,20 @@ function report(context: CliContext, isJson: boolean, error: unknown): number {
   return EXIT_INTERNAL;
 }
 
+const VERSION_FLAGS = ["--version", "-V"];
+
+/**
+ * Before `enablePositionalOptions`, `<command> --version` printed the version, whatever the
+ * command. Only `export kiro-spec` has an option of that name, so everywhere else the flag still
+ * means the root one.
+ */
+function rootVersionArgv(argv: readonly string[]): readonly string[] {
+  const exportAt = argv.indexOf("export");
+  const isKiroSpec = exportAt !== -1 && argv[exportAt + 1] === "kiro-spec";
+  const asksVersion = argv.some((arg) => VERSION_FLAGS.includes(arg));
+  return asksVersion && !isKiroSpec ? ["--version"] : argv;
+}
+
 /** Runs the CLI for `argv` (without the node/binary prefix) and returns the exit code. */
 export async function run(argv: readonly string[], context: CliContext): Promise<number> {
   let exitCode = EXIT_OK;
@@ -364,7 +418,7 @@ export async function run(argv: readonly string[], context: CliContext): Promise
     isJson,
   );
   try {
-    await program.parseAsync([...argv], { from: "user" });
+    await program.parseAsync([...rootVersionArgv(argv)], { from: "user" });
     return exitCode;
   } catch (error) {
     return report(context, isJson, error);

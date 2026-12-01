@@ -19,6 +19,8 @@ Every example below is synthetic and generic. It comes from `test/fixtures/synth
 - [Change vs Clarification](#change-vs-clarification)
 - [Contract Ready](#contract-ready)
 - [Install: `continuum install claude-code`](#install-claude-code)
+- [Install: `continuum install kiro`](#install-kiro)
+- [Export: `continuum export kiro-spec`](#export-kiro-spec)
 - [Git plans](#git-plans)
 - [Rule codes](#rule-codes)
 - [Exit codes and the `--json` envelope](#exit-codes-and-the---json-envelope)
@@ -541,6 +543,26 @@ A Contract Version is **Contract Ready** when both of these hold (CTRT-07):
 
 **Binary check (P2-12, 2026-11-30).** With the two placeholder skills in `test/fixtures/skills/` embedded, the `bun-darwin-arm64` binary and the Node CLI ran `install claude-code --json` on the same `vi` repo (a CRLF `AGENTS.md`, a `CLAUDE.md`). The JSON output was byte-identical and the two result trees were identical (8 files, same sha256 over every file, skill files and manifests included). All six targets built; only `darwin-arm64` was run. The empty generated module was restored afterwards. To repeat after W2 lands the real skills: embed them, build the binary, run both, compare.
 
+## Install: `continuum install kiro`
+
+`continuum install kiro [--json]` is the Kiro Adapter's install (P3-05). It shares everything with `install claude-code` except three things. It only writes files, runs no process and makes no network call.
+
+- **Skills.** Each skill goes to `.kiro/skills/<name>/` ([Kiro skills](https://kiro.dev/docs/skills/)). `SKILL.md` is byte for byte the source: Kiro's frontmatter keys are the Agent Skills ones, so there is no `argument-hint` line. The files from `hosts/kiro/` (`references/host.md`) are laid over the skill before hashing.
+- **Manifest, ownership, safe paths, exit codes.** The same as `install claude-code`: `.continuum-manifest.json` per skill, `install/user-content` and `usage/unsafe-path` with exit 3, nothing written on a refusal, a second run changes nothing.
+- **`AGENTS.md`.** The same block between the same markers as every host, so installing both hosts leaves one block and the second install does not change the file. Kiro reads `AGENTS.md` by itself ([steering](https://kiro.dev/docs/steering/)), so no pointer line is needed.
+- **Never written.** `CLAUDE.md`, `.kiro/steering/`, `.kiro/hooks/`, `.kiro/settings/` and any permission file. Permission rules live outside the repo in Kiro.
+- **`--json` `data`:** `{ written, unchanged }`, as for Claude Code.
+
+## Export: `continuum export kiro-spec`
+
+`continuum export kiro-spec <feature> [--version vN] [--json]` writes one published Contract Version as `.kiro/specs/<feature>/requirements.md` (P3-06, [Kiro specs](https://kiro.dev/docs/specs/)). It is **one-way derived output**: nothing in the CLI reads the spec back, so editing, deleting or adding files under `.kiro/specs/` changes no byte of `.continuum/` and no output of `check`, `status`, `diff` or `publish`. It only writes a file, runs no process and makes no network call.
+
+- **What it renders.** The latest published version, or the one given by `--version` (never the draft), in the Contract's language, with the Review Surface wording for acceptance criteria. The first line is an HTML comment naming the feature, `vN` and `contentHash`; a visible line repeats it.
+- **Only `requirements.md`.** `design.md` and `tasks.md` are never created, read or changed.
+- **Re-export.** Overwrites the file. `edited: true` when the existing file is not exactly what the CLI generates for the version its own header names (any hand edit, a forged header, or another body). `unchanged: true` when it already equals the new text; then nothing is written.
+- **Refusals.** No published version: `usage/no-version`, exit 3 (publish first). Unknown version or feature: `usage/unknown-version`, `usage/unknown-feature`, exit 3. Any invalid feature file: exit 2, nothing written. A symlink or non-file on the path, or a symlinked `.kiro`, `specs` or `<feature>` folder: `usage/unsafe-path`, exit 3, nothing written. Nothing is written outside the repo root.
+- **`--json` `data`:** `{ feature, version, file, edited, unchanged }`.
+
 ## Git plans
 
 The CLI writes every Step change but never runs git or `gh` (ADR-0007, D3). Where git work is needed it emits a plan, and the BA Workflow Skill carries it out. **A plan limits what an honest agent does; it enforces nothing.** CI running `continuum verify` (Phase 5) is the check that counts.
@@ -718,6 +740,6 @@ These are errors about the command, not findings in files. They carry no kind, f
   - `diff`: `{ items: [{ itemId, change, aspects, outcome, decidedBy? }], overall }`. `change` is `added`, `removed` or `modified`; `outcome` is `change` or `clarification`; `overall` is `none`, `change` or `clarification`.
   - `decision add`: `{ feature, id, file, createdAt }`. `createdAt` has second precision, on the UTC day of `id`.
   - `slots`: `{ slots: [{ slot, skill, source }, …] }` in the order `elicit`, `decompose`, `resolve-review`. `source` is `team` (bound in `config.yaml`) or `base` (the Base Skill: `continuum-elicit`, `continuum-decompose`, `continuum-resolve-review`). Exit 2 when `config.yaml` is invalid.
-  - `install claude-code`: `{ written: [<path>, …], unchanged: [<path>, …] }`, repo-relative and sorted; `written` is empty on a repeat run. Exit 2 when `config.yaml` is invalid; exit 3 with `install/user-content` or `usage/unsafe-path`.
+  - `install claude-code` and `install kiro`: `{ written: [<path>, …], unchanged: [<path>, …] }`, repo-relative and sorted; `written` is empty on a repeat run. Exit 2 when `config.yaml` is invalid; exit 3 with `install/user-content` or `usage/unsafe-path`.
 - `schema export` without `--out` always writes the schemas object itself, keyed by format name, with or without `--json`, so the output can be compared byte for byte. With `--out <dir>` and `--json` it writes `{ ok, data: { written: [<path>, …] }, errors }`.
 - The envelope is pretty-printed with two spaces, ends with a newline, and escapes control and bidi characters.

@@ -377,6 +377,8 @@ Size: **S** < ½ day · **M** 1–2 days · **L** ≥ 3 days. Each wave ends wit
 
 **P3-09 Manual check script for Kiro and Host Switch** (S, Sonnet) — SC1, SC2, SC3 (Kiro side)
 
+> **Note 2026-12-01 (Kiro doc re-read):** Autopilot is renamed "Accept file changes". Kiro needs workspace trust before it loads skills, so the manual script's setup must include trusting the workspace.
+
 - **Depends on:** P3-05, P3-06.
 - **Files:**
   - `docs/ba-test/kiem-tra-kiro.md`: in Vietnamese, in the style of `huong-dan-test.md`, for a BA or the founder. About 45 minutes; no git needed.
