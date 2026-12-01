@@ -1200,7 +1200,8 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 | `test-spec/unreviewed-change` | 1 | **Planned.** The draft moves to a newer Contract Version without naming every flagged case in `--reviewed` | Review each flagged case and name it |
 | `test-spec/automated-missing` | 1 | **Planned.** An `automated: true` case is named by no file under the Tester folder | Write its test, with the case ID in its name |
 | `test-spec/test-unknown-case` | 1 | **Planned.** A Tester test file names a `TC-` ID that is not in the Test Spec | Correct the ID or add the case |
-| `test-spec/model-judged` | 1 | **Planned.** A Tester test file imports a known LLM SDK (heuristic) | Assert deterministically; no model in a gating test |
+| `test-spec/model-judged` | 1 | **Planned.** A Tester test file imports a known LLM SDK. **Heuristic:** only imports of the packages listed in `src/gate/rules/test-spec-readiness.ts` (JS/TS `import`/`require`, Python `import`/`from`) are seen, comments are ignored; a model called over HTTP, through a wrapper or an unlisted SDK is not caught | Assert deterministically; no model in a gating test |
+| `test-spec/tests-unreadable` | 1 | **Planned.** A path under the Tester folder was not read: a symlink (the folder, a parent, a subfolder or a file), a file over 1 MiB, a file that is not UTF-8 text, or a folder with more than 500 files | Replace the link with a plain file, split or remove the file |
 
 ### Results: recording a Verify run (Phase 6)
 
