@@ -28,7 +28,9 @@ export interface ReviewEditsOptions {
 const NOT_ADDED = "nothing added: fix the problems above first";
 
 const describe = (s: EditSuggestion): string =>
-  `${s.anchor ?? "above the first item"}: removed ${JSON.stringify(s.removed)}, added ${JSON.stringify(s.added)}`;
+  escapeControls(
+    `${s.anchor ?? "above the first item"}: removed ${JSON.stringify(s.removed)}, added ${JSON.stringify(s.added)}`,
+  );
 
 export async function runReviewEdits(
   featureId: string,
@@ -82,7 +84,9 @@ export async function runReviewEdits(
     suggestions.length === 0
       ? ["no direct edits: the two texts match"]
       : [
-          `${String(suggestions.length)} direct edits by ${options.editor}, ${String(added)} new in the ledger:`,
+          escapeControls(
+            `${String(suggestions.length)} direct edits by ${options.editor}, ${String(added)} new in the ledger:`,
+          ),
           ...suggestions.map(describe),
         ];
   context.writeOut(output.isJson ? jsonEnvelope(true, data, []) : [...lines, ""].join("\n"));

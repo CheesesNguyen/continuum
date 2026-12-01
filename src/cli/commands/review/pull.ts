@@ -49,11 +49,15 @@ const finding = (file: string, rule: string, message: string) => ({
   message,
 });
 
-/** The Required Reviewer an advisory Sign-off is attributed to, by username then by name. */
-function reviewerOf(config: Config, source: InputComment) {
-  const reviewers = config.requiredReviewers ?? [];
-  const byUser = reviewers.find((r) => r.confluenceUser === source.username);
-  return byUser ?? reviewers.find((r) => r.name === source.author);
+/**
+ * The Required Reviewer an advisory Sign-off is attributed to: only by a username that equals
+ * the reviewer's `confluenceUser` (case-insensitive), and never the publisher's own comment.
+ * A display name is not unique, so it never writes a record.
+ */
+function reviewerOf(config: Config, publisher: string, source: InputComment) {
+  const user = source.username?.toLowerCase();
+  if (user === undefined || user === publisher.toLowerCase()) return undefined;
+  return (config.requiredReviewers ?? []).find((r) => r.confluenceUser.toLowerCase() === user);
 }
 
 function signoffRecords(
@@ -72,7 +76,7 @@ function signoffRecords(
     const version = job.feature.versions.find((v) => v.value.version === parsed.contractVersion);
     const isHashMatch = version?.value.contentHash.startsWith(parsed.hashPrefix) === true;
     if (version === undefined || !isHashMatch) continue;
-    const reviewer = reviewerOf(job.config, source);
+    const reviewer = reviewerOf(job.config, job.state.publishedBy, source);
     seen.push({
       ref: entry.ref,
       author: entry.author,
@@ -102,7 +106,9 @@ export function commentList(ledger: CommentLedger): string[] {
     .map((c: LedgerComment) => {
       const place = c.anchor ?? "not placed";
       const text = c.text.replace(/\s+/gu, " ").trim();
-      return `${c.ref} (${c.author}, ${c.kind}, on ${c.onVersion}, ${place}): ${text}`;
+      return escapeControls(
+        `${c.ref} (${c.author}, ${c.kind}, on ${c.onVersion}, ${place}): ${text}`,
+      );
     });
 }
 
@@ -167,9 +173,10 @@ export async function runReviewPull(
     return refuseUsage(output, "usage/unsafe-path", message);
   }
   const list = commentList(ledger);
-  const signoffLines = seen.map(
-    (s) =>
+  const signoffLines = seen.map((s) =>
+    escapeControls(
       `Sign-off seen: ${s.ref} by ${s.author} for ${s.contractVersion} (author unconfirmed; to be confirmed at merge)`,
+    ),
   );
   const data = {
     feature: job.feature.id,

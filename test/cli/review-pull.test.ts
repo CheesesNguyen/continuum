@@ -218,6 +218,39 @@ describe("review pull", () => {
     expect(envelope(again.stdout).data?.["signoffRecords"]).toEqual([]);
   });
 
+  test("a Sign-off by display name only, or by the publisher's username, writes no record", async () => {
+    // Arrange
+    const root = await reviewedRepo();
+    const line = `continuum sign-off alpha v1 ${(await hashOf(root)).slice(0, 23)}`;
+    const input = {
+      pageId: "700001",
+      comments: [
+        { id: "800008", location: "footer", author: "Test Lead", text: line },
+        { id: "800009", location: "footer", author: "BA", username: "ba.example", text: line },
+      ],
+    };
+
+    // Act
+    const result = await pull(root, input);
+
+    // Assert
+    expect(envelope(result.stdout).data?.["signoffRecords"]).toEqual([]);
+    await expect(read(root, `${FEATURE}/signoffs/tester--v1.yaml`)).rejects.toThrow();
+  });
+
+  test("control characters in a comment never reach the terminal raw", async () => {
+    const root = await reviewedRepo();
+    const input = {
+      pageId: "700001",
+      comments: [{ id: "800007", location: "footer", author: "Mallory", text: "hi\u001b[2Jthere" }],
+    };
+
+    const result = await pull(root, input, []);
+
+    expect(result.stdout).not.toContain("\u001b");
+    expect(result.stdout).toContain("\\u{1B}");
+  });
+
   test("a truncated input is refused with a message to page through or paste (SPIKES answer 2)", async () => {
     const root = await reviewedRepo();
 
