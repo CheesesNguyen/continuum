@@ -7,7 +7,7 @@ import { createPlain, lstatOrUndefined } from "./plain-file.ts";
 // The publish plan's message files (D36, amended): `<gitdir>/continuum/commit-message.txt` and
 // `pr-body.md`. A checkout writes only the work tree, never inside the git dir, so the plan's
 // `git switch ba/<feature>` cannot replace them with a link tracked on that branch. The agent
-// never writes here (Claude Code refuses agent writes under `.git/`); the CLI, an ordinary
+// never writes here (a Host Agent's sandbox refuses agent writes under `.git/`); the CLI, an ordinary
 // process, writes them itself before it emits the plan.
 
 const MESSAGE_DIR = "continuum";

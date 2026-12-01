@@ -88,7 +88,38 @@ export function stripFences(text: string): string {
   return text.replace(/^```[^\n]*\n[\s\S]*?^```[^\n]*$/gm, "");
 }
 
-export function checkSpec(skill: Skill): readonly Problem[] {
+/**
+ * Host folders under `root` (`hosts/<host>/`), sorted. A missing or empty root throws, like
+ * loadSkills, so a per-host test can never pass by checking no host.
+ */
+export function hostNames(root: string): readonly string[] {
+  const hosts = existsSync(root)
+    ? readdirSync(root)
+        .filter((entry) => statSync(join(root, entry)).isDirectory())
+        .sort()
+    : [];
+  if (hosts.length === 0) throw new Error(`no hosts found under ${root}`);
+  return hosts;
+}
+
+/** A host's overlay files, as `<skill>/references/<name>` paths with their text, sorted. */
+export function loadHostFiles(hostDir: string): readonly SkillFile[] {
+  return readdirSync(hostDir)
+    .filter((skill) => statSync(join(hostDir, skill)).isDirectory())
+    .sort()
+    .flatMap((skill) =>
+      referenceFiles(join(hostDir, skill)).map((file) => ({
+        path: `${skill}/${file.path}`,
+        text: file.text,
+      })),
+    );
+}
+
+/**
+ * The spec rules. `overlayDir` is a host's folder for this skill (`hosts/<host>/<skill>`): a
+ * reference resolves when it exists in the skill folder or in the overlay.
+ */
+export function checkSpec(skill: Skill, overlayDir?: string): readonly Problem[] {
   const problems: string[] = [];
   const { frontmatter: fm, body } = skill;
   if (!skill.hasSkillFile) return [{ skill: skill.dirName, rule: "spec/missing-skill-file" }];
@@ -109,9 +140,15 @@ export function checkSpec(skill: Skill): readonly Problem[] {
   if (body.split("\n").length > MAX_BODY_LINES) problems.push("spec/body-too-long");
   for (const ref of referencePaths(body)) {
     if (ref.slice("references/".length).includes("/")) problems.push(`spec/ref-too-deep:${ref}`);
-    else if (!existsSync(join(skill.dir, ref))) problems.push(`spec/ref-missing:${ref}`);
+    else if (!resolves(ref, skill.dir, overlayDir)) problems.push(`spec/ref-missing:${ref}`);
   }
   return problems.map((rule) => ({ skill: skill.dirName, rule }));
+}
+
+function resolves(ref: string, dir: string, overlayDir: string | undefined): boolean {
+  return (
+    existsSync(join(dir, ref)) || (overlayDir !== undefined && existsSync(join(overlayDir, ref)))
+  );
 }
 
 function referencePaths(body: string): readonly string[] {
@@ -131,7 +168,8 @@ function namesPath(line: string, path: string): boolean {
   return true;
 }
 
-function checkFile(file: SkillFile, skillName: string): readonly string[] {
+/** The per-file content rules; a host's overlay files get them too (P3-02). */
+export function checkFile(file: SkillFile, skillName: string): readonly string[] {
   const problems: string[] = [];
   file.text.split("\n").forEach((line, index) => {
     const names = /\b(state|versions)\//.test(line);

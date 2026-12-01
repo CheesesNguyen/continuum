@@ -10,6 +10,7 @@ vi.mock("../../src/embedded/skills.generated.ts", () => ({
     "aaa/SKILL.md": "---\nname: aaa\n---\n",
     "continuum-ba/../../evil.md": "x",
   },
+  HOST_FILES: { "claude-code": {} },
 }));
 
 const repos = tempRepos();

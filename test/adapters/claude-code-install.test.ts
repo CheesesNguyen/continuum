@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { describe, expect, test } from "vitest";
 import {
   BLOCK_BEGIN,
@@ -6,13 +7,20 @@ import {
   CLAUDE_IMPORT,
   planInstall,
 } from "../../src/adapters/claude-code/install-plan.ts";
-import { fixtureSkills } from "./fixture-skills.ts";
+import type { InstallInput, InstallPlan } from "../../src/adapters/claude-code/install-plan.ts";
+import { fixtureHostFiles, fixtureSkills } from "./fixture-skills.ts";
 
 const VERSION = "9.9.9";
 const sha = (text: string) => `sha256:${createHash("sha256").update(text, "utf8").digest("hex")}`;
 
+const input = (language: "vi" | "en") => ({
+  skills: fixtureSkills(),
+  language,
+  continuumVersion: VERSION,
+});
+
 function planFor(language: "vi" | "en") {
-  return planInstall({ skills: fixtureSkills(), language, continuumVersion: VERSION });
+  return planInstall(input(language));
 }
 
 const BA_FILES = [
@@ -195,5 +203,43 @@ describe("planInstall", () => {
       ".claude/skills/continuum-ba/SKILL.md",
       ".claude/skills/continuum-ba/references/a/b-1.md",
     ]);
+  });
+
+  test("golden: the plan is byte-identical to the one saved before the P3-01 split", async () => {
+    // Arrange: written by the pre-split planInstall; the refactor proof (P3-01, S1).
+    const golden = JSON.parse(
+      await readFile(new URL("golden/claude-code/install-plan.json", import.meta.url), "utf8"),
+    ) as { skills: InstallInput["skills"]; plan: InstallPlan };
+
+    // Act
+    const plan = planInstall({ skills: golden.skills, language: "vi", continuumVersion: "1.2.3" });
+
+    // Assert
+    const { skills, agentsBlock, claudeImport } = plan;
+    expect({ skills, agentsBlock, claudeImport }).toEqual(golden.plan);
+  });
+
+  test("asks install-write to add the @AGENTS.md line to an existing CLAUDE.md only", () => {
+    expect(planFor("en").pointer).toEqual({ path: "CLAUDE.md", line: "@AGENTS.md" });
+  });
+
+  test("installs the Claude Code host file into continuum-ba, covered by the manifest", () => {
+    // Arrange
+    const hostFiles = fixtureHostFiles("claude-code");
+
+    // Act
+    const plan = planInstall({ ...input("en"), hostFiles });
+
+    // Assert
+    const ba = plan.skills[0];
+    const host = ba?.files.find((f) => f.path === ".claude/skills/continuum-ba/references/host.md");
+    expect(host?.text).toBe(hostFiles["continuum-ba/references/host.md"]);
+    expect(host?.text).toContain("`! gh auth login`");
+    const manifest = JSON.parse(ba?.manifest.text ?? "{}") as { files: Record<string, string> };
+    expect(Object.keys(manifest.files)).toContain("references/host.md");
+  });
+
+  test("without host files the plan is the shared skills alone", () => {
+    expect(planInstall({ ...input("en"), hostFiles: {} })).toEqual(planFor("en"));
   });
 });

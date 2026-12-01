@@ -23,6 +23,33 @@ const IO_MODULES = [
   { name: "yaml", message: "Pure layer: parse YAML in src/io/." },
   { name: "commander", message: "Pure layer: argument parsing lives in src/cli/." },
 ];
+// C1 (Phase 3): a host adapter imports adapters/shared/ and no other adapter; io/ imports no
+// host adapter. `../<name>/` from an adapter is a sibling adapter unless it is shared/.
+const SIBLING_ADAPTER = {
+  regex: "^\\.\\./(?!shared/)[^./]",
+  message: "An adapter imports adapters/shared/, never another host's adapter.",
+};
+// `../shared/../kiro/` would pass the regex above; no adapter import may climb back out.
+const CLIMB_BACK = {
+  regex: "^\\.\\./[^/]+/\\.\\./",
+  message: "No `..` after the first segment: name the adapter folder directly.",
+};
+const HOST_ADAPTER = {
+  regex: "(?:^|/)adapters/(?!shared/)",
+  message: "Only adapters/shared/ may be imported from outside adapters/<host>/.",
+};
+const ADAPTER_BANNED = [
+  "**/io/**",
+  "**/cli/**",
+  "**/gate/**",
+  "**/diff/**",
+  "**/ids/**",
+  "**/version/**",
+  "**/ready/**",
+  "**/workflow/**",
+  "**/plan/**",
+];
+const WIRING_ONLY = "adapters/ is wiring only: it imports embedded/ and adapters/shared/.";
 const restrict = (paths, patterns = []) => ({
   "no-restricted-imports": ["error", { paths, patterns }],
 });
@@ -91,6 +118,7 @@ export default tseslint.config(
         group: ["**/gate/**", "**/diff/**", "**/cli/**"],
         message: "io/ must not depend on gate/, diff/ or cli/.",
       },
+      HOST_ADAPTER,
     ]),
   },
   {
@@ -112,22 +140,31 @@ export default tseslint.config(
     rules: restrict(
       [...NETWORK_AND_BUN, ...IO_MODULES],
       [
+        { group: [...ADAPTER_BANNED, "**/schemas/**", "**/render/**"], message: WIRING_ONLY },
+        SIBLING_ADAPTER,
+        CLIMB_BACK,
+        HOST_ADAPTER,
+      ],
+    ),
+  },
+  {
+    // C1b: the Kiro spec renderer reads Contract types and reuses the EARS wording; nothing more.
+    files: ["src/adapters/kiro/spec-render.ts"],
+    rules: restrict(
+      [...NETWORK_AND_BUN, ...IO_MODULES],
+      [
         {
-          group: [
-            "**/io/**",
-            "**/cli/**",
-            "**/schemas/**",
-            "**/gate/**",
-            "**/diff/**",
-            "**/ids/**",
-            "**/version/**",
-            "**/ready/**",
-            "**/render/**",
-            "**/workflow/**",
-            "**/plan/**",
-          ],
-          message: "adapters/ is wiring only: it imports embedded/ and nothing else.",
+          group: [...ADAPTER_BANNED, "**/render/**", "!**/render/ears.ts"],
+          message: "spec-render.ts imports only schemas/ types and render/ears.ts.",
         },
+        {
+          group: ["**/schemas/**"],
+          allowTypeImports: true,
+          message: "spec-render.ts imports schemas/ for types only.",
+        },
+        SIBLING_ADAPTER,
+        CLIMB_BACK,
+        HOST_ADAPTER,
       ],
     ),
   },

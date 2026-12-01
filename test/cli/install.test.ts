@@ -5,7 +5,7 @@ import { planInstall } from "../../src/adapters/claude-code/install-plan.ts";
 import { runInstall } from "../../src/cli/commands/install.ts";
 import { applyInstall } from "../../src/io/install-write.ts";
 import { run } from "../../src/cli/main.ts";
-import { fixtureSkills } from "../adapters/fixture-skills.ts";
+import { fixtureHostFiles, fixtureSkills } from "../adapters/fixture-skills.ts";
 import { captureOutput } from "../helpers/capture.ts";
 import { CONFIG_YAML, tempRepos } from "../helpers/temp-repo.ts";
 
@@ -20,10 +20,15 @@ const EN_CONFIG = "schemaVersion: 1\nlanguage: en\n";
 const read = (root: string, relative: string) =>
   readFile(join(root, ...relative.split("/")), "utf8");
 
-async function install(root: string, args: readonly string[] = [], skills = fixtureSkills()) {
+async function install(
+  root: string,
+  args: readonly string[] = [],
+  skills = fixtureSkills(),
+  hostFiles = fixtureHostFiles("claude-code"),
+) {
   const io = captureOutput(root);
   const options = args.includes("--json") ? { json: true } : {};
-  const exitCode = await runInstall(options, io.context, skills);
+  const exitCode = await runInstall(options, io.context, skills, hostFiles);
   return { exitCode, stdout: io.stdout(), stderr: io.stderr() };
 }
 
@@ -47,6 +52,7 @@ describe("continuum install claude-code", () => {
       "wrote .claude/skills/continuum-ba/SKILL.md",
       "wrote .claude/skills/continuum-ba/references/answering-from-code.md",
       "wrote .claude/skills/continuum-ba/references/git-plans.md",
+      "wrote .claude/skills/continuum-ba/references/host.md",
       "wrote .claude/skills/continuum-ba/references/language.md",
       "wrote .claude/skills/continuum-ba/references/review-plans.md",
       "wrote .claude/skills/continuum-ba/references/slot-brief.md",
@@ -70,6 +76,7 @@ describe("continuum install claude-code", () => {
     ]);
     const plan = planInstall({
       skills: fixtureSkills(),
+      hostFiles: fixtureHostFiles("claude-code"),
       language: "en",
       continuumVersion: "0.1.0",
     });
@@ -90,6 +97,7 @@ describe("continuum install claude-code", () => {
       "SKILL.md",
       "references/answering-from-code.md",
       "references/git-plans.md",
+      "references/host.md",
       "references/language.md",
       "references/review-plans.md",
       "references/slot-brief.md",
@@ -351,10 +359,21 @@ describe("continuum install claude-code", () => {
   test("an empty skills set still writes the AGENTS.md block", async () => {
     const root = await repoWith();
 
-    const result = await install(root, [], {});
+    const result = await install(root, [], {}, {});
 
     expect(result.exitCode).toBe(0);
     expect(await readdir(root)).toEqual([".continuum", "AGENTS.md"]);
+  });
+
+  test("the real embedded map installs the Claude Code host.md (W1 review L3)", async () => {
+    const root = await repoWith();
+
+    const code = await run(["install", "claude-code", "--json"], captureOutput(root).context);
+
+    expect(code).toBe(0);
+    expect(await read(root, ".claude/skills/continuum-ba/references/host.md")).toContain(
+      "`! gh auth login`",
+    );
   });
 
   test("is registered as `install claude-code` and rejects an unknown host", async () => {
@@ -442,6 +461,59 @@ describe("continuum install claude-code", () => {
 
       expect(outcome.kind).toBe("unsafe");
       expect(await readdir(root)).toEqual([".continuum"]);
+    });
+  });
+
+  describe("applyInstall and the optional pointer edit (P3-01)", () => {
+    const BLOCK = "<!-- continuum:begin -->\nx\n<!-- continuum:end -->";
+    const SKILL = {
+      files: [{ path: ".host/skills/a/SKILL.md", text: "a\n" }],
+      manifest: { path: ".host/skills/a/.continuum-manifest.json", text: "{}\n" },
+    };
+
+    test("applyInstall with no pointer edit never reads or touches CLAUDE.md", async () => {
+      // Arrange: a CLAUDE.md that any read would refuse (a symlink out of the repo).
+      const root = await repoWith();
+      const elsewhere = await repos.create({ "target.md": "outside\n" });
+      await symlink(join(elsewhere, "target.md"), join(root, "CLAUDE.md"));
+
+      // Act
+      const outcome = await applyInstall(root, { skills: [SKILL], agentsBlock: BLOCK });
+
+      // Assert
+      expect(outcome).toEqual({
+        kind: "done",
+        written: [
+          ".host/skills/a/.continuum-manifest.json",
+          ".host/skills/a/SKILL.md",
+          "AGENTS.md",
+        ],
+        unchanged: [],
+      });
+      expect(await read(elsewhere, "target.md")).toBe("outside\n");
+    });
+
+    test("applyInstall with no pointer edit never creates CLAUDE.md", async () => {
+      const root = await repoWith();
+
+      await applyInstall(root, { skills: [SKILL], agentsBlock: BLOCK });
+
+      expect((await readdir(root)).sort()).toEqual([".continuum", ".host", "AGENTS.md"]);
+    });
+
+    test("applyInstall adds the pointer line to an existing pointer file only", async () => {
+      // Arrange
+      const root = await repoWith(EN_CONFIG, { "POINTER.md": "# P\n" });
+      const pointer = { path: "POINTER.md", line: "@AGENTS.md" };
+
+      // Act
+      await applyInstall(root, { skills: [], agentsBlock: BLOCK, pointer });
+      const other = await repoWith();
+      await applyInstall(other, { skills: [], agentsBlock: BLOCK, pointer });
+
+      // Assert
+      expect(await read(root, "POINTER.md")).toBe("# P\n@AGENTS.md\n");
+      expect(await readdir(other)).not.toContain("POINTER.md");
     });
   });
 

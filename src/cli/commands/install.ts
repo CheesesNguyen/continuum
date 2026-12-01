@@ -1,7 +1,8 @@
 import pkg from "../../../package.json" with { type: "json" };
-import { planInstall } from "../../adapters/claude-code/install-plan.ts";
-import { SKILLS } from "../../embedded/skills.generated.ts";
-import type { InstallOutcome } from "../../io/install-write.ts";
+import { planInstall as planClaudeCode } from "../../adapters/claude-code/install-plan.ts";
+import { planInstall as planKiro } from "../../adapters/kiro/install-plan.ts";
+import { HOST_FILES, SKILLS } from "../../embedded/skills.generated.ts";
+import type { InstallOutcome, InstallWrites } from "../../io/install-write.ts";
 import { applyInstall } from "../../io/install-write.ts";
 import { configPath } from "../../io/layout.ts";
 import { findRepoRoot } from "../../io/repo-root.ts";
@@ -18,8 +19,12 @@ import {
   writeUsageError,
 } from "../output.ts";
 
-// `continuum install claude-code [--json]` (HOST-05 thin, D18): copies the embedded skills into
-// `.claude/skills/`, writes a Continuum block into AGENTS.md and adds `@AGENTS.md` to an
+// `continuum install kiro [--json]` (P3-05) does the same into `.kiro/skills/`, with the files
+// from `hosts/kiro/`; it adds no frontmatter and never touches CLAUDE.md, `.kiro/steering/`,
+// `.kiro/hooks/` or any permission file.
+//
+// `continuum install claude-code [--json]` (HOST-05 thin, D18): copies the embedded skills, with
+// the files from `hosts/claude-code/` laid over them (P3-02), into `.claude/skills/`, writes a Continuum block into AGENTS.md and adds `@AGENTS.md` to an
 // existing CLAUDE.md. Only writes files; runs no process; never touches settings.json (D29);
 // never replaces a file the user changed (`install/user-content`, exit 3, nothing written).
 
@@ -28,6 +33,9 @@ export interface InstallOptions {
 }
 
 type Skills = Readonly<Record<string, string>>;
+
+const CLAUDE_CODE = "claude-code";
+const KIRO = "kiro";
 
 function report(context: CliContext, isJson: boolean, outcome: InstallOutcome & { kind: "done" }) {
   if (isJson) {
@@ -51,10 +59,44 @@ function refuse(context: CliContext, isJson: boolean, outcome: InstallOutcome): 
   return EXIT_USAGE;
 }
 
+/** A missing entry is a build defect (stale embedded module): fail, never install without it. */
+function embeddedHostFiles(host: string): Skills {
+  const files = HOST_FILES[host];
+  if (files === undefined) throw new Error(`no embedded host files for ${host}`);
+  return files;
+}
+
+type Planner = (input: {
+  skills: Skills;
+  hostFiles: Skills;
+  language: "vi" | "en";
+  continuumVersion: string;
+}) => InstallWrites;
+
 export async function runInstall(
   options: InstallOptions,
   context: CliContext,
   skills: Skills = SKILLS,
+  hostFiles: Skills = embeddedHostFiles(CLAUDE_CODE),
+): Promise<number> {
+  return await installFor(planClaudeCode, options, context, skills, hostFiles);
+}
+
+export async function runInstallKiro(
+  options: InstallOptions,
+  context: CliContext,
+  skills: Skills = SKILLS,
+  hostFiles: Skills = embeddedHostFiles(KIRO),
+): Promise<number> {
+  return await installFor(planKiro, options, context, skills, hostFiles);
+}
+
+async function installFor(
+  planInstall: Planner,
+  options: InstallOptions,
+  context: CliContext,
+  skills: Skills,
+  hostFiles: Skills,
 ): Promise<number> {
   const isJson = options.json === true;
   const search = await findRepoRoot(context.cwd);
@@ -75,6 +117,7 @@ export async function runInstall(
   }
   const plan = planInstall({
     skills,
+    hostFiles,
     language: config.value.language,
     continuumVersion: pkg.version,
   });

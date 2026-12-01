@@ -4,7 +4,7 @@ import { trackedPathsUnder } from "./git-index.ts";
 import { repoRelative, workDir } from "./layout.ts";
 import { createPlain, lstatOrUndefined, readPlain } from "./plain-file.ts";
 
-// `.continuum/.work/` (D36, amended): where the agent writes Decision drafts, because Claude Code
+// `.continuum/.work/` (D36, amended): where the agent writes Decision drafts, because a Host Agent's sandbox
 // refuses every agent write under `.git/`. The publish plan's message files are NOT here any
 // more: a branch switch overwrites ignored files, so they live under `<gitdir>/continuum/`
 // (src/io/message-files.ts). The folder ignores itself through a `.gitignore` of `*` that the

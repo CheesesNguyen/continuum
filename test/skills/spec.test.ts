@@ -1,9 +1,10 @@
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { checkSpec, loadSkills } from "../helpers/skills.ts";
+import { checkSpec, hostNames, loadSkills } from "../helpers/skills.ts";
 
 const BAD = join(import.meta.dirname, "../fixtures/skills-bad");
 const REAL = join(import.meta.dirname, "../../skills");
+const HOSTS = join(import.meta.dirname, "../../hosts");
 
 const EXPECTED_BAD: Readonly<Record<string, string>> = {
   "bad-frontmatter": "spec/key:model",
@@ -51,7 +52,15 @@ describe("spec rules", () => {
     expect(() => loadSkills(join(BAD, "does-not-exist"))).toThrow(/no skills/);
   });
 
-  test("every real skill under skills/ is valid", () => {
-    expect(loadSkills(REAL).flatMap((skill) => checkSpec(skill))).toEqual([]);
-  });
+  // A skill is installed with its host's files laid over it (P3-02), so it is checked per host.
+  test.each(hostNames(HOSTS))(
+    "every real skill under skills/ is valid as installed for %s",
+    (host) => {
+      const problems = loadSkills(REAL).flatMap((skill) =>
+        checkSpec(skill, join(HOSTS, host, skill.dirName)),
+      );
+
+      expect(problems).toEqual([]);
+    },
+  );
 });

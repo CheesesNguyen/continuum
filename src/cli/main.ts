@@ -11,8 +11,10 @@ import type { ExportDocxOptions } from "./commands/export.ts";
 import { runExportDocx } from "./commands/export.ts";
 import type { InitOptions } from "./commands/init.ts";
 import { runInit } from "./commands/init.ts";
+import type { ExportKiroSpecOptions } from "./commands/export-kiro-spec.ts";
+import { runExportKiroSpec } from "./commands/export-kiro-spec.ts";
 import type { InstallOptions } from "./commands/install.ts";
-import { runInstall } from "./commands/install.ts";
+import { runInstall, runInstallKiro } from "./commands/install.ts";
 import type { PublishOptions } from "./commands/publish.ts";
 import { runPublish } from "./commands/publish.ts";
 import type { ReadyOptions } from "./commands/ready.ts";
@@ -281,10 +283,14 @@ Writes only files: the skills under .claude/skills/, one block in AGENTS.md and,
 when CLAUDE.md exists, an @AGENTS.md line. Never writes .claude/settings.json.
 Refuses (exit 3, nothing written) to replace a file you changed.`;
 
+const INSTALL_KIRO_HELP_AFTER = `
+Writes only files: the skills under .kiro/skills/ and one block in AGENTS.md.
+Never writes CLAUDE.md, .kiro/steering/, .kiro/hooks/ or any permission file.
+Refuses (exit 3, nothing written) to replace a file you changed.`;
+
 function registerInstall(program: Command, context: CliContext, setExitCode: SetExitCode): void {
-  program
-    .command("install")
-    .description("Install Continuum into a Host Agent")
+  const install = program.command("install").description("Install Continuum into a Host Agent");
+  install
     .command("claude-code")
     .description("Install the Continuum skills and the AGENTS.md routing block for Claude Code")
     .option("--json", JSON_OPTION)
@@ -292,7 +298,22 @@ function registerInstall(program: Command, context: CliContext, setExitCode: Set
     .action(async (options: InstallOptions) => {
       setExitCode(await runInstall(options, context));
     });
+  install
+    .command("kiro")
+    .description("Install the Continuum skills and the AGENTS.md routing block for Kiro")
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", INSTALL_KIRO_HELP_AFTER)
+    .action(async (options: InstallOptions) => {
+      setExitCode(await runInstallKiro(options, context));
+    });
 }
+
+const EXPORT_KIRO_SPEC_HELP_AFTER = `
+Writes only .kiro/specs/<feature>/requirements.md, from a published Contract
+Version (default: the latest). Derived output: nothing reads it back, and a hand
+edit is overwritten (edited: true). Never touches design.md or tasks.md. Exits
+0; 2 while any file is invalid; 3 on a usage error, no published version or an
+unsafe path.`;
 
 function registerSchema(program: Command, context: CliContext, setExitCode: SetExitCode): void {
   program
@@ -321,9 +342,20 @@ Required Reviewer. The same version always gives the same bytes. Exits 0 when
 written; 2 when a file is invalid; 3 on a usage error or an unsafe path.`;
 
 function registerExport(program: Command, context: CliContext, setExitCode: SetExitCode): void {
-  program
+  const exportCommand = program
     .command("export")
-    .description("Export a published Contract Version")
+    .description("Export a published Contract Version");
+  exportCommand
+    .command("kiro-spec")
+    .description("Write a published Contract Version as a Kiro requirements.md")
+    .argument("<feature>", "the feature to export")
+    .option("--contract-version <vN>", "the published version to export (default: the latest)")
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", EXPORT_KIRO_SPEC_HELP_AFTER)
+    .action(async (feature: string, options: ExportKiroSpecOptions) => {
+      setExitCode(await runExportKiroSpec(feature, options, context));
+    });
+  exportCommand
     .command("docx")
     .description("Write a published Contract Version as a Word document")
     .argument("<feature>", "the feature to export")

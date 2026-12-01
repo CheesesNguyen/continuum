@@ -35,7 +35,8 @@ them to.
    call. Never run a git command that no plan lists. Never interpolate plan text into a
    command, and never type message text into a shell command. The CLI has already written the
    `messageFiles` (`written: true`) inside the git dir. Details: [references/git-plans.md](references/git-plans.md).
-5. **The only `!` command you may suggest is `! gh auth login`.** Never ask the BA to run git
+5. **Login, permission rules and safety-box failures depend on the host:** follow
+   [references/host.md](references/host.md). Never ask the BA to run git
    or gh. Never edit any settings file; only point the BA to the documented options.
 6. **Name the next skill exactly.** Every dispatch says "Use the <skill> skill …" with the
    exact skill name. Never rely on a skill being picked from its description.
@@ -190,10 +191,9 @@ pushes and opens the pull request. During a merge, `start` and `step … update`
 
 - **Never hand the failing command to the BA.** Do not ask the BA to run that command, or any
   other git or gh command, in this session or in their own terminal, inside or outside the
-  sandbox. The one exception is `! gh auth login` for a login failure (below).
+  sandbox. The one exception is the login command in references/host.md, for a login failure.
 - Explain the failure in business terms: what did not happen and what it means for their work.
-- Triage it: `x509` or `OSStatus` in the output points to the sandbox note; a login failure gets
-  `! gh auth login`; anything else means stop and hand it to a DEV with the branch name
+- Triage it with references/host.md; anything else means stop and hand it to a DEV with the branch name
   `ba/<feature>`.
 - Leave the work in the working folder. Nothing is lost, and nothing is undone.
 
@@ -204,16 +204,7 @@ Right: "I could not open your working copy for this requirement, so nothing was 
 edits are safe in the folder. A DEV needs to look at the repository." Then give the branch name,
 for example ba/room-booking in plain text, outside the quoted sentence.
 
-**When `gh auth status` or a sync plan's `fetch` fails** (the same triage for both):
-
-- The output mentions `x509` or `OSStatus`: the assistant's safety box (the sandbox) is
-  blocking the connection to GitHub; the login is fine. Tell the BA that, and point them to
-  the macOS note in [references/git-plans.md](references/git-plans.md). Never tell them to log
-  in again, and never edit settings yourself.
-- The output points to the login (not logged in, authentication failed, no username): offer
-  `! gh auth login`, then repeat the command that emitted the plan and run the new plan.
-- Still failing: stop. Tell the BA the Contract edits are saved in the working folder but not
-  sent yet, and give the branch name `ba/<feature>` for a DEV.
+**When `gh auth status` or a sync plan's `fetch` fails**: follow references/host.md.
 
 ## Review plans (Confluence and Jira)
 

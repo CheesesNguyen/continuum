@@ -3,11 +3,18 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, test } from "vitest";
-import { collectSkillFiles, embedSkills, render } from "../../scripts/embed-skills.ts";
+import {
+  collectHostFiles,
+  collectSkillFiles,
+  embedSkills,
+  render,
+} from "../../scripts/embed-skills.ts";
 import { FIXTURE_SKILLS_DIR } from "../adapters/fixture-skills.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const GENERATED = join(REPO_ROOT, "src", "embedded", "skills.generated.ts");
+const HOSTS_DIR = join(REPO_ROOT, "hosts");
+type HostMap = Record<string, Record<string, string>>;
 
 const temps: string[] = [];
 afterEach(() => {
@@ -27,11 +34,27 @@ function put(root: string, path: string, content: string | Uint8Array): void {
 }
 
 /** Decodes a rendered module by importing it, so Prettier's quoting and wrapping do not matter. */
-async function entriesOf(source: string): Promise<[string, string][]> {
+async function moduleOf(source: string) {
   const file = join(tempDir(), "skills.generated.ts");
   writeFileSync(file, source, "utf8");
-  const mod = (await import(pathToFileURL(file).href)) as { SKILLS: Record<string, string> };
-  return Object.entries(mod.SKILLS);
+  return (await import(pathToFileURL(file).href)) as {
+    SKILLS: Record<string, string>;
+    HOST_FILES: HostMap;
+  };
+}
+
+async function entriesOf(source: string): Promise<[string, string][]> {
+  return Object.entries((await moduleOf(source)).SKILLS);
+}
+
+/** What the generated module should hold for hosts/: host → skill path → text. */
+function hostMapOf(hostsDir: string): HostMap {
+  return Object.fromEntries(
+    Object.entries(collectHostFiles(hostsDir)).map(([host, files]) => [
+      host,
+      Object.fromEntries(files.map((f) => [f.path, f.text])),
+    ]),
+  );
 }
 
 describe("render", () => {
@@ -71,6 +94,32 @@ describe("render", () => {
     expect(await render([])).toContain(
       "export const SKILLS: Readonly<Record<string, string>> = {};",
     );
+  });
+
+  test("renders host files as HOST_FILES, hosts and paths sorted, text byte for byte", async () => {
+    // Arrange
+    const hosts = {
+      zed: [{ path: "s/references/host.md", text: "z `x` ${y}\r\n" }],
+      abc: [
+        { path: "s/references/z.md", text: "2" },
+        { path: "s/references/host.md", text: "1" },
+      ],
+    };
+
+    // Act
+    const mod = await moduleOf(await render([], undefined, hosts));
+
+    // Assert
+    expect(Object.keys(mod.HOST_FILES)).toEqual(["abc", "zed"]);
+    expect(Object.keys(mod.HOST_FILES.abc ?? {})).toEqual([
+      "s/references/host.md",
+      "s/references/z.md",
+    ]);
+    expect(mod.HOST_FILES.zed?.["s/references/host.md"]).toBe("z `x` ${y}\r\n");
+  });
+
+  test("renders no hosts as an empty HOST_FILES", async () => {
+    expect((await moduleOf(await render([]))).HOST_FILES).toEqual({});
   });
 });
 
@@ -124,6 +173,26 @@ describe("collectSkillFiles", () => {
   });
 });
 
+describe("collectHostFiles", () => {
+  test("returns each host's files below hosts/<host>/, with skill paths, sorted", () => {
+    const hosts = collectHostFiles(HOSTS_DIR);
+
+    expect(Object.keys(hosts)).toEqual(["claude-code", "kiro"]);
+    for (const files of Object.values(hosts)) {
+      expect(files.map((f) => f.path)).toEqual(["continuum-ba/references/host.md"]);
+    }
+  });
+
+  test("returns nothing for a missing folder, and skips files beside the host folders", () => {
+    const dir = tempDir();
+    put(dir, "README.md", "# about");
+    put(dir, "h/s/references/host.md", "x");
+
+    expect(collectHostFiles(join(dir, "absent"))).toEqual({});
+    expect(collectHostFiles(dir)).toEqual({ h: [{ path: "s/references/host.md", text: "x" }] });
+  });
+});
+
 describe("embedSkills", () => {
   test("writes the rendered module, and writes nothing when a file is not UTF-8", async () => {
     // Arrange
@@ -132,23 +201,29 @@ describe("embedSkills", () => {
     put(dir, "skills/s/SKILL.md", "hello");
 
     // Act
-    await embedSkills(join(dir, "skills"), out);
+    await embedSkills(join(dir, "skills"), out, join(dir, "hosts"));
 
     // Assert
     expect(readFileSync(out, "utf8")).toBe(
       await render([{ path: "s/SKILL.md", text: "hello" }], out),
     );
+    put(dir, "hosts/h/s/references/host.md", "host");
+    await embedSkills(join(dir, "skills"), out, join(dir, "hosts"));
+    expect((await moduleOf(readFileSync(out, "utf8"))).HOST_FILES).toEqual({
+      h: { "s/references/host.md": "host" },
+    });
     put(dir, "skills/t/SKILL.md", Uint8Array.from([0xc3, 0x28]));
     const before = readFileSync(out, "utf8");
-    await expect(embedSkills(join(dir, "skills"), out)).rejects.toThrow();
+    await expect(embedSkills(join(dir, "skills"), out, join(dir, "hosts"))).rejects.toThrow();
     expect(readFileSync(out, "utf8")).toBe(before);
   });
 });
 
 describe("skills.generated.ts", () => {
-  test("equals a fresh embed-skills run over skills/ (drift check)", async () => {
+  test("equals a fresh embed-skills run over skills/ and hosts/ (drift check)", async () => {
     // Arrange
-    const fresh = await render(collectSkillFiles(join(REPO_ROOT, "skills")));
+    const skills = collectSkillFiles(join(REPO_ROOT, "skills"));
+    const fresh = await render(skills, GENERATED, collectHostFiles(HOSTS_DIR));
 
     // Act
     const committed = readFileSync(GENERATED, "utf8");
@@ -169,9 +244,16 @@ describe("skills.generated.ts", () => {
     for (const file of files) expect(decoded[file.path]).toBe(file.text);
   });
 
+  test("decodes to every host file exactly", async () => {
+    const mod = await moduleOf(readFileSync(GENERATED, "utf8"));
+
+    expect(mod.HOST_FILES).toEqual(hostMapOf(HOSTS_DIR));
+  });
+
   test("is Prettier-formatted: formatting it again changes nothing", async () => {
     const text = readFileSync(GENERATED, "utf8");
 
-    expect(await render(collectSkillFiles(join(REPO_ROOT, "skills")))).toBe(text);
+    const skills = collectSkillFiles(join(REPO_ROOT, "skills"));
+    expect(await render(skills, GENERATED, collectHostFiles(HOSTS_DIR))).toBe(text);
   });
 });

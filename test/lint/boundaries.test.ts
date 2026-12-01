@@ -70,6 +70,28 @@ describe("lint boundaries", { timeout: LINT_TIMEOUT_MS }, () => {
     ["src/adapters/claude-code/x.ts", "../../diff/diff.ts"],
     ["src/adapters/claude-code/x.ts", "node:fs"],
     ["src/adapters/claude-code/x.ts", "yaml"],
+    ["src/adapters/claude-code/x.ts", "../kiro/install-plan.ts"],
+    ["src/adapters/claude-code/x.ts", "../shared/../kiro/install-plan.ts"],
+    ["src/adapters/kiro/x.ts", "../shared/../../io/install-write.ts"],
+    ["src/adapters/claude-code/x.ts", "../../adapters/kiro/install-plan.ts"],
+    ["src/adapters/kiro/x.ts", "../claude-code/install-plan.ts"],
+    ["src/adapters/kiro/x.ts", "../../io/install-write.ts"],
+    ["src/adapters/kiro/x.ts", "../../schemas/contract-version.ts"],
+    ["src/adapters/kiro/x.ts", "../../render/ears.ts"],
+    ["src/adapters/shared/x.ts", "../claude-code/install-plan.ts"],
+    ["src/adapters/shared/x.ts", "../kiro/install-plan.ts"],
+    ["src/adapters/shared/x.ts", "../../io/atomic-write.ts"],
+    ["src/adapters/shared/x.ts", "../../schemas/config.ts"],
+    ["src/adapters/shared/x.ts", "../../render/ears.ts"],
+    ["src/adapters/shared/x.ts", "../../cli/main.ts"],
+    ["src/adapters/shared/x.ts", "node:fs"],
+    ["src/adapters/kiro/spec-render.ts", "../../render/markdown.ts"],
+    ["src/adapters/kiro/spec-render.ts", "../../io/yaml.ts"],
+    ["src/adapters/kiro/spec-render.ts", "../../gate/readiness.ts"],
+    ["src/adapters/kiro/spec-render.ts", "../claude-code/install-plan.ts"],
+    ["src/adapters/kiro/spec-render.ts", "node:fs"],
+    ["src/io/install-write.ts", "../adapters/claude-code/install-plan.ts"],
+    ["src/io/install-write.ts", "../adapters/kiro/install-plan.ts"],
     ["src/embedded/x.ts", "../schemas/common.ts"],
     ["src/embedded/x.ts", "./other.ts"],
     ["src/embedded/x.ts", "node:fs"],
@@ -94,10 +116,35 @@ describe("lint boundaries", { timeout: LINT_TIMEOUT_MS }, () => {
     ["src/adapters/claude-code/x.ts", "../../embedded/skills.generated.ts"],
     ["src/adapters/claude-code/x.ts", "node:crypto"],
     ["src/export/docx.ts", "docx"],
+    ["src/adapters/claude-code/x.ts", "../shared/skill-install.ts"],
+    ["src/adapters/kiro/x.ts", "../shared/skill-install.ts"],
+    ["src/adapters/kiro/x.ts", "../../embedded/skills.generated.ts"],
+    ["src/adapters/shared/x.ts", "../../embedded/skills.generated.ts"],
+    ["src/adapters/shared/x.ts", "node:crypto"],
+    ["src/adapters/kiro/spec-render.ts", "../../render/ears.ts"],
+    ["src/io/install-write.ts", "../adapters/shared/skill-install.ts"],
   ])("%s may import %s", async (filePath, specifier) => {
     const errors = await boundaryErrors(filePath, importOf(specifier));
 
     expect(errors).toEqual([]);
+  });
+
+  test("src/adapters/kiro/spec-render.ts may import schemas/ for types only (C1b)", async () => {
+    // Arrange
+    const filePath = "src/adapters/kiro/spec-render.ts";
+    const typeOnly =
+      'import type { X } from "../../schemas/contract-version.ts";\nexport type Y = X;\n';
+
+    // Act
+    const typeErrors = await boundaryErrors(filePath, typeOnly);
+    const valueErrors = await boundaryErrors(
+      filePath,
+      importOf("../../schemas/contract-version.ts"),
+    );
+
+    // Assert
+    expect(typeErrors).toEqual([]);
+    expect(valueErrors).toContain("no-restricted-imports");
   });
 
   test.each([

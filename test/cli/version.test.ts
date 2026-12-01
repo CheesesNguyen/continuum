@@ -44,3 +44,44 @@ describe("continuum --version", () => {
     expect(io.stdout()).toBe("");
   });
 });
+
+describe("<command> --version", () => {
+  test.each([
+    ["check --version", ["check", "--version"]],
+    ["status -V", ["status", "-V"]],
+    ["install claude-code -V", ["install", "claude-code", "-V"]],
+    ["install --version", ["install", "--version"]],
+    ["export -V", ["export", "-V"]],
+    ["decision add x --version", ["decision", "add", "x", "--version"]],
+  ])("%s prints the package version and exits 0, as before", async (_name, argv) => {
+    // Arrange
+    const io = captureOutput();
+
+    // Act
+    const exitCode = await run(argv, io.context);
+
+    // Assert
+    expect(exitCode).toBe(0);
+    expect(io.stdout()).toBe(`${pkg.version}\n`);
+    expect(io.stderr()).toBe("");
+  });
+
+  test("export kiro-spec takes --contract-version, and --version after it is the root flag", async () => {
+    // Arrange
+    const own = captureOutput();
+    const root = captureOutput();
+
+    // Act
+    const ownCode = await run(
+      ["export", "kiro-spec", "x", "--contract-version", "v1", "--json"],
+      own.context,
+    );
+    const rootCode = await run(["export", "kiro-spec", "x", "--version"], root.context);
+
+    // Assert: the option reaches the command (it needs a repo); --version prints the version
+    expect(ownCode).toBe(3);
+    expect(own.stdout()).toContain("usage/no-repo");
+    expect(rootCode).toBe(0);
+    expect(root.stdout()).toBe(`${pkg.version}\n`);
+  });
+});

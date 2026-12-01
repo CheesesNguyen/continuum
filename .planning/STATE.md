@@ -62,8 +62,8 @@ GATE 1 decisions are in `phases/01-protocol-cli-core/PLAN.md`. These came later 
 - [ ] **Phase 2 format question: classifying the feature header** — `classification.items` accepts only Contract item IDs, so a Decision cannot downgrade or escalate an edit to `feature.title` or `feature.summary` (see docs/formats.md, Change vs Clarification)
 - [ ] **BA review of the Vietnamese EARS labels** in `src/render/ears.ts`, including the optional-pattern keyword "Đối với trường hợp có" (GATE 1 decision 7)
 
-- [ ] Verify Kiro `PreToolUse` block semantics (exit 2 vs any non-zero vs JSON) — needed by Phase 3
-- [ ] Verify Kiro CLI V3 Stop-hook continuation — needed by Phase 3
+- [ ] Verify Kiro `PreToolUse` block semantics (exit 2 vs any non-zero vs JSON) — needed by Phase 7
+- [ ] Verify Kiro CLI V3 Stop-hook continuation — needed by Phase 7
 - [ ] Verify Codex sandbox treats `.git` as read-only in `workspace-write` (would force approval on every BA commit) — needed by Phase 7, test early
 - [ ] Verify Codex hooks fire in IDE extension and `codex exec`; whether Codex subagents get fresh context — needed by Phase 7
 - [ ] Verify Antigravity hooks fire in auto-approve/Turbo mode — decides V2-01
@@ -87,6 +87,7 @@ None currently.
 
 **Last session:** 2026-12-01 — P2-28 closed (scorer review fixed after 4 rounds, founder signed); W4 counted runs started. Before that, 2026-11-30 — Wave 5 committed (`509fe39`); Phase 1 close-out (P1-22): audit, `--help` for every command, `docs/formats.md`, traceability in REQUIREMENTS.md
 **Previous session:** 2026-11-29 — real BA documents analysed; Phase 1 decisions settled (ADR-0005 CLI, ADR-0006 YAML + EARS parts; Field, Message, Supporting material; CTRT-11); GATE 1 approved
+**Phase 3:** planned (GATE 1 approved 2026-12-01, `phases/03-kiro-adapter/PLAN.md`). W1 (P3-01..P3-03) done: install split into shared and Claude Code parts with unchanged `install claude-code` output; Claude Code text moved from `continuum-ba` into `hosts/<host>/.../host.md`; one-way Kiro `requirements.md` renderer. 2,416 tests, line coverage ~99.3%. W2 (P3-05, P3-06) done, Opus review findings fixed: `install kiro` writes skills to `.kiro/skills/` and the shared `AGENTS.md` block; `export kiro-spec` writes a derived `requirements.md`, reports `edited: true` on overwrite, refuses symlinks; SC3 tests show no change to `.continuum/`; tsx and bun binary outputs match. ~2,484 tests, line coverage ~99.3%. W3 (P3-08..P3-10) done, final Opus review fixed: Host Switch tests on real git repos show the Workflow resumes with the same Step, Gates, unresolved Open Questions and `.continuum/` tree hash in either switch order; no Workflow command writes outside `.continuum/` and `.git/continuum/`; deleting either host's install changes no CLI output; a guard test finds no host name in the shared core. The `kiro-spec` option is now `--contract-version vN`. Vietnamese manual check script `docs/ba-test/kiem-tra-kiro.md` (about 45 minutes) and result record `docs/validation/kiro-manual-check.md`. Criterion 4 (shared core change) judged light by the review. ~2,509 tests, line coverage 99.36%. Phase 3 is code complete. **Phase 3 SC3 and SC4 shown. Phase 3 SC1 and SC2: not shown — waiting on the manual script (`docs/ba-test/kiem-tra-kiro.md`); Phase 3 stays open until a person runs it.** Nothing has run in Kiro.
 **Next action:** W4 counted runs (P2-29 to P2-34) on freeze `813b537`; send the BA question list
 
 ---
