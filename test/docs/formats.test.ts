@@ -167,6 +167,7 @@ describe("docs/formats.md", () => {
       "gate/open-questions",
       "gate/provenance",
       "gate/requirement-coverage",
+      "gate/tie-breaker",
     ]);
   });
 

@@ -668,6 +668,7 @@ The Readiness Gate checks form, not meaning. It runs only on a feature whose fil
 | `gate/message-refs` | gate | An AC refers to a Message that does not exist, no AC refers to a Message, or a Message lacks the keys its kind needs | Add or correct the Message, link it from an AC, or remove it |
 | `gate/open-questions` | gate | An Open Question is unresolved, or its `resolvedBy` Decision is missing, does not list it in `resolves`, is `ai-inferred`, or (for `reviewer-conflict`) names no `decidedBy` | Record a confirmed Decision that resolves it and set `resolvedBy` |
 | `gate/provenance` | gate | A Requirement, Field, AC or Message is still `ai-inferred` | Have the BA confirm it (`provenance: confirmed`) |
+| `gate/tie-breaker` | gate | `tieBreaker` is set in the Config and a `reviewer-conflict` is resolved by a Decision whose `decidedBy` is not that reviewer (ID or name) | Have the tie-breaker record the Decision |
 
 ### Usage and internal errors
 

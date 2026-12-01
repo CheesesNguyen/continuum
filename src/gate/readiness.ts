@@ -7,6 +7,7 @@ import { checkMessageRefs } from "./rules/message-refs.ts";
 import { checkOpenQuestions } from "./rules/open-questions.ts";
 import { checkProvenance } from "./rules/provenance.ts";
 import { checkRequirementCoverage } from "./rules/requirement-coverage.ts";
+import { checkTieBreaker } from "./rules/tie-breaker.ts";
 
 // The Readiness Gate (CTRT-06, CTRT-11): checks a Contract's form, not its meaning, and reports
 // every failing item with its ID and a reason. Pure; `check` runs it only on a feature whose files
@@ -22,6 +23,7 @@ const RULES: readonly GateRule[] = [
   checkMessageRefs,
   checkOpenQuestions,
   checkProvenance,
+  checkTieBreaker,
 ];
 
 /** Runs every Readiness Gate rule; one `gate` finding per failing item per rule, sorted. */
