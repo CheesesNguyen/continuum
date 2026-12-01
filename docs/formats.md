@@ -1186,9 +1186,9 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
-| `tester/no-state` | 3 | **Planned.** A `tester` command that needs `state/tester.yaml` found none | Run `continuum tester start` first |
-| `tester/illegal-transition` | 3 | **Planned.** `tester step`, `tester spec` or `tester results` asked for a move the Tester Step table does not allow | Check the Step with `continuum status <feature>` |
-| `tester/no-version` | 3 | **Planned.** `tester start` on a feature with no published Contract Version on the base branch | Wait for the BA's handoff, then sync |
+| `tester/no-state` | 3 | A `tester` command that needs `state/tester.yaml` found none | Run `continuum tester start` first |
+| `tester/illegal-transition` | 3 | `tester step` or `tester spec` asked for a move the Tester Step table does not allow | Check the Step with `continuum status <feature>` |
+| `tester/no-version` | 3 | `tester start` on a feature with no published Contract Version on the base branch | Wait for the BA's handoff, then sync |
 
 ### Test Spec: readiness and automation link (Phase 6)
 

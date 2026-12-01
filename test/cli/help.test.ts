@@ -740,8 +740,8 @@ Options:
 
 Prints the Tester Step, the Test Spec version, the cases flagged by a Contract
 Change since that version (an acceptance criterion modified, except a
-provenance-only confirmation, or removed) and the uncovered acceptance
-criteria. Read-only. Exits 0; 2 when a file is invalid; 3 on a
+provenance-only confirmation, or removed), the uncovered acceptance criteria
+and the open Defects. Read-only. Exits 0; 2 when a file is invalid; 3 on a
 usage error.
 `;
 

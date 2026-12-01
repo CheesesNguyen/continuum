@@ -27,10 +27,6 @@ describe("Phase 5 and 6 commands refuse bad arguments", () => {
 // P6-08..P6-11, and until then each exits 3 with the rule `usage/not-built`.
 
 const PHASE6_COMMANDS: readonly (readonly [string, readonly string[]])[] = [
-  ["tester start", ["tester", "start", "demo"]],
-  ["tester step", ["tester", "step", "demo", "automate"]],
-  ["tester spec", ["tester", "spec", "demo", "--input", "spec.yaml", "--check-tests"]],
-  ["tester status", ["tester", "status", "demo"]],
   ["tester results", ["tester", "results", "demo", "--input", "results.yaml"]],
   ["tester escalate", ["tester", "escalate", "demo", "--close", "ESC-20261201-a1b2"]],
   ["hook pre-read", ["hook", "pre-read", "--host", "claude-code"]],
