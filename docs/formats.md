@@ -1017,6 +1017,8 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 - **`verify`.** The Tester runs the cases against the DEV's branch; `tester results` records a TestRun, Defects and companion Escalations (`results/*`).
 - **`done`.** No open Defect owned by the Tester remains and the last run has no `failed` result.
 
+**Git plans.** `tester start` returns a sync plan (`kind: tester-sync`): fetch, switch to or create `tester/<feature>` from `origin/HEAD`, merge `origin/HEAD`, the same steps as the DEV sync plan. `tester spec`, `tester results` and `tester escalate` return a Tester PR plan (`kind: tester-pr`): switch to `tester/<feature>`, stage, commit, push, open the pull request, and one `jira.issue.upsert` op (`ifFails: continue`) per new Defect and Escalation. The PR plan stages only the feature's `test-spec.yaml`, `state/tester.yaml`, `test-runs/`, `defects/` and `escalations/` files and files inside the Tester folder; any other path makes the plan refuse (`plan/unsafe-argument`). Free text travels only in the message files the CLI writes itself.
+
 **Tester Slots.** `test-design` and `automate`, bindable in `config.slots` (see [Config](#config)).
 
 **Who is a Tester.** The GitHub logins in `dev.testerTests.testers` of the trusted config, checked against the pull request author.

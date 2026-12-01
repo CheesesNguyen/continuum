@@ -414,6 +414,152 @@ export function buildEscalationAnswerPlan(
   };
 }
 
+const TESTER_BRANCH_PREFIX = "tester/";
+const testerBranchOf = (feature: string): string => `${TESTER_BRANCH_PREFIX}${feature}`;
+
+/** The Tester's pull: the same steps on `tester/<feature>` (`tester start`). */
+export interface TesterSyncPlan {
+  readonly schemaVersion: 1;
+  readonly kind: "tester-sync";
+  readonly feature: string;
+  readonly branch: string;
+  readonly steps: readonly GitPlanStep[];
+}
+
+export function buildTesterSyncPlan(feature: string): TesterSyncPlan {
+  const branch = testerBranchOf(feature);
+  return { schemaVersion: 1, kind: "tester-sync", feature, branch, steps: syncSteps(branch) };
+}
+
+/** A Defect or Escalation the Tester just wrote, mirrored to Jira. */
+export interface TesterRecord {
+  readonly kind: "defect" | "escalation";
+  /** A `DEF-…` or `ESC-…` ID. */
+  readonly id: string;
+  readonly ownerRole: Role;
+  /** Repo-relative path of the record's file. */
+  readonly file: string;
+}
+
+export interface TesterPrPlanInput {
+  readonly feature: string;
+  /** `dev.testerTests.dir`, repo-relative. */
+  readonly testerDir: string;
+  /** Repo-relative paths to stage: Tester-owned feature files and files in the Tester folder. */
+  readonly files: readonly string[];
+  readonly records: readonly TesterRecord[];
+  /** The git dir, relative to the repo root with `/` separators. */
+  readonly gitDir: string;
+}
+
+/**
+ * Commit the Tester's files on `tester/<feature>`, push, open the PR, then mirror each new Defect
+ * and Escalation to Jira (`ifFails: continue`).
+ */
+export interface TesterPrPlan {
+  readonly schemaVersion: 1;
+  readonly kind: "tester-pr";
+  readonly feature: string;
+  readonly branch: string;
+  readonly files: readonly string[];
+  readonly messageFiles: {
+    readonly commit: MessageFileText;
+    readonly pullRequest: MessageFileText;
+  };
+  readonly steps: readonly GitPlanStep[];
+  readonly ops: readonly JiraUpsert[];
+}
+
+/** The feature's Tester-owned files plus its Tester-raised Escalations (no `..`, flat names). */
+function testerFeatureFile(feature: string, file: string): boolean {
+  const safe = feature.replace(/[^A-Za-z0-9-]/g, "");
+  const owned = new RegExp(
+    `^\\.continuum/features/${safe}/(?:test-spec\\.yaml|state/tester\\.yaml|(?:test-runs|defects|escalations)/[A-Za-z0-9._-]+)$`,
+  );
+  return owned.test(file) && !file.split("/").includes("..") && isDerivedArgumentSafe(file);
+}
+
+/** A repo-relative folder with safe characters and no `.`, `..` or empty segment; no trailing `/`. */
+function normalizedTesterDir(dir: string): string | undefined {
+  const trimmed = dir.replace(/\/+$/, "");
+  if (trimmed === "" || trimmed.startsWith("/") || !isDerivedArgumentSafe(trimmed))
+    return undefined;
+  const segments = trimmed.split("/");
+  return segments.some((s) => s === "" || s === "." || s === "..") ? undefined : trimmed;
+}
+
+function testerFolderFile(dir: string | undefined, file: string): boolean {
+  if (dir === undefined) return false;
+  const rest = file.startsWith(`${dir}/`) ? file.slice(dir.length + 1) : undefined;
+  if (rest === undefined || rest === "") return false;
+  return (
+    !file.split("/").some((s) => s === "" || s === "." || s === "..") && isDerivedArgumentSafe(file)
+  );
+}
+
+function testerPrBody(feature: string, records: readonly TesterRecord[]): string {
+  return [
+    `Tester work on \`${feature}\`: Test Spec, Tester tests and results.`,
+    "",
+    ...(records.length === 0 ? [] : [...records.map((r) => `- ${r.id}`), ""]),
+    "This pull request holds Tester-owned paths only. The merger runs `continuum verify` on it.",
+    "",
+  ].join("\n");
+}
+
+/** The Tester PR plan, or the values that failed the character or path test. */
+export function buildTesterPrPlan(
+  input: TesterPrPlanInput,
+): TesterPrPlan | { readonly unsafe: readonly string[] } {
+  const { feature } = input;
+  const branch = testerBranchOf(feature);
+  const paths = messageFilePaths(input.gitDir);
+  const dir = normalizedTesterDir(input.testerDir);
+  const files = [...new Set(input.files)].sort();
+  const records = [...input.records].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const title = `${feature}/tester`;
+  const steps = publishSteps(branch, title, files, paths);
+  const outside = files.filter(
+    (file) => !testerFeatureFile(feature, file) && !testerFolderFile(dir, file),
+  );
+  const outsideRecords = records.map((r) => r.file).filter((f) => !testerFeatureFile(feature, f));
+  const unsafe = [
+    ...new Set([
+      ...(dir === undefined ? [input.testerDir] : []),
+      ...outside,
+      ...outsideRecords,
+      ...unsafeOf([branch, title, paths.commit, paths.body, ...records.map((r) => r.id)], {
+        steps,
+      }),
+    ]),
+  ].sort();
+  if (unsafe.length > 0) return { unsafe };
+  return {
+    schemaVersion: 1,
+    kind: "tester-pr",
+    feature,
+    branch,
+    files,
+    messageFiles: {
+      commit: {
+        path: paths.commit,
+        text: `test: record Tester work on ${feature}\n`,
+        written: true,
+      },
+      pullRequest: { path: paths.body, text: testerPrBody(feature, records), written: true },
+    },
+    steps,
+    ops: records
+      .map((r): JiraUpsert => ({
+        id: `${r.kind}-${r.id.toLowerCase()}`,
+        op: "jira.issue.upsert",
+        args: { recordKind: r.kind, recordId: r.id, file: r.file, ownerRole: r.ownerRole },
+        ifFails: "continue",
+      }))
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+  };
+}
+
 const shellWord = (value: string): string => (SAFE_ARGUMENT.test(value) ? value : `'${value}'`);
 const commandText = (argv: readonly string[]): string => argv.map(shellWord).join(" ");
 
@@ -423,7 +569,8 @@ function stepText(step: GitPlanStep): string {
   return `  ${step.id}: ${commandText(step.argv)}${skip}${fallback}\n`;
 }
 
-type AnyPlan = GitPlan | DevSyncPlan | DevEscalationPlan | EscalationAnswerPlan;
+type AnyPlan =
+  GitPlan | DevSyncPlan | DevEscalationPlan | EscalationAnswerPlan | TesterSyncPlan | TesterPrPlan;
 
 function opText(op: JiraUpsert): string {
   return `  jira: ${op.op} ${op.args.recordId} (owner ${op.args.ownerRole}, file ${op.args.file})\n`;
