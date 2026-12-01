@@ -359,16 +359,27 @@ describe("intakeComments: carry-forward and re-pull", () => {
     expect(twice).toEqual(once);
   });
 
-  test("an edited comment keeps its entry, origin and resolution, and takes the new text", () => {
+  test("an edited comment keeps its entry and origin, takes the new text, and is open again", () => {
     // Act
     const ledger = intake(pull(footer("800002", "Resolved on v1, reworded")), RESOLVED);
 
     // Assert
     expect(entry(ledger, "C2")).toMatchObject({
       onVersion: "v1",
-      resolution: "OQ-001",
+      resolution: null,
       text: "Resolved on v1, reworded",
     });
+  });
+
+  test("an unchanged comment keeps its resolution", () => {
+    // Arrange
+    const same = entry(RESOLVED, "C2")?.text ?? "";
+
+    // Act
+    const ledger = intake(pull(footer("800002", same)), RESOLVED);
+
+    // Assert
+    expect(entry(ledger, "C2")?.resolution).toBe("OQ-001");
   });
 
   test("a Sign-off comment edited away from the line becomes a footer comment", () => {

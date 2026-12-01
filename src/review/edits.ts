@@ -36,6 +36,9 @@ interface Hunk {
   readonly added: readonly [number, number] | null;
 }
 
+/** The most cells the diff table may hold (2,000 × 2,000 lines) after the common ends are cut. */
+const MAX_DIFF_CELLS = 4_000_000;
+
 /** Leading heading, list, quote and emphasis marks that may come before an item ID. */
 const LEADING_MARKS = /^[\s#>*_`-]*/u;
 
@@ -67,7 +70,36 @@ function lcsTable(a: readonly Row[], b: readonly Row[]): number[][] {
   return table;
 }
 
+function commonEnds(base: readonly Row[], edited: readonly Row[]): [number, number] {
+  const limit = Math.min(base.length, edited.length);
+  let head = 0;
+  while (head < limit && base[head]?.text === edited[head]?.text) head += 1;
+  let tail = 0;
+  while (
+    tail < limit - head &&
+    base[base.length - 1 - tail]?.text === edited[edited.length - 1 - tail]?.text
+  ) {
+    tail += 1;
+  }
+  return [head, tail];
+}
+
+/** Diffs only the part between the common first and last lines, so a small edit stays cheap. */
 function hunksOf(base: readonly Row[], edited: readonly Row[]): Hunk[] {
+  const [head, tail] = commonEnds(base, edited);
+  const middleBase = base.slice(head, base.length - tail);
+  const middleEdited = edited.slice(head, edited.length - tail);
+  if (middleBase.length * middleEdited.length > MAX_DIFF_CELLS) {
+    throw new RangeError(
+      `the two page texts differ over too many lines to compare (${String(middleBase.length)} and ${String(middleEdited.length)}); compare them by hand`,
+    );
+  }
+  // A pure addition at the end of the middle sits just above the first common line after it.
+  const after = base[base.length - tail]?.index ?? Number.MAX_SAFE_INTEGER;
+  return diffRows(middleBase, middleEdited, after);
+}
+
+function diffRows(base: readonly Row[], edited: readonly Row[], after: number): Hunk[] {
   const table = lcsTable(base, edited);
   const at = (i: number, j: number): number => (table[i] as number[])[j] as number;
   const hunks: Hunk[] = [];
@@ -88,7 +120,7 @@ function hunksOf(base: readonly Row[], edited: readonly Row[]): Hunk[] {
       j += 1;
       continue;
     }
-    if (removed === null && added === null) start = base[i]?.index ?? Number.MAX_SAFE_INTEGER;
+    if (removed === null && added === null) start = base[i]?.index ?? after;
     if (j >= edited.length || (i < base.length && at(i + 1, j) >= at(i, j + 1))) {
       const index = (base[i] as Row).index;
       removed = [removed?.[0] ?? index, index];

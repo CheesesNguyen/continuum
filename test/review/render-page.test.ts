@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { loadYaml } from "../../src/io/yaml.ts";
-import { renderPage, type CarriedComment, type PageInput } from "../../src/review/render-page.ts";
+import {
+  escapeXhtml,
+  renderPage,
+  type CarriedComment,
+  type PageInput,
+} from "../../src/review/render-page.ts";
 import { parseSignoffLine, signoffLine } from "../../src/review/signoff-line.ts";
 import { Contract } from "../../src/schemas/contract.ts";
 
@@ -83,6 +88,16 @@ describe("signoffLine", () => {
   ])("returns undefined for %s", (text) => {
     // Act / Assert
     expect(parseSignoffLine(text)).toBeUndefined();
+  });
+});
+
+describe("escapeXhtml", () => {
+  test("removes XML 1.0 control characters and keeps tab, newline and escapes", () => {
+    // Act
+    const text = escapeXhtml("a\u0000b\u0008c\u000Bd\u000Ce\u001Ff\tg\nh<&>");
+
+    // Assert
+    expect(text).toBe("abcdef\tg\nh&lt;&amp;&gt;");
   });
 });
 

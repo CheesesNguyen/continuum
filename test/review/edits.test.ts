@@ -95,3 +95,24 @@ describe("suggestEdits", () => {
     );
   });
 });
+
+describe("suggestEdits size bound", () => {
+  const lines = (prefix: string, count: number): string =>
+    Array.from({ length: count }, (_, i) => `${prefix} line ${String(i)}`).join("\n");
+
+  test("refuses two texts that differ over too many lines", () => {
+    expect(() =>
+      suggestEdits({ ...WHO, base: lines("a", 2500), edited: lines("b", 2500) }),
+    ).toThrow(/too many lines/u);
+  });
+
+  test("still compares long texts when only a few lines differ", () => {
+    const base = lines("same", 5000);
+    const edited = base.replace("same line 2500", "changed line 2500");
+
+    const result = suggestEdits({ ...WHO, base, edited });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]?.added).toBe("changed line 2500");
+  });
+});

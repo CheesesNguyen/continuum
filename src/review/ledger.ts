@@ -161,7 +161,8 @@ function toEntry(
     anchor: known === undefined ? anchorOf(comment, context) : known.anchor,
     ...(parent === undefined ? {} : { parent }),
     text: comment.text,
-    resolution: known?.resolution ?? null,
+    // A Decision resolved the text it saw; if the text changed on Confluence, the comment is open again.
+    resolution: known === undefined || known.text !== comment.text ? null : known.resolution,
   };
 }
 

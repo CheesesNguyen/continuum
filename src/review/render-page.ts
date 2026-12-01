@@ -94,8 +94,16 @@ const LABELS: Readonly<Record<Language, Labels>> = {
   },
 };
 
+/** XML 1.0 forbids these; Confluence refuses a storage body that holds one. */
+// eslint-disable-next-line no-control-regex
+const XML_CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/gu;
+
 export function escapeXhtml(text: string): string {
-  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  return text
+    .replace(XML_CONTROL_CHARACTERS, "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
 }
 
 const anchorMacro = (id: string): string =>
