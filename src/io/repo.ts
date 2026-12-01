@@ -1,4 +1,4 @@
-import { lstat, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { LineCounter, parseDocument } from "yaml";
 import type { z } from "zod";
@@ -43,6 +43,7 @@ import {
 } from "./listing.ts";
 import type { LocateTarget, SourcePosition, ValuePath } from "./locate.ts";
 import { locatePath } from "./locate.ts";
+import { findSymlinkBelow } from "./atomic-write.ts";
 import { loadYaml } from "./yaml.ts";
 
 // Reads `.continuum/` into parsed values plus every problem found. A problem in a user file is
@@ -161,9 +162,14 @@ type TextResult = { readonly text: string } | FileResult<never>;
 async function readUserFile(root: string, path: string, readText: ReadText): Promise<TextResult> {
   const file = repoRelative(root, path);
   try {
-    const info = await lstat(path);
-    if (info.isSymbolicLink()) {
-      return { status: "failed", errors: [fileError(file, "file-ignored", SYMLINK_MESSAGE)] };
+    // A folder on the way (`state/`, `review/`, the feature folder) may be a symlink too.
+    const link = await findSymlinkBelow(root, path);
+    if (link !== undefined) {
+      const message =
+        link === path
+          ? SYMLINK_MESSAGE
+          : `${repoRelative(root, link)} is a symlink; ${SYMLINK_MESSAGE}`;
+      return { status: "failed", errors: [fileError(file, "file-ignored", message)] };
     }
     return { text: await readText(path) };
   } catch (error) {
