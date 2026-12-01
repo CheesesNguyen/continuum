@@ -53,3 +53,30 @@ Written 2026-12-01 on branch `CheesesNguyen/phase4`. No live Confluence, Jira or
 - G5. Does the DC server accept `edit_users` for a user that is not a space member, and what error does it give?
 - G6. Is the tool name set the same on the version the founder installs? Setup doc pins `v0.24.8`.
 - Setup note for P4-18: `ENABLED_TOOLS` takes the names without the `mcp__…__` prefix (`confluence_get_page`, `jira_transition_issue`); toolsets exist as an alternative (`docs/configuration.mdx:246`, `411`).
+
+## (b) docx spike (P4-03)
+
+**Method.** Scratch copy in `/tmp`, not this repo. `docx@9.16.2` installed with `pnpm add --save-exact`, plus `tsx@4.23.15` and `vitest@3.2.7` (the repo's versions). One script builds a document with a title, a TOC field, heading 1 and 2 styles, a numbered list (two ACs, one Vietnamese, one with `& <1>`), and a three-column table with a shaded header row (the Sign-off table shape).
+
+| Check | Result |
+| --- | --- |
+| Node 22.22.3 with `tsx` | Builds. 10,467-byte file with 17 entries, no folder entries. |
+| `vitest` 3.2.7 | A test that builds the file and checks the `PK` header passes. |
+| `bun build --compile` (bun 1.3.11) | Builds, and the binary writes the same bytes as the Node run. |
+| Binary size delta | Hello-world compile: 61,069,216 bytes. The same compile with `docx` and `node:fs`: 61,531,552 bytes. **Delta: +462,336 bytes (about 0.45 MiB).** |
+| Dependencies | `fflate` 0.8.3 (828 KB on disk), `nanoid` 6.0.2 (48 KB), and `@types/node` ^26 as a runtime dependency (types only; no run-time cost). `node_modules/docx` is 20 MB on disk, which is not shipped in the binary. |
+| XML well-formed | Every `.xml` and `.rels` entry parses. `pandoc -t plain` reads the headings, both list items (Vietnamese and the escaped `& <1>` intact) and the table. |
+| Visual render | **Not done.** No LibreOffice (`soffice`) on this machine, so the skill's convert-to-PDF-and-look step was not possible. The TOC is a field marked dirty with `updateFields`, so Word asks to update it when opened; pandoc shows no TOC text. P4-15 or the manual script must open it in Word. |
+
+**Determinism: the library alone is not stable.** With `creator` and `lastModifiedBy` set and no other change, two runs two seconds apart differ. `docx` 9.16.2 has no `created` or `modified` option: `docProps/core.xml` takes `new Date()` (`dist/index.mjs:17878`) and fflate stamps each zip entry from `Date.now()` (`index.mjs:23855`). **Fix that works:** freeze the clock around `Packer.toBuffer` by swapping `globalThis.Date` for a subclass that returns a fixed instant, then restore it in `finally`. With it, two runs are byte-identical (same SHA-1), also through the compiled Bun binary, and `core.xml` shows the fixed date and the zip entries show 2026-01-01. P4-15 must use this (or pass the fixed instant to a thin wrapper), and the test must compare bytes, not only text. The swap is in one function in `src/export/docx.ts`, and is not reentrant, so the build stays synchronous in effect (single call, no concurrent exports).
+
+**Use of the docx skill** (`document-skills/docx/SKILL.md`, read as reference only; nothing copied, no script used or added):
+- Heading styles: set a font, `before`/`after` spacing and `keepNext` for every level used (applied to heading 1 and 2).
+- Tables: `columnWidths` plus a cell width in `DXA`, `ShadingType.CLEAR` for the header fill (never `SOLID`).
+- Lists: a `numbering` config, never a literal bullet or number.
+- TOC: needs built-in `HeadingLevel.*` styles.
+- `PageBreak` inside a `Paragraph`; one `Paragraph` per line, no `\n`.
+- A4 is the default page size, which suits a bank in Vietnam, so no page-size change.
+- Verify step (zip folder entries, convert to PDF, view pages): the folder-entry check was done (none); the PDF render was not possible (no LibreOffice).
+
+**Verdict.** Go: `docx` 9.16.2 builds under Node 22, `tsx`, `vitest` and `bun build --compile`, adds about 0.45 MiB, and is byte-stable once the clock is frozen. The fallback (hand-written OOXML) is not needed. Open points for P4-15: a Word or LibreOffice render check, and a note that `@types/node` ^26 is declared as a runtime dependency of `docx` (the repo uses `@types/node` 22).
