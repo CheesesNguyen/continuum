@@ -1249,3 +1249,48 @@ describe.runIf(process.platform !== "win32")(
     });
   },
 );
+
+const TIE_DEC = "DEC-20261129-bbbb";
+const TIE_CONFIG = `${CONFIG_YAML}requiredReviewers:
+  - { id: qa, name: Test Lead, role: Tester, confluenceUser: test.lead }
+tieBreaker: qa
+`;
+const withConflict = (base: string) =>
+  `${base}  - id: OQ-002
+    kind: reviewer-conflict
+    question: Which limit applies?
+    resolvedBy: ${TIE_DEC}
+`;
+const tieDecision = `schemaVersion: 1
+id: ${TIE_DEC}
+feature: alpha
+what: The first limit applies
+raisedBy: Elicit
+decidedBy: Product Owner
+why: It is the stricter one
+provenance: confirmed
+resolves: [OQ-002]
+createdAt: 2026-11-29T10:00:00Z
+`;
+
+describe("continuum publish — tie-breaker (REV-06)", () => {
+  const publishedFindings = async (config: string) => {
+    const root = await repos.create({
+      [CONFIG]: config,
+      [CONTRACT]: withConflict(CONTRACT_YAML),
+      [DECISION_FILE]: DECISION_YAML,
+      [`${ALPHA}/decisions/${TIE_DEC}.yaml`]: tieDecision,
+    });
+    const result = await publish(root);
+    expect(result.stderr).toBe("");
+    return (await readVersion(root, "v1")).readiness;
+  };
+
+  test("a reviewer-conflict decided by someone else is recorded as a Gate finding", async () => {
+    const without = await publishedFindings(CONFIG_YAML);
+    const withTieBreaker = await publishedFindings(TIE_CONFIG);
+
+    expect(withTieBreaker.passed).toBe(false);
+    expect(withTieBreaker.findings).toBe(without.findings + 1);
+  });
+});

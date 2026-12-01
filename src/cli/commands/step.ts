@@ -4,6 +4,7 @@ import type { LoadedFeature } from "../../io/repo.ts";
 import { baStateFile, moveStep, writeBaState } from "../../io/state.ts";
 import { buildSyncPlan, planText } from "../../plan/git-plan.ts";
 import { plural } from "../../render/plural.ts";
+import type { RequiredReviewer } from "../../schemas/config.ts";
 import type { SyncPlan } from "../../schemas/git-plan.ts";
 import type { GateResult, WorkflowState } from "../../schemas/workflow-state.ts";
 import { utcSeconds } from "../../version/publish.ts";
@@ -16,6 +17,7 @@ import {
   UPDATE_STEP,
 } from "../../workflow/ba-steps.ts";
 import type { CliContext } from "../context.ts";
+import { tieBreakerOf } from "./check.ts";
 import { EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
 import { loadFeature, refuseInvalid } from "../load-feature.ts";
 import { escapeControls, jsonEnvelope, writeUsageError } from "../output.ts";
@@ -60,8 +62,13 @@ function refuse(output: Output, rule: string, message: string): number {
   return EXIT_USAGE;
 }
 
-function readinessResult(feature: LoadedFeature, from: BaStep, now: Date): GateResult {
-  const findings = checkReadiness(feature).length;
+function readinessResult(
+  feature: LoadedFeature,
+  tieBreaker: RequiredReviewer | undefined,
+  from: BaStep,
+  now: Date,
+): GateResult {
+  const findings = checkReadiness({ ...feature, tieBreaker }).length;
   return {
     gate: READINESS_GATE,
     step: from,
@@ -162,7 +169,7 @@ export async function runStep(
   }
   const now = context.now?.() ?? new Date();
   const gate = isReadinessRecordedOnLeave(move.from)
-    ? { gateResult: readinessResult(feature, move.from, now) }
+    ? { gateResult: readinessResult(feature, tieBreakerOf(repo.config?.value), move.from, now) }
     : {};
   const skipped = syncSkipped ? { syncSkipped: SYNC_SKIPPED_NO_REMOTE } : {};
   return write(repo.root, move.state, { ...base, ...gate, ...skipped }, output);

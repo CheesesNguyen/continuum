@@ -17,6 +17,7 @@ import { stringifyYaml } from "../../io/yaml.ts";
 import type { PublishPlanInput } from "../../plan/git-plan.ts";
 import { buildPublishPlan, planText } from "../../plan/git-plan.ts";
 import { plural } from "../../render/plural.ts";
+import type { RequiredReviewer } from "../../schemas/config.ts";
 import type { ContractVersion, ReadinessSummary } from "../../schemas/contract-version.ts";
 import type { PublishPlan } from "../../schemas/git-plan.ts";
 import type { GateResult, WorkflowState } from "../../schemas/workflow-state.ts";
@@ -31,6 +32,7 @@ import {
 import type { BaStep } from "../../workflow/ba-steps.ts";
 import { BA_TRANSITIONS, PUBLISH_STEP, publishMove } from "../../workflow/ba-steps.ts";
 import type { CliContext } from "../context.ts";
+import { tieBreakerOf } from "./check.ts";
 import { EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
 import { loadFeature, refuseInvalid } from "../load-feature.ts";
 import { escapeControls, jsonEnvelope, writeUsageError } from "../output.ts";
@@ -50,8 +52,11 @@ export interface PublishOptions {
 
 const NOT_PUBLISHED = "nothing published: fix the problems above first";
 
-function readinessOf(feature: LoadedFeature): ReadinessSummary {
-  const findings = checkReadiness(feature).length;
+function readinessOf(
+  feature: LoadedFeature,
+  tieBreaker: RequiredReviewer | undefined,
+): ReadinessSummary {
+  const findings = checkReadiness({ ...feature, tieBreaker }).length;
   return { passed: findings === 0, findings };
 }
 
@@ -311,6 +316,8 @@ interface Publishing {
   readonly state: WorkflowState | undefined;
   readonly now: Date;
   readonly output: Output;
+  /** The configured tie-breaker, so a reviewer-conflict is checked at publish too (REV-06). */
+  readonly tieBreaker: RequiredReviewer | undefined;
 }
 
 /**
@@ -365,7 +372,7 @@ function buildFrom(job: Publishing): ContractVersion | Unchanged {
     contract: (feature.contract as NonNullable<typeof feature.contract>).value,
     decisions: feature.decisions.map((source) => source.value),
     history: feature.versions.map((source) => source.value),
-    readiness: readinessOf(feature),
+    readiness: readinessOf(feature, job.tieBreaker),
     now: job.now,
   });
 }
@@ -382,7 +389,14 @@ async function prepare(featureId: string, output: Output): Promise<Publishing | 
   const illegal = refuseStep(state, output);
   if (illegal !== undefined) return illegal;
   const now = context.now?.() ?? new Date();
-  return { root: repo.root, feature, state, now, output };
+  return {
+    root: repo.root,
+    feature,
+    state,
+    now,
+    output,
+    tieBreaker: tieBreakerOf(repo.config?.value),
+  };
 }
 
 export async function runPublish(
