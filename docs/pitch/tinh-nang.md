@@ -264,6 +264,35 @@ Toàn bộ phần CLI của Phase 4 đã xong, đã gộp vào nhánh chính, c�
 
 **Chưa chứng minh:** SC1 (publish và kéo góp ý), SC2 (sửa trực tiếp thành gợi ý), SC5 (tự gộp và chuyển Jira) và SC6 (docx chuyên nghiệp) chờ một người chạy `docs/ba-test/kiem-tra-review.md` trên Confluence, Jira và Word thật. SC3 và SC4 đã có test.
 
+### 3.20 Phase 5 W1: nền cho Workflow của DEV (mới có định dạng và lõi kiểm tra, chưa có lệnh nào)
+
+Phase 5 (DEV Workflow và các Gate theo phase) đã được founder duyệt kế hoạch ngày 2026-12-01. Wave 1 xong phần nền: các định dạng file và vài hàm lõi thuần của CLI, kèm test. **Chưa có lệnh nào để DEV gõ** (`dev start`, `gate brief`, `verify`… sẽ có ở W2). Vì vậy mọi điều DEV "sẽ thấy" dưới đây đều **chưa chứng minh**; phần đã có test được tách riêng ở cuối mục.
+
+**DEV sẽ thấy gì (chưa chứng minh, vì chưa có lệnh):**
+- **Một lệnh để bắt đầu:** DEV chạy một lệnh, agent của DEV lập kế hoạch từ Contract Version đã Ready, chia thành các phase, mỗi phase hoàn thành một nhóm AC. Chưa chứng minh.
+- **Gate sau mỗi phase:** hết một phase, Gate chạy các test của Tester và một reviewer ngữ cảnh mới, rồi đối chiếu với Contract. Lệch nghiêm trọng thì Gate không qua. Chưa chứng minh.
+- **Escalation lên BA:** khi code lệch Contract hoặc Decision, hoặc có câu hỏi chỉ BA trả lời được, Workflow dừng ở Step `escalated` và tạo Escalation gửi BA; BA trả lời bằng một Decision, DEV chạy `resume`. Chưa chứng minh.
+- **Test của Tester được bảo vệ:** agent của DEV không sửa được thư mục test của Tester (mặc định `tests/continuum/`). Chưa chứng minh trong host thật.
+- **Truy vết:** từ một Requirement hoặc AC xem được test case, phase và file code liên quan, và AC nào chưa có test hay chưa có code. Chưa chứng minh bằng lệnh `trace`.
+
+**Các định dạng đã chốt (có schema, có tài liệu trong `docs/formats.md`, có test):**
+- **DevPlan** (`dev/plan.yaml`): kế hoạch của DEV cho một Contract Version, chia thành các phase (`P1`, `P2`…), mỗi phase liệt kê các AC nó hoàn thành.
+- **GateFindings:** đầu vào của lệnh ghi kết quả Gate: tests của Tester đạt, trượt hay chưa chạy, cùng danh sách phát hiện. Mỗi phát hiện có loại (lệch, câu hỏi, tranh chấp test, kỹ thuật), mức (nghiêm trọng hay nhỏ), ID Contract liên quan và bằng chứng dạng `file:dòng`. Chỉ là đầu vào, không lưu lại.
+- **Decision `answers`:** một Decision nay có thể ghi nó trả lời Escalation nào.
+- **DEV Steps:** `plan`, `implement`, `escalated`, `finish`, kèm bảng chuyển bước hợp lệ.
+- **Config `dev`:** thư mục test của Tester và danh sách Tester, Gate duyệt kế hoạch (tuỳ chọn), kiểm tra thêm của tổ chức, đường dẫn được miễn. Config chỉ thêm được Gate, không bỏ được Gate của Continuum.
+
+**Test đã cho thấy (chỉ nói những gì thấy trong test, chưa chạy trên repo hay host thật):**
+- **Plan coverage:** một AC không nằm trong phase nào bị báo `dev/ac-uncovered`, liệt kê theo thứ tự Contract; AC không có trong Contract Version, phase rỗng, phase hoặc AC bị liệt kê hai lần đều bị báo; thông báo chỉ chứa ID, không chứa tiêu đề phase.
+- **Định tuyến của Phase Gate:** phát hiện nghiêm trọng về lệch hoặc Decision làm Gate trượt và sinh một bản nháp Escalation gửi BA (mỗi phát hiện một Escalation, theo thứ tự đầu vào, bản nháp hoàn thiện thành Escalation hợp lệ); test của Tester trượt làm Gate trượt nhưng không sinh Escalation; phát hiện nhỏ chỉ được đếm; `not-run` chỉ qua khi thư mục test của Tester còn trống; một ID lạ làm cả đầu vào bị từ chối; ký tự điều khiển và bidi bị escape khi hiện câu hỏi. Quyết định không bao giờ phụ thuộc vào lời tóm tắt của reviewer.
+- **Bảo vệ đường dẫn Tester:** hàm kiểm tra coi đường dẫn nằm trong thư mục Tester là được bảo vệ kể cả khi đổi hoa/thường, có `..`, có dấu `/` cuối, hoặc đường dẫn tương đối đi ra khỏi repo rồi quay lại; đường dẫn tuyệt đối ngoài repo thì không bị chặn. Đây mới là hàm kiểm tra, **chưa gắn vào hook** nào.
+- **Truy vết (trace):** nối được AC với Requirement, test case, phase và file; liệt kê AC chưa có test case hay chưa có code; kết quả Gate trượt không tính là code; lọc theo Requirement hoặc AC; ID lạ bị từ chối. Mới là lõi, **chưa có lệnh `trace`**.
+- **Bước của DEV:** bảng chuyển bước từ chối mọi bước không hợp lệ và nêu các đích hợp lệ; `finish` là ngõ cụt; `escalated` chỉ thoát qua `resume`.
+- **Git plan cho DEV:** các bước đồng bộ nhánh `dev/<feature>`, đẩy Escalation và Decision sinh ra giống hệt nhau giữa các lần chạy, mọi đối số qua kiểm tra ký tự, thông điệp commit và nội dung PR chỉ chứa ID. Đây mới là kế hoạch in ra, CLI không chạy git.
+- **Hạ tầng:** `check` biết Step DEV lạ; hai fixture mẫu (plan, findings) hợp lệ và hai fixture sai bị từ chối; schema xuất JSON Schema khớp Zod.
+
+**Chưa chứng minh và chưa làm:** mọi lệnh Phase 5; hook chặn sửa test của Tester trong Claude Code (có ghi chú nghiên cứu trong `.planning/phases/05-dev-workflow-gates/SPIKES.md`, từ tài liệu, chưa chạy thử); Gate với reviewer ngữ cảnh mới; Escalation thật giữa DEV và BA; `continuum verify` trong CI; skill DEV. Phase 5 chưa có kịch bản đầu-cuối nào chạy.
+
 ## 4. Demo được ngay
 
 Chạy trong một thư mục tạm (không chạy trong repo Continuum, vì `init` sẽ tạo `.continuum/` ở thư mục hiện tại). `REPO` là đường dẫn tới repo Continuum.
@@ -491,3 +520,4 @@ Không. Với Ready: `status` tính lại Gate từ snapshot chứ không đọc
 - 2026-12-01 — Phase 3 W2 xong: `continuum install kiro` (skill vào `.kiro/skills/`, khối `AGENTS.md` dùng chung, không đụng file cấu hình Kiro) và `continuum export kiro-spec` (`requirements.md` dẫn xuất từ Contract Version đã publish, ghi đè và báo `edited: true` nếu bị sửa tay, từ chối symlink). Test SC3: sửa, xoá hay thêm file spec không đổi byte nào trong `.continuum/`. Binary và tsx cho kết quả giống hệt. Rà soát Opus, mọi phát hiện đã sửa. Khoảng 2.484 test, độ phủ dòng khoảng 99,3%. Chưa chạy gì trong Kiro.
 - 2026-12-01 — Phase 3 W3 xong, code hoàn tất: test Host Switch trên repo git thật (cùng Step, Gate, Open Question và hash `.continuum/` ở cả hai thứ tự chuyển; không ghi ra ngoài `.continuum/` và `.git/continuum/`; xoá cài đặt host không đổi đầu ra; test chặn tên host trong lõi dùng chung), kịch bản chạy tay tiếng Việt cho Kiro (`docs/ba-test/kiem-tra-kiro.md`, khoảng 45 phút) kèm bản ghi kết quả, `--contract-version vN` thay `--version`. Rà soát cuối bằng Opus, mọi phát hiện đã sửa; thay đổi lõi dùng chung nhẹ. Khoảng 2.509 test, độ phủ dòng 99,36%. **SC1 và SC2 của Phase 3 chưa được chứng minh** cho tới khi có người chạy kịch bản; Phase 3 chưa đóng.
 - 2026-12-01 — Phase 4 code xong và đã gộp: `review publish|record|pull|edits|map`, `ready` (Contract Ready từ bằng chứng REST thô, Sign-off không giả được từ host của BA), `handoff plan`, `jira record`, `export docx` (byte ổn định), mẫu CI chưa bật; khoảng 3.068 test, phủ dòng 99%. Rà soát Opus và rà soát bảo mật từng commit đã sửa hết. Chưa chạy trên Confluence, Jira, Word thật: SC1, SC2, SC5, SC6 chờ kiểm tay; SC3, SC4 có test. Giới hạn đã chấp nhận ghi ở mục 3.19.
+- 2026-12-01 — Phase 5 W1 xong phần nền (chưa có lệnh nào cho DEV): định dạng DevPlan, GateFindings, Decision `answers`, DEV Steps và Config `dev`; lõi thuần có test cho plan coverage (AC không nằm trong phase nào bị báo), định tuyến Phase Gate (lệch nghiêm trọng sinh Escalation gửi BA, test của Tester trượt thì Gate trượt không có Escalation), kiểm tra đường dẫn thư mục test của Tester (chưa gắn hook), truy vết (chưa có lệnh `trace`) và git plan cho DEV. Mọi điều DEV sẽ thấy đều chưa chứng minh; chi tiết ở mục 3.20.
