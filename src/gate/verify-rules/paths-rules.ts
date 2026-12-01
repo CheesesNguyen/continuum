@@ -2,7 +2,7 @@ import { outOfScope } from "../../handoff/scope.ts";
 import type { Config } from "../../schemas/config.ts";
 import { DEFAULT_TESTER_TESTS_DIR } from "../../schemas/config.ts";
 import type { Finding } from "../report.ts";
-import { isTesterTestPath } from "../tester-paths.ts";
+import { isTesterOwnedPath, isTesterTestPath } from "../tester-paths.ts";
 import { fold, isContinuumPath, isExempt, withSlashes } from "./paths.ts";
 
 // The `verify` rules that read only the changed paths, the branch and the PR author, against
@@ -70,7 +70,10 @@ export function ciChanged(paths: readonly string[]): Finding[] {
     );
 }
 
-/** `verify/tester-test-edited`: the trusted Tester folder changes and the author is no trusted Tester. */
+/**
+ * `verify/tester-test-edited`: a Tester-owned path changes (the trusted Tester folder, or any
+ * feature's `test-spec.yaml`, `test-runs/`, `defects/`) and the author is no trusted Tester.
+ */
 export function testerTestEdited(
   paths: readonly string[],
   trusted: Config,
@@ -85,12 +88,12 @@ export function testerTestEdited(
       ? "no --pr-author was given"
       : `${q(prAuthor)} is not a Tester in the trusted config`;
   return paths
-    .filter((path) => isTesterTestPath(withSlashes(path), dir))
+    .filter((path) => isTesterOwnedPath(withSlashes(path), dir))
     .map((path) =>
       finding(
         "verify/tester-test-edited",
         path,
-        `${q(path)} is inside the Tester tests folder ${dir}, and ${who}; leave Tester tests to the Tester and raise a test-dispute`,
+        `only a trusted Tester may change ${q(path)} (the Tester tests folder ${dir}, a Test Spec, a TestRun or a Defect), and ${who}; leave it to the Tester and raise a test-dispute`,
       ),
     );
 }

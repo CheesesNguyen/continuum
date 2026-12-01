@@ -2,12 +2,15 @@ import { resolve } from "node:path";
 import type { Command } from "commander";
 import type { Finding } from "../../gate/report.ts";
 import type { HeadFeature, VerifyFeature } from "../../gate/verify.ts";
-import { featureOfBranch, verify } from "../../gate/verify.ts";
+import { testsUnreadable } from "../../gate/rules/test-spec-readiness.ts";
+import { featureOfBranch, featureOfTesterBranch, verify } from "../../gate/verify.ts";
+import { testerDirOf } from "../../gate/verify-rules/tester-rules.ts";
 import { parseChangedPaths } from "../../handoff/scope.ts";
 import type { Tree } from "../../io/base-tree.ts";
 import { readTree } from "../../io/base-tree.ts";
 import type { LoadedFeature } from "../../io/repo.ts";
 import { findRepoRoot } from "../../io/repo-root.ts";
+import { readTesterTests } from "../../io/tester-tests.ts";
 import { loadYaml } from "../../io/yaml.ts";
 import { plural } from "../../render/plural.ts";
 import { FeatureId } from "../../schemas/common.ts";
@@ -24,7 +27,8 @@ import {
 import type { Output } from "./review/input.ts";
 import { readFileInput, readInput, refuseFindings, refuseUsage } from "./review/input.ts";
 
-// `continuum verify` (P5-11, CLI-02, SC5, EXT-03): the authoritative check of a DEV pull request.
+// `continuum verify` (P5-11, CLI-02, SC5, EXT-03; P6-10): the authoritative check of a DEV or a
+// Tester pull request.
 // Read-only, runs no git. Trusted: --base-dir (read once, refusing any symlink), --trusted-config,
 // --changed-files, --branch and --pr-author. The repo root (the PR head) is data: it can only
 // make a rule fail. Exit 0 only with no finding, 1 when a rule fails, 2 when an input is invalid.
@@ -86,6 +90,8 @@ function verifyFeature(feature: LoadedFeature, tree: Tree): VerifyFeature {
     versions: feature.versions.map((v) => v.value),
     decisions: feature.decisions.map((d) => d.value),
     versionBytes: tree.versionBytes,
+    escalations: feature.escalations.map((e) => e.value),
+    defects: feature.defects.map((d) => d.value),
   };
 }
 
@@ -94,20 +100,21 @@ function headFeature(id: string, tree: Tree): HeadFeature {
   const feature = tree.feature;
   if (feature === undefined) {
     const none = { id, versions: [], decisions: [], versionBytes: new Map<string, string>() };
-    return { ...none, escalations: [], devState: undefined, devPlan: undefined };
+    const records = { escalations: [], defects: [], testSpec: undefined };
+    return { ...none, ...records, devState: undefined, devPlan: undefined };
   }
   const state = feature.states.find((s) => s.file === `${feature.dir}/${DEV_STATE_FILE}`);
   return {
     ...verifyFeature(feature, tree),
-    escalations: feature.escalations.map((e) => e.value),
+    testSpec: feature.testSpec?.value,
     devState: state?.value,
     devPlan: feature.devPlan?.value,
   };
 }
 
-/** The feature a `dev/<feature>` branch names, when its name is a valid feature ID. */
+/** The feature a `dev/` or `tester/` branch names, when its name is a valid feature ID. */
 function branchFeature(branch: string | undefined): string | undefined {
-  const named = featureOfBranch(branch);
+  const named = featureOfTesterBranch(branch) ?? featureOfBranch(branch);
   return named !== undefined && FeatureId.safeParse(named).success ? named : undefined;
 }
 
@@ -133,6 +140,13 @@ async function readTrees(
   const head = usable(await readTree(search.root, feature), "head", output);
   if (!head.ok) return head;
   return { ok: true, value: { base: base.value, head: head.value } };
+}
+
+/** On a `tester/` branch, the head's Tester test files, read under the trusted folder. */
+async function testerTestsOf(branch: string | undefined, root: string, trusted: Config) {
+  if (featureOfTesterBranch(branch) === undefined) return undefined;
+  const tests = await readTesterTests(root, testerDirOf(trusted));
+  return { files: tests.files, refused: tests.refused.map(testsUnreadable) };
 }
 
 function report(
@@ -167,7 +181,9 @@ export async function runVerify(options: VerifyOptions, context: CliContext): Pr
   const baseFeature = base.feature;
   // A tree with no error loaded its config.yaml.
   const headConfig = (head.config as NonNullable<Tree["config"]>).value;
+  const headTests = await testerTestsOf(options.branch, head.root, trusted.value);
   const findings = verify({
+    ...(headTests === undefined ? {} : { headTests }),
     changedPaths: paths.value,
     branch: options.branch,
     prAuthor: options.prAuthor,
