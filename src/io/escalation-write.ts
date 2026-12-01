@@ -9,15 +9,17 @@ import { createFileExclusive, UnsafePathError } from "./atomic-write.ts";
 import { escalationsDir, repoRelative } from "./layout.ts";
 import { stringifyYaml } from "./yaml.ts";
 
-// `gate record` writes one new `escalations/ESC-YYYYMMDD-xxxx.yaml` per serious finding. Each is
+// `gate record` writes one new `escalations/ESC-YYYYMMDD-xxxx.yaml` per serious finding, and the
+// Tester commands (`tester results`, `tester escalate`) write Tester-raised ones. Each is
 // created exclusively (never replacing a file, never through a symlink at any level: the
 // folders by `ensureDirInside`, the file itself by a hard link that fails on any existing entry).
 // On an ID clash a new suffix is drawn, up to MAX_ID_ATTEMPTS times. The question text is copied
 // as data; it is never read for meaning.
 
 export const MAX_ID_ATTEMPTS = 8;
-/** Phase Gate Escalations are raised by the DEV Workflow. */
-const RAISED_BY = "DEV";
+/** Who raises an Escalation: the DEV Workflow (Phase Gate) unless a Tester command says so. */
+export type EscalationRaiser = "DEV" | "Tester";
+const DEFAULT_RAISED_BY: EscalationRaiser = "DEV";
 
 /** What the Phase Gate decides for one Escalation (`EscalationDraft` in gate/dev-gate.ts). */
 export interface NewEscalation {
@@ -32,6 +34,8 @@ export interface WriteEscalationsOptions {
   readonly contractVersion: string;
   readonly now: () => Date;
   readonly randomHex4: () => string;
+  /** Defaults to `DEV`. */
+  readonly raisedBy?: EscalationRaiser;
 }
 
 export interface WrittenEscalation {
@@ -56,7 +60,7 @@ function assemble(draft: NewEscalation, id: string, options: WriteEscalationsOpt
     schemaVersion: SUPPORTED_SCHEMA_VERSION,
     id,
     feature: options.feature,
-    raisedBy: RAISED_BY,
+    raisedBy: options.raisedBy ?? DEFAULT_RAISED_BY,
     ownerRole: draft.ownerRole,
     question: draft.question,
     origin: draft.origin,

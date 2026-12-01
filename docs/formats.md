@@ -1188,7 +1188,7 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
 | `tester/no-state` | 3 | A `tester` command that needs `state/tester.yaml` found none | Run `continuum tester start` first |
-| `tester/illegal-transition` | 3 | `tester step` or `tester spec` asked for a move the Tester Step table does not allow | Check the Step with `continuum status <feature>` |
+| `tester/illegal-transition` | 3 | `tester step`, `tester spec` or `tester results` asked for a move the Tester Step table does not allow | Check the Step with `continuum status <feature>` |
 | `tester/no-version` | 3 | `tester start` on a feature with no published Contract Version on the base branch | Wait for the BA's handoff, then sync |
 
 ### Test Spec: readiness and automation link (Phase 6)
@@ -1206,15 +1206,16 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 
 ### Results: recording a Verify run (Phase 6)
 
-`tester results` refusals. A refused input writes nothing.
+`tester results` refusals (exit 3, as the command's help says). A refused input writes nothing.
 
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
-| `results/case-missing` | 1 | A case of the Test Spec has no result | Report every case once |
-| `results/case-unknown` | 1 | A result names a case that is not in the Test Spec, or a case twice | Report only the spec's cases, once each |
-| `results/defect-mismatch` | 1 | A `failed` result has no `defect`, or another outcome has one | Describe the failure on `failed` results only |
-| `results/blocked-no-escalation` | 1 | A `blocked` result names no open Tester-raised Escalation of the feature | Raise it with `continuum tester escalate` first |
-| `results/wrong-target` | 1 | The target branch is not `dev/<feature>` of this feature | Run against the DEV's branch |
+| `results/case-missing` | 3 | A case of the Test Spec has no result | Report every case once |
+| `results/case-unknown` | 3 | A result names a case that is not in the Test Spec, or a case twice | Report only the spec's cases, once each |
+| `results/defect-mismatch` | 3 | A `failed` result has no `defect`, or another outcome has one | Describe the failure on `failed` results only |
+| `results/blocked-no-escalation` | 3 | A `blocked` result names no open Tester-raised Escalation of the feature | Raise it with `continuum tester escalate` first |
+| `results/wrong-target` | 3 | The target branch is not `dev/<feature>` of this feature | Run against the DEV's branch |
+| `results/stale-spec` | 3 | The recorded Test Spec is not on the latest Contract Version of the branch | Review the flagged cases (`tester status`) and record the spec again with `tester spec` |
 
 ### Hook: the Tester-test guard (Phase 5)
 
@@ -1281,7 +1282,7 @@ These are errors about the command, not findings in files. They carry no kind, f
 | `sync/merge-in-progress` | 3 | `start` or `step` found a merge in progress (`MERGE_HEAD` in the git dir); `data` lists the conflicted files (`outsideFeature: true` when any is outside the feature), carries a merge-abort or merge-finish `plan`, and always the merge-abort `abortPlan`; nothing was written | Resolve the markers and repeat the command, then run the merge-finish plan; or run the merge-abort plan |
 | `plan/unsafe-path` | 3 | `.continuum/.work/` (D36) is a symlink, sits behind one, or is not a folder; or a work file in it (`.gitignore`, `commit-message.txt`, `pr-body.md`, `decision-draft.yaml`) is not a plain file; or git tracks a path under it; or, for `publish`, the git dir, `<git dir>/continuum` or a message file in it is a symlink or not a folder or plain file. or, for `review publish`, `.continuum/.work/review/` or `page-body.xhtml` is a symlink or not a folder or plain file. `start`, `step`, `publish`, `review publish`, and `decision add` or `review record` (for an `--input` inside it) wrote nothing and emitted no plan | Replace the symlink or file with a real folder or plain file; a DEV removes tracked files from git (`git rm --cached`) |
 | `step/no-state` | 3 | `step` on a feature with no `state/ba.yaml` | Run `continuum start <feature>` |
-| `decision/id-conflict` | 3 | `decision add` or `escalation answer` drew 8 Decision IDs in a row that already exist, or `gate record` drew 8 Escalation IDs in a row that already exist | Run the command again |
+| `decision/id-conflict` | 3 | `decision add` or `escalation answer` drew 8 Decision IDs in a row that already exist, or `gate record`, `tester results` or `tester escalate` drew 8 Escalation, Defect or TestRun IDs in a row that already exist | Run the command again |
 | `usage/no-review-config` | 3 | `review publish` on a repo whose `config.yaml` has no `review` section | Add `review` (`edition`, `spaceKey`) to `config.yaml` |
 | `usage/no-review-state` | 3 | `review pull`, `edits`, `map` or `ready` on a feature with no `state/review.yaml` | Publish for review and run `review record` first |
 | `usage/no-ledger` | 3 | `review map` on a feature with no `review/comments.yaml` | Run `review pull` first |
