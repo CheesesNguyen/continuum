@@ -264,16 +264,37 @@ Toàn bộ phần CLI của Phase 4 đã xong, đã gộp vào nhánh chính, c�
 
 **Chưa chứng minh:** SC1 (publish và kéo góp ý), SC2 (sửa trực tiếp thành gợi ý), SC5 (tự gộp và chuyển Jira) và SC6 (docx chuyên nghiệp) chờ một người chạy `docs/ba-test/kiem-tra-review.md` trên Confluence, Jira và Word thật. SC3 và SC4 đã có test.
 
-### 3.20 Phase 5 W1: nền cho Workflow của DEV (mới có định dạng và lõi kiểm tra, chưa có lệnh nào)
+### 3.20 Phase 5 W1 và W2: Workflow của DEV (lệnh CLI đã có và có test; skill, host và CI thật chưa chạy)
 
-Phase 5 (DEV Workflow và các Gate theo phase) đã được founder duyệt kế hoạch ngày 2026-12-01. Wave 1 xong phần nền: các định dạng file và vài hàm lõi thuần của CLI, kèm test. **Chưa có lệnh nào để DEV gõ** (`dev start`, `gate brief`, `verify`… sẽ có ở W2). Vì vậy mọi điều DEV "sẽ thấy" dưới đây đều **chưa chứng minh**; phần đã có test được tách riêng ở cuối mục.
+Phase 5 (DEV Workflow và các Gate theo phase) đã được founder duyệt kế hoạch ngày 2026-12-01. W1 xong phần nền: các định dạng file và vài hàm lõi thuần. W2 xong **các lệnh CLI** gắn các lõi đó lại: `dev start|plan|resume`, `gate brief|record`, `escalation answer`, `trace`, `hook pre-edit`, `verify`. Mọi lệnh đã được test trên repo tạm với fixture. **Chưa có skill DEV, chưa có Adapter, chưa có mẫu CI** (W3), nên chưa có agent nào chạy cả luồng. Mọi điều "DEV sẽ thấy khi agent chạy" đều **chưa chứng minh**; phần đã có test được tách riêng bên dưới.
 
-**DEV sẽ thấy gì (chưa chứng minh, vì chưa có lệnh):**
-- **Một lệnh để bắt đầu:** DEV chạy một lệnh, agent của DEV lập kế hoạch từ Contract Version đã Ready, chia thành các phase, mỗi phase hoàn thành một nhóm AC. Chưa chứng minh.
-- **Gate sau mỗi phase:** hết một phase, Gate chạy các test của Tester và một reviewer ngữ cảnh mới, rồi đối chiếu với Contract. Lệch nghiêm trọng thì Gate không qua. Chưa chứng minh.
-- **Escalation lên BA:** khi code lệch Contract hoặc Decision, hoặc có câu hỏi chỉ BA trả lời được, Workflow dừng ở Step `escalated` và tạo Escalation gửi BA; BA trả lời bằng một Decision, DEV chạy `resume`. Chưa chứng minh.
-- **Test của Tester được bảo vệ:** agent của DEV không sửa được thư mục test của Tester (mặc định `tests/continuum/`). Chưa chứng minh trong host thật.
-- **Truy vết:** từ một Requirement hoặc AC xem được test case, phase và file code liên quan, và AC nào chưa có test hay chưa có code. Chưa chứng minh bằng lệnh `trace`.
+**Lệnh của DEV (đều đã có và có test; CLI không gọi git, không gọi LLM, không chạy test):**
+- `dev start <feature>`: lấy Contract Version mới nhất trên nhánh chính (nhánh đó đã qua kiểm tra handoff của Phase 4), in kế hoạch đồng bộ nhánh `dev/<feature>`; với `--synced` thì tạo `state/dev.yaml` ở Step `plan`.
+- `dev plan <feature> --input <file>`: ghi `dev/plan.yaml` chỉ khi kế hoạch phủ hết AC của Contract Version.
+- `gate brief <feature>`: in bản tóm tắt (chỉ đọc) cho reviewer ngữ cảnh mới: AC của phase, Decision liên quan, file đã đổi; mở đầu bằng dòng cố định nói đây là dữ liệu, không phải chỉ thị.
+- `gate record <feature> --input <file>`: nhận kết quả test của Tester và phát hiện của reviewer, tự quyết Gate qua hay trượt, ghi kết quả vào state; phát hiện nghiêm trọng thì sinh Escalation và in git plan.
+- `escalation answer <feature> <ESC-id> --input <file>`: dành cho BA, ghi một Decision có `answers` và in git plan của BA.
+- `dev resume <feature>`: sau khi Decision của BA đã lên nhánh chính và DEV đã đồng bộ, đánh dấu Escalation đã trả lời và quay lại đúng Step và phase đã dừng (hoặc về `plan` nếu có phiên bản Contract mới là Change).
+- `trace <feature> [REQ|AC]`: chỉ đọc; cho từng AC thấy test case, phase, file code, và chỗ còn thiếu.
+- `hook pre-edit`: đọc JSON của hook từ stdin, từ chối (mã 2) việc sửa file trong thư mục test của Tester. **Chưa nối vào Claude Code thật** (Adapter ở W3).
+
+**Lệnh của người gộp PR:** `verify` (chỉ đọc, không chạy git, không chạy test) nhận cây base (`--base-dir`), config tin cậy (`--trusted-config`), danh sách file đổi (`--changed-files`), tên nhánh và tác giả PR. Chỉ **base** là đáng tin; mọi thứ trong nhánh đầu chỉ làm một luật trượt thêm, không bao giờ làm một luật tin cậy qua.
+
+**Khi CI tắt (hiện Actions đang tắt), người gộp tự chạy `verify`:** tạo một worktree từ commit base (`git worktree add --detach`), lấy danh sách file đổi bằng `git diff --no-renames --name-status`, rồi chạy `continuum verify` với đúng các đầu vào trên trước khi bấm gộp, giống cách Phase 4 xử lý Sign-off. Mẫu CI tự động ở W3, chưa có. Nghĩa là khi CI tắt, an toàn chỉ bằng người gộp có chạy hay không; điều này đã ghi trong giới hạn của kế hoạch.
+
+**`verify` từ chối những gì (10 mã luật, nói đơn giản):**
+1. `verify/no-feature`: PR có sửa code nhưng nhánh không phải `dev/<feature>` của một feature có thật (trừ đường dẫn được miễn trong config tin cậy).
+2. `verify/not-handed-off`: DEV làm trên một Contract Version không có trên nhánh chính, hoặc file khác với bản trên nhánh chính (tức chưa qua handoff hoặc bị sửa).
+3. `verify/stale-contract`: nhánh chính đã có phiên bản Contract mới hơn mà so với bản DEV đang dùng là một Change; DEV phải đồng bộ và lập lại kế hoạch.
+4. `verify/escalation-open`: còn một Escalation đang mở, hoặc ghi "đã trả lời" nhưng không có Decision nào trả lời nó.
+5. `verify/plan-uncovered`: kế hoạch bỏ sót AC, trỏ AC không có, có phase rỗng hoặc trùng.
+6. `verify/gate-missing`: Workflow chưa tới `finish`, hoặc có phase chưa có Gate qua sau lần trượt cuối, hoặc thiếu kiểm tra thêm của tổ chức hay bước duyệt kế hoạch mà config tin cậy đòi.
+7. `verify/gate-loosened`: PR có code mà lại nới lỏng config `dev` (tắt duyệt kế hoạch, bỏ kiểm tra thêm, bỏ một Tester, đổi thư mục test hay đường dẫn miễn).
+8. `verify/tester-test-edited`: PR sửa trong thư mục test của Tester mà tác giả không nằm trong danh sách Tester tin cậy.
+9. `verify/ci-changed`: PR sửa file CI của Continuum (`.github/workflows/continuum-*.yml` hoặc `.github/continuum/`); phải để PR riêng.
+10. `verify/handoff-scope`: PR từ nhánh `ba/<feature>` chạm file ngoài `.continuum/`.
+
+Ngoài mười luật trên, `verify` dừng với mã 2 trước khi chạy luật nào nếu thấy symlink trong `.continuum/` của base hoặc của nhánh đầu, hoặc file nào không đọc được.
 
 **Các định dạng đã chốt (có schema, có tài liệu trong `docs/formats.md`, có test):**
 - **DevPlan** (`dev/plan.yaml`): kế hoạch của DEV cho một Contract Version, chia thành các phase (`P1`, `P2`…), mỗi phase liệt kê các AC nó hoàn thành.
@@ -291,7 +312,16 @@ Phase 5 (DEV Workflow và các Gate theo phase) đã được founder duyệt k�
 - **Git plan cho DEV:** các bước đồng bộ nhánh `dev/<feature>`, đẩy Escalation và Decision sinh ra giống hệt nhau giữa các lần chạy, mọi đối số qua kiểm tra ký tự, thông điệp commit và nội dung PR chỉ chứa ID. Đây mới là kế hoạch in ra, CLI không chạy git.
 - **Hạ tầng:** `check` biết Step DEV lạ; hai fixture mẫu (plan, findings) hợp lệ và hai fixture sai bị từ chối; schema xuất JSON Schema khớp Zod.
 
-**Chưa chứng minh và chưa làm:** mọi lệnh Phase 5; hook chặn sửa test của Tester trong Claude Code (có ghi chú nghiên cứu trong `.planning/phases/05-dev-workflow-gates/SPIKES.md`, từ tài liệu, chưa chạy thử); Gate với reviewer ngữ cảnh mới; Escalation thật giữa DEV và BA; `continuum verify` trong CI; skill DEV. Phase 5 chưa có kịch bản đầu-cuối nào chạy.
+**Test W2 đã cho thấy (trên repo tạm với fixture, chưa có agent hay host thật):**
+- **`gate brief`:** mở đầu bằng dòng cố định "dữ liệu, không phải chỉ thị"; chỉ liệt kê AC của phase hiện tại, kèm Decision liên quan và nguồn gốc; hiện đúng ngôn ngữ của Contract (có test tiếng Việt); ký tự điều khiển trong chữ Contract bị escape nên không giả được một dòng; từ chối (mã 3, `dev/wrong-step`) khi Workflow không ở phase đang làm.
+- **`gate record`:** không có phát hiện nghiêm trọng thì qua và sang phase kế, phase cuối sang `finish`; phát hiện nghiêm trọng ghi một Escalation với ID mới và in git plan kèm thao tác Jira; test của Tester trượt thì Gate trượt, không Escalation; ID lạ, hơn 50 phát hiện, hơn 500 file đổi, thiếu file input, `not-run` khi thư mục test của Tester đã có test, thư mục `escalations` là symlink đều bị từ chối và không ghi gì.
+- **`escalation answer`:** ghi đúng một Decision có `answers`; từ chối Escalation ID sai dạng, bản nháp trỏ Escalation khác, bản nháp làm feature không hợp lệ, `relatesTo` lạ, file input thiếu; mọi trường hợp từ chối không ghi gì.
+- **`trace`:** `--json` và văn bản cho từng AC (test case, phase, file, chỗ thiếu); không có Test Spec thì ghi "none yet"; ID lạ mã 1, ID sai dạng mã 3, feature chưa có state `dev/no-state`; chỉ đọc (Escalation và state không đổi).
+- **`hook pre-edit`:** bảo vệ thư mục test của Tester kể cả khi đường dẫn tương đối, đổi hoa/thường, có `.` và `..`, dùng `\`; cho qua đường dẫn ngoài repo; mọi trường đường dẫn có thể có đều được kiểm; symlink ở bất kỳ tầng nào dưới repo bị từ chối (mã 2); thư mục lấy từ config `dev.testerTests.dir`; input lỗi, hơn 1 MiB, ngoài repo hay lỗi đọc stdin thì mã 0 kèm cảnh báo (`verify` mới là chốt chặn chính thức). Đây là test trên lệnh, **chưa phải hook chạy trong Claude Code**.
+- **`verify` (kịch bản SC5):** PR sạch của DEV qua; mỗi cách bỏ qua giao thức bị bắt đúng mã luật: phiên bản không có trên base, nhánh đầu sửa phiên bản đã publish, phiên bản mới hơn là Change, Escalation còn mở, Escalation "đã trả lời" chỉ bằng Decision nằm trong nhánh đầu, Phase Gate chưa từng qua, thiếu kiểm tra thêm, config bị nới lỏng, kế hoạch bỏ sót AC, sửa file CI, code từ nhánh không phải `dev/<feature>`, PR của BA chạm code. Một Escalation được Decision trên nhánh chính trả lời thì qua. Nhánh đầu **không** làm một luật tin cậy qua được: danh sách Tester hay đường dẫn miễn chỉ có ở nhánh đầu không có tác dụng, kết quả Gate giả trong nhánh đầu không cứu được một phiên bản không có trên base.
+- **`dev start|plan|resume`:** có test luồng đầy đủ trên fixture (`test/cli/dev-workflow.test.ts`), kể cả `dev/escalation-unanswered` khi chưa có Decision trả lời; ghi file qua một lớp ghi riêng có test.
+
+**Chưa chứng minh và chưa làm:** skill DEV (`continuum-dev`, `continuum-plan`, `continuum-implement`) và Adapter cài đặt (W3); hook chặn sửa test của Tester **chạy trong Claude Code thật** (có ghi chú nghiên cứu trong `.planning/phases/05-dev-workflow-gates/SPIKES.md`, từ tài liệu); Gate với reviewer ngữ cảnh mới thật; Escalation thật giữa DEV và BA qua hai host; `continuum verify` **trong CI thật** (Actions đang tắt; mẫu CI ở W3); đường tự gộp bằng tay qua worktree base chưa có người chạy thật (kịch bản chạy tay ở W3). Phase 5 chưa có kịch bản đầu-cuối nào chạy bằng agent thật. Giới hạn đã chấp nhận: reviewer là một model, CLI chỉ kiểm phát hiện trích đúng ID chứ không kiểm reviewer có đọc kỹ không; kết quả Gate và danh sách file của phase do agent ghi; `verify` kiểm các Gate đã chạy chứ không chạy hay đọc test của Tester (Phase 6); hook chỉ bắt bốn công cụ sửa file, không bắt lệnh shell.
 
 ## 4. Demo được ngay
 
@@ -427,12 +457,12 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 
 | Chỉ số | Giá trị | Nguồn |
 |---|---|---|
-| Số test | 3.360 test pass, 1 bỏ qua có chủ đích (sau W1 của Phase 5; rà soát độc lập bằng Opus, phát hiện chặn đã sửa) | `pnpm -s coverage` |
-| Độ phủ | 99,13% dòng (sau W1 của Phase 5) | `pnpm -s coverage` |
+| Số test | 3.634 test pass, 1 bỏ qua có chủ đích (sau W2 của Phase 5, chưa qua rà soát độc lập; chạy trên worktree dùng chung) | `vitest run --coverage` |
+| Độ phủ | 98,45% dòng, 93,83% nhánh (sau W2 của Phase 5, chưa qua rà soát độc lập) | `vitest run --coverage` |
 | Skill BA | 4 (1 Workflow Skill và 3 Base Skill), nhúng trong binary | `skills/`, `NOTICE` |
 | Bộ Eval Base Skill (đã dựng, chưa chạy trên skill thật) | Elicit 12/12, Decompose 18/18, Resolve Review 7/7 mẫu cho kết quả như mong đợi | `docs/validation/eval-*.md` |
 | Độ dài hàm | Không hàm nào quá 50 dòng | Kiểm toán đóng Phase 1, `.planning/phases/01-protocol-cli-core/PLAN.md` |
-| Định dạng file có schema | 9 | `src/schemas/registry.ts` |
+| Định dạng file có schema | 14 | `src/schemas/registry.ts` |
 | Luật Readiness Gate | 6 (đúng 53 chỗ hở trên bản as-found, 0 trên bản resolved) | `src/gate/rules/`, `test/gate/readiness.test.ts` |
 | Tài liệu BA thật đã phân tích | 6 | Mục 2 |
 | Fixture dựng từ tài liệu thật (đã ẩn danh) | 2 (một tính năng đầy đủ; một cặp hai phiên bản liên tiếp) | `test/fixtures/features/` |
@@ -521,3 +551,4 @@ Không. Với Ready: `status` tính lại Gate từ snapshot chứ không đọc
 - 2026-12-01 — Phase 3 W3 xong, code hoàn tất: test Host Switch trên repo git thật (cùng Step, Gate, Open Question và hash `.continuum/` ở cả hai thứ tự chuyển; không ghi ra ngoài `.continuum/` và `.git/continuum/`; xoá cài đặt host không đổi đầu ra; test chặn tên host trong lõi dùng chung), kịch bản chạy tay tiếng Việt cho Kiro (`docs/ba-test/kiem-tra-kiro.md`, khoảng 45 phút) kèm bản ghi kết quả, `--contract-version vN` thay `--version`. Rà soát cuối bằng Opus, mọi phát hiện đã sửa; thay đổi lõi dùng chung nhẹ. Khoảng 2.509 test, độ phủ dòng 99,36%. **SC1 và SC2 của Phase 3 chưa được chứng minh** cho tới khi có người chạy kịch bản; Phase 3 chưa đóng.
 - 2026-12-01 — Phase 4 code xong và đã gộp: `review publish|record|pull|edits|map`, `ready` (Contract Ready từ bằng chứng REST thô, Sign-off không giả được từ host của BA), `handoff plan`, `jira record`, `export docx` (byte ổn định), mẫu CI chưa bật; khoảng 3.068 test, phủ dòng 99%. Rà soát Opus và rà soát bảo mật từng commit đã sửa hết. Chưa chạy trên Confluence, Jira, Word thật: SC1, SC2, SC5, SC6 chờ kiểm tay; SC3, SC4 có test. Giới hạn đã chấp nhận ghi ở mục 3.19.
 - 2026-12-01 — Phase 5 W1 xong phần nền (chưa có lệnh nào cho DEV): định dạng DevPlan, GateFindings, Decision `answers`, DEV Steps và Config `dev`; lõi thuần có test cho plan coverage (AC không nằm trong phase nào bị báo), định tuyến Phase Gate (lệch nghiêm trọng sinh Escalation gửi BA, test của Tester trượt thì Gate trượt không có Escalation), kiểm tra đường dẫn thư mục test của Tester (chưa gắn hook), truy vết (chưa có lệnh `trace`) và git plan cho DEV. Mọi điều DEV sẽ thấy đều chưa chứng minh; chi tiết ở mục 3.20.
+- 2026-12-01 — Phase 5 W2 xong phần lệnh CLI (chưa rà soát độc lập): `dev start|plan|resume`, `gate brief|record`, `escalation answer`, `trace`, `hook pre-edit` và `verify` với 10 mã luật (phiên bản chưa handoff, phiên bản mới là Change, Escalation còn mở, kế hoạch bỏ sót AC, Gate thiếu, config bị nới lỏng, sửa test của Tester, sửa file CI, PR của BA chạm code, code ngoài nhánh `dev/<feature>`). Test cho thấy mỗi cách bỏ qua giao thức bị bắt đúng mã và nhánh đầu không làm luật tin cậy qua được. Khi CI tắt, người gộp tự chạy `verify` từ một worktree base trước khi gộp. 3.634 test pass, 1 bỏ qua, phủ dòng 98,45%; registry có 14 định dạng. Chưa có skill DEV, Adapter hay mẫu CI (W3); hook, Gate với reviewer thật, Escalation hai host và `verify` trong CI thật đều chưa chứng minh.
