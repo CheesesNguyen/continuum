@@ -25,7 +25,7 @@ Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 ### CLI
 
 - [x] **CLI-01**: `continuum` CLI performs every state transition and Gate check deterministically, with no LLM calls
-- [ ] **CLI-02**: `continuum verify` runs in CI and fails a PR that merges feature code without a Contract Ready version, with open Escalations, with failing Tester tests, with non-Tester edits to Tester tests, or with removed/loosened Continuum Gates
+- [ ] **CLI-02**: `continuum verify` runs in CI and fails a PR that merges feature code without a Contract Ready version, with open Escalations, with non-Tester edits to Tester tests, or with removed/loosened Continuum Gates; failing Tester tests are checked by the CI step that runs the repo's Tester test command, not by `verify` (which runs no tests)
 - [ ] **CLI-03**: CLI plans and checks every Confluence and Jira interaction; calls are made with the user's own token by the Host Agent's MCP server or by CI (no Continuum server; see ADR-0008)
 
 ### BA Workflow

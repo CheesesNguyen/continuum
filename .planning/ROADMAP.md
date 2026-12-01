@@ -13,7 +13,7 @@
 - [ ] **Phase 2: BA Workflow on Claude Code** - BA produces a Contract inside Claude Code (reference Adapter) without touching git
 - [ ] **Phase 3: Kiro Adapter & Host Switch** - Second host proves the shared core is host-agnostic before more is built on it
 - [ ] **Phase 4: Review, Sign-off & Handoff** - Confluence review loop, verified Sign-off, Contract Ready and Handoff with Jira mirror
-- [ ] **Phase 5: DEV Workflow & Gates** - Autonomous DEV Workflow with Gates, Escalations and the CI backstop
+- [ ] **Phase 5: DEV Workflow & Gates** - Autonomous DEV Workflow with Gates, Escalations and the CI backstop — *code complete; SC5–SC7 shown by tests, live SC1–SC4 waiting on the manual check*
 - [ ] **Phase 6: Tester Workflows** - Independent Test Design and Verify with Defect routing
 - [ ] **Phase 7: Codex, Antigravity & End-to-End** - Remaining Adapters and the V1 end-to-end scenario across host combinations
 
@@ -114,7 +114,7 @@
 | 2. BA Workflow on Claude Code | 0/? | Not started | - |
 | 3. Kiro Adapter & Host Switch | 0/? | Code complete; SC1 and SC2 not shown, waiting on the manual Kiro check | - |
 | 4. Review, Sign-off & Handoff | 0/? | Code complete and merged (about 3,068 tests, 99% line coverage); SC3 and SC4 shown by tests; SC1, SC2, SC5 and SC6 not shown, waiting on the manual check against a real Confluence, Jira and Word (`docs/ba-test/kiem-tra-review.md`) | - |
-| 5. DEV Workflow & Gates | 0/? | Not started | - |
+| 5. DEV Workflow & Gates | 21/21 tasks (on branch, not merged) | Code complete (3,768 tests, 98.44% line coverage); SC5, SC6 and SC7 shown by tests (SC7's eval clause not attempted, no Evals); live parts of SC1 to SC4 and SC5 by hand not shown, waiting on `docs/ba-test/kiem-tra-dev.md`; CI template inactive (Actions off) | - |
 | 6. Tester Workflows | 0/? | Not started | - |
 | 7. Codex, Antigravity & End-to-End | 0/? | Not started | - |
 
@@ -137,4 +137,4 @@
 
 ---
 *Roadmap created: 2026-05-29*
-*Last updated: 2026-11-25 — rewritten after host-agnostic pivot*
+*Last updated: 2026-12-01 — Phase 5 code complete (P5-21)*

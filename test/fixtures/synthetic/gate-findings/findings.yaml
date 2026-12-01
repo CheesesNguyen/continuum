@@ -1,0 +1,13 @@
+# Synthetic Phase Gate input (generic content, not from any BA document): the Tester tests passed,
+# the reviewer found one serious drift on an AC and one minor note on a Decision.
+testsPassed: true
+findings:
+  - kind: drift
+    severity: serious
+    relatesTo: [REQ-002.AC-01]
+    summary: A used reset link still works until it expires; the AC says it stops at once.
+    evidence: [src/reset/token.ts:42]
+  - kind: technical
+    severity: minor
+    relatesTo: [DEC-20261129-7f3a]
+    summary: The token check could share the expiry helper.

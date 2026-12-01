@@ -8,6 +8,7 @@ import { Contract } from "../schemas/contract.ts";
 import { ContractVersion } from "../schemas/contract-version.ts";
 import { Decision } from "../schemas/decision.ts";
 import { Defect } from "../schemas/defect.ts";
+import { DevPlan } from "../schemas/dev-plan.ts";
 import { Escalation } from "../schemas/escalation.ts";
 import { ReviewState } from "../schemas/review-state.ts";
 import { SignoffRecord } from "../schemas/signoff.ts";
@@ -19,6 +20,7 @@ import {
   contractPath,
   decisionsDir,
   defectsDir,
+  devPlanPath,
   escalationsDir,
   featureDir,
   featuresDir,
@@ -83,6 +85,8 @@ const FEATURE_FILES = {
   reviewState: { path: reviewStatePath, schema: ReviewState },
   /** `review/comments.yaml`, the comment ledger, written only by the CLI (Phase 4). */
   commentLedger: { path: commentLedgerPath, schema: CommentLedger },
+  /** `dev/plan.yaml`, the DEV plan, written only by the CLI (Phase 5). */
+  devPlan: { path: devPlanPath, schema: DevPlan },
 } as const satisfies Record<string, { path: FeaturePath; schema: z.ZodType }>;
 
 /** The listing of a folder without the file it hands over to a single-file loader. */

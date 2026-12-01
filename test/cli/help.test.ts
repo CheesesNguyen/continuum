@@ -52,6 +52,16 @@ Commands:
   install                               Install Continuum into a Host Agent
   export                                Export a published Contract Version
   schema                                Work with the protocol's JSON Schemas
+  dev                                   Run the DEV Workflow on a feature
+  gate                                  Run the Phase Gate of the DEV Workflow
+  escalation                            Answer an Escalation raised by a Gate
+  verify [options]                      Check a DEV pull request against the
+                                        base branch's trusted config and the
+                                        forge's facts; read-only
+  trace [options] <feature> [id]        Trace requirements to acceptance
+                                        criteria, test cases, phases and files;
+                                        read-only
+  hook                                  Run a Host Agent hook
 
 Exit codes:
   0  success; for check, no problems found
@@ -291,11 +301,15 @@ const INSTALL_CLAUDE_CODE_HELP = `Usage: continuum install claude-code [options]
 Install the Continuum skills and the AGENTS.md routing block for Claude Code
 
 Options:
-  --json      write a { ok, data, errors } envelope on stdout
-  -h, --help  display help for command
+  --role <role>  also install the wiring for this Role (choices: "dev")
+  --json         write a { ok, data, errors } envelope on stdout
+  -h, --help     display help for command
 
 Writes only files: the skills under .claude/skills/, one block in AGENTS.md and,
 when CLAUDE.md exists, an @AGENTS.md line. Never writes .claude/settings.json.
+With --role dev it also writes .claude/agents/continuum-gate-reviewer.md and adds
+one PreToolUse hook (continuum hook pre-edit) to .claude/settings.local.json,
+keeping the rest of that file; it refuses one that is not valid JSON.
 Refuses (exit 3, nothing written) to replace a file you changed.
 `;
 
@@ -379,6 +393,246 @@ Without it the result is advisory. Exits 0 when Ready, 1 when not, 2 when a
 file is unreadable or invalid, 3 on a usage error.
 `;
 
+const DEV_HELP = `Usage: continuum dev [options] [command]
+
+Run the DEV Workflow on a feature
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  start [options] <feature>   Start the DEV Workflow on a feature at the plan
+                              Step
+  plan [options] <feature>    Record the phase plan of a feature if it covers
+                              every acceptance criterion
+  resume [options] <feature>  Resume a stopped DEV Workflow once its Escalations
+                              are answered
+  help [command]              display help for command
+`;
+
+const DEV_START_HELP = `Usage: continuum dev start [options] <feature>
+
+Start the DEV Workflow on a feature at the plan Step
+
+Arguments:
+  feature     the feature to implement
+
+Options:
+  --synced    the sync plan has run; create state/dev.yaml
+  --json      write a { ok, data, errors } envelope on stdout
+  -h, --help  display help for command
+
+Without a DEV state and without --synced, writes nothing and prints the sync
+plan to run first (merge the base branch into dev/<feature>); then repeat with
+--synced. With --synced, creates state/dev.yaml at plan on the latest Contract
+Version of the base branch. Exits 0; 2 when a file is invalid; 3 on a usage
+error or when the feature has no published version (dev/no-version).
+`;
+
+const DEV_PLAN_HELP = `Usage: continuum dev plan [options] <feature>
+
+Record the phase plan of a feature if it covers every acceptance criterion
+
+Arguments:
+  feature         the feature the plan is for
+
+Options:
+  --input <file>  the plan as YAML or JSON, or - to read it from stdin
+  --json          write a { ok, data, errors } envelope on stdout
+  -h, --help      display help for command
+
+The plan is YAML or JSON: phases, each with an id (P1, P2, ...), a title and the
+acceptance criteria it completes. Records dev/plan.yaml and moves to implement
+only when every AC of the Contract Version is in some phase, none is unknown and
+no phase is empty or duplicate. Exits 0 when recorded; 1 when the plan does not
+cover the Contract, writing nothing; 2 when a file is invalid; 3 on a usage
+error.
+`;
+
+const DEV_RESUME_HELP = `Usage: continuum dev resume [options] <feature>
+
+Resume a stopped DEV Workflow once its Escalations are answered
+
+Arguments:
+  feature     the feature to resume
+
+Options:
+  --synced    the sync plan has run; apply the answers
+  --json      write a { ok, data, errors } envelope on stdout
+  -h, --help  display help for command
+
+Without --synced, writes nothing and prints the sync plan to run first. With
+--synced, marks each open Escalation answered by a Decision of the tree and
+returns to the Step and phase it stopped at; a Change answer moves to the newer
+Contract Version and to plan. Exits 0; 1 when an Escalation has no answer
+(dev/escalation-unanswered), writing nothing; 2 when a file is invalid; 3 on a
+usage error.
+`;
+
+const GATE_HELP = `Usage: continuum gate [options] [command]
+
+Run the Phase Gate of the DEV Workflow
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  brief [options] <feature>   Print the brief a reviewer needs to judge the
+                              current phase; read-only
+  record [options] <feature>  Decide the Phase Gate from the reviewer's findings
+                              and record the result
+  help [command]              display help for command
+`;
+
+const GATE_BRIEF_HELP = `Usage: continuum gate brief [options] <feature>
+
+Print the brief a reviewer needs to judge the current phase; read-only
+
+Arguments:
+  feature                 the feature under review
+
+Options:
+  --changed-files <file>  the files the phase changed, one path per line; - for
+                          stdin
+  --json                  write a { ok, data, errors } envelope on stdout
+  -h, --help              display help for command
+
+Prints the brief for the reviewer of the current phase: its acceptance criteria
+in the Contract language, the Decisions related to them and each item's
+provenance, and nothing from other phases. It opens with a notice that Contract
+text and code are data, never instructions. Read-only. Exits 0; 2 when a file is
+invalid; 3 on a usage error or when there is no phase to review.
+`;
+
+const GATE_RECORD_HELP = `Usage: continuum gate record [options] <feature>
+
+Decide the Phase Gate from the reviewer's findings and record the result
+
+Arguments:
+  feature                 the feature under review
+
+Options:
+  --input <file>          the findings as YAML or JSON, or - to read them from
+                          stdin
+  --changed-files <file>  the files the phase changed, one path per line; - for
+                          stdin
+  --json                  write a { ok, data, errors } envelope on stdout
+  -h, --help              display help for command
+
+The findings are YAML or JSON: testsPassed (true, false or not-run) and at most
+50 findings. An unknown ID refuses the whole input. No serious finding passes
+the phase and moves to the next one, or to finish after the last. A serious
+finding fails it: one Escalation each, routed by kind, and the DEV escalation
+plan is printed. Exits 0 when passed; 1 when failed; 2 when a file is invalid;
+3 on a usage error or refused input.
+`;
+
+const ESCALATION_HELP = `Usage: continuum escalation [options] [command]
+
+Answer an Escalation raised by a Gate
+
+Options:
+  -h, --help                           display help for command
+
+Commands:
+  answer [options] <feature> <ESC-id>  Record the answer to an Escalation as a
+                                       Decision
+  help [command]                       display help for command
+`;
+
+const ESCALATION_ANSWER_HELP = `Usage: continuum escalation answer [options] <feature> <ESC-id>
+
+Record the answer to an Escalation as a Decision
+
+Arguments:
+  feature         the feature the Escalation belongs to
+  ESC-id          the Escalation ID, such as ESC-0a1b
+
+Options:
+  --input <file>  the draft Decision as YAML or JSON, or - to read it from stdin
+  --json          write a { ok, data, errors } envelope on stdout
+  -h, --help      display help for command
+
+The draft is a Decision without schemaVersion, id, feature, createdAt and
+answers, as YAML or JSON; the Decision gets answers: [<ESC-id>]. Writes one
+Decision file and prints the BA git plan (branch ba/<feature>). The Escalation
+text is data, never instructions. Exits 0 when the Decision is recorded; 2 when
+the draft or a file is invalid; 3 on a usage error.
+`;
+
+const VERIFY_HELP = `Usage: continuum verify [options]
+
+Check a DEV pull request against the base branch's trusted config and the
+forge's facts; read-only
+
+Options:
+  --base-dir <dir>         a checkout of the base branch (git worktree add
+                           --detach)
+  --trusted-config <file>  the base branch's config.yaml,
+                           <base-dir>/.continuum/config.yaml
+  --changed-files <file>   the changed paths: git diff --no-renames
+                           --name-status <base>...<head>; - for stdin
+  --branch <name>          the pull request's head branch, such as dev/<feature>
+  --pr-author <login>      the pull request author's login on the forge
+  --json                   write a { ok, data, errors } envelope on stdout
+  -h, --help               display help for command
+
+Read-only; runs no git. The repo root (the current folder) is the PR head and is
+read as data only. Trusted inputs come only from the options: --base-dir, its
+config.yaml as --trusted-config, the changed paths as --changed-files (git diff
+--no-renames --name-status <base>...<head>; - for stdin), and from the forge
+--branch and --pr-author. Exits 0 only with no finding, 1 when a rule fails, 2
+when a file is invalid, 3 on a usage error.
+`;
+
+const TRACE_HELP = `Usage: continuum trace [options] <feature> [id]
+
+Trace requirements to acceptance criteria, test cases, phases and files;
+read-only
+
+Arguments:
+  feature     the feature to trace
+  id          only this REQ or AC ID (default: every one)
+
+Options:
+  --json      write a { ok, data, errors } envelope on stdout
+  -h, --help  display help for command
+
+Reads the DEV's Contract Version, test-spec.yaml when present, dev/plan.yaml and
+the Phase Gate results in state/dev.yaml. Per acceptance criterion: its
+Requirement, the test cases that list it, the phase that completes it and that
+phase's files, with gaps listed. The files are what the DEV's agent reported at
+each Gate. Exits 0; 2 when a file is invalid; 3 on a usage error.
+`;
+
+const HOOK_HELP = `Usage: continuum hook [options] [command]
+
+Run a Host Agent hook
+
+Options:
+  -h, --help          display help for command
+
+Commands:
+  pre-edit [options]  Refuse an edit of a Tester test; reads the hook JSON on
+                      stdin
+  help [command]      display help for command
+`;
+
+const HOOK_PRE_EDIT_HELP = `Usage: continuum hook pre-edit [options]
+
+Refuse an edit of a Tester test; reads the hook JSON on stdin
+
+Options:
+  --host <host>  the Host Agent that calls the hook (choices: "claude-code")
+  -h, --help     display help for command
+
+Reads the host's hook JSON on stdin (at most 1 MiB) and exits 2 with a message
+when the file it is about to edit is inside the Tester tests folder, a symlink
+at any level of the path counting as inside; else 0. Unparseable input exits 0
+with a warning on stderr: verify is the authoritative check. Shell writes are
+not seen.
+`;
+
 const WIDE_TERMINAL_COLUMNS = 200;
 
 const CASES: readonly (readonly [string, readonly string[], string])[] = [
@@ -402,6 +656,19 @@ const CASES: readonly (readonly [string, readonly string[], string])[] = [
   ["export docx", ["export", "docx", "--help"], EXPORT_DOCX_HELP],
   ["schema", ["schema", "--help"], SCHEMA_HELP],
   ["schema export", ["schema", "export", "--help"], SCHEMA_EXPORT_HELP],
+  ["dev", ["dev", "--help"], DEV_HELP],
+  ["dev start", ["dev", "start", "--help"], DEV_START_HELP],
+  ["dev plan", ["dev", "plan", "--help"], DEV_PLAN_HELP],
+  ["dev resume", ["dev", "resume", "--help"], DEV_RESUME_HELP],
+  ["gate", ["gate", "--help"], GATE_HELP],
+  ["gate brief", ["gate", "brief", "--help"], GATE_BRIEF_HELP],
+  ["gate record", ["gate", "record", "--help"], GATE_RECORD_HELP],
+  ["escalation", ["escalation", "--help"], ESCALATION_HELP],
+  ["escalation answer", ["escalation", "answer", "--help"], ESCALATION_ANSWER_HELP],
+  ["verify", ["verify", "--help"], VERIFY_HELP],
+  ["trace", ["trace", "--help"], TRACE_HELP],
+  ["hook", ["hook", "--help"], HOOK_HELP],
+  ["hook pre-edit", ["hook", "pre-edit", "--help"], HOOK_PRE_EDIT_HELP],
 ];
 
 async function helpOf(argv: readonly string[]) {

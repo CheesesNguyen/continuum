@@ -1,0 +1,13 @@
+# Synthetic invalid DEV plan: a bad phase ID, an AC ID without its Requirement, an empty title
+# and an unknown key. Each must be rejected.
+schemaVersion: 1
+feature: password-reset
+contractVersion: v2
+phases:
+  - id: phase-1
+    title: Request a reset link
+    acs: [AC-01]
+  - id: P2
+    title: " "
+    acs: [REQ-002.AC-01]
+    owner: dev-team

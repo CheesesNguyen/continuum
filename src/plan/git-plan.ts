@@ -1,3 +1,4 @@
+import type { EscalationId, Role } from "../schemas/common.ts";
 import type { ContractVersion } from "../schemas/contract-version.ts";
 import type { Decision } from "../schemas/decision.ts";
 import type {
@@ -9,6 +10,7 @@ import type {
   SyncPlan,
 } from "../schemas/git-plan.ts";
 import { SAFE_ARGUMENT_SOURCE } from "../schemas/git-plan.ts";
+import type { HandoffStep } from "../schemas/handoff-plan.ts";
 import type { OpenCounts } from "./pr-body.ts";
 import { prBody } from "./pr-body.ts";
 
@@ -27,6 +29,7 @@ export const GH_CREDENTIAL_HELPER = "credential.helper=!gh auth git-credential";
 
 const SAFE_ARGUMENT = new RegExp(SAFE_ARGUMENT_SOURCE);
 const BRANCH_PREFIX = "ba/";
+const DEV_BRANCH_PREFIX = "dev/";
 const REMOTE = "origin";
 const REMOTE_HEAD = "origin/HEAD";
 /**
@@ -65,7 +68,7 @@ export function isDerivedArgumentSafe(value: string): boolean {
 }
 
 /** Every argv element of `plan` that fails the test, sorted, each once. */
-export function unsafeArguments(plan: GitPlan): string[] {
+export function unsafeArguments(plan: { readonly steps: readonly GitPlanStep[] }): string[] {
   const elements = plan.steps.flatMap((step) => [
     ...step.argv,
     ...(step.skipIf ?? []),
@@ -75,28 +78,42 @@ export function unsafeArguments(plan: GitPlan): string[] {
 }
 
 const branchOf = (feature: string): string => `${BRANCH_PREFIX}${feature}`;
+const devBranchOf = (feature: string): string => `${DEV_BRANCH_PREFIX}${feature}`;
+
+/** Fetch, switch or create `branch` from the default branch, then merge the default branch. */
+function syncSteps(branch: string): GitPlanStep[] {
+  return [
+    { id: "fetch", argv: [...WITH_GH_CREDENTIALS, "fetch", REMOTE] },
+    {
+      id: "branch",
+      argv: ["git", "switch", branch],
+      // --no-track: no upstream, so nothing is written to `.git/config`, which a Host Agent's
+      // sandbox denies (D31). Push names its remote and branch, so it needs no upstream.
+      ifFails: ["git", "switch", "-c", branch, "--no-track", REMOTE_HEAD],
+    },
+    // Never --ff-only: it fails once the branches diverge; a conflict stops the plan.
+    { id: "merge", argv: ["git", "merge", "--no-edit", REMOTE_HEAD] },
+  ];
+}
 
 /** BA-02's pull: fetch, switch or create the BA branch, then merge the default branch. */
 export function buildSyncPlan(feature: string): SyncPlan {
   const branch = branchOf(feature);
-  return {
-    schemaVersion: 1,
-    kind: "sync",
-    feature,
-    branch,
-    steps: [
-      { id: "fetch", argv: [...WITH_GH_CREDENTIALS, "fetch", REMOTE] },
-      {
-        id: "branch",
-        argv: ["git", "switch", branch],
-        // --no-track: no upstream, so nothing is written to `.git/config`, which a Host Agent's
-        // sandbox denies (D31). Push names its remote and branch, so it needs no upstream.
-        ifFails: ["git", "switch", "-c", branch, "--no-track", REMOTE_HEAD],
-      },
-      // Never --ff-only: it fails once the branches diverge; a conflict stops the plan.
-      { id: "merge", argv: ["git", "merge", "--no-edit", REMOTE_HEAD] },
-    ],
-  };
+  return { schemaVersion: 1, kind: "sync", feature, branch, steps: syncSteps(branch) };
+}
+
+/** The DEV's pull (`dev start`, `dev resume`): the same steps on `dev/<feature>`. */
+export interface DevSyncPlan {
+  readonly schemaVersion: 1;
+  readonly kind: "dev-sync";
+  readonly feature: string;
+  readonly branch: string;
+  readonly steps: readonly GitPlanStep[];
+}
+
+export function buildDevSyncPlan(feature: string): DevSyncPlan {
+  const branch = devBranchOf(feature);
+  return { schemaVersion: 1, kind: "dev-sync", feature, branch, steps: syncSteps(branch) };
 }
 
 /**
@@ -208,6 +225,195 @@ export function buildPublishPlan(
   return unsafe.length === 0 ? plan : { unsafe };
 }
 
+const FEATURE_FILE = (feature: string): RegExp =>
+  new RegExp(`^\\.continuum/features/${feature.replace(/[^A-Za-z0-9-]/g, "")}/[A-Za-z0-9._/-]+$`);
+
+/** Only files inside this feature's folder, never the work folder, never a `..` segment. */
+function isFeatureFile(feature: string, file: string): boolean {
+  return (
+    FEATURE_FILE(feature).test(file) &&
+    !file.startsWith(WORK_PREFIX) &&
+    !file.split("/").includes("..") &&
+    isDerivedArgumentSafe(file)
+  );
+}
+
+/** An Escalation the DEV just raised: its file and the Role it is routed to. */
+export interface RaisedEscalation {
+  readonly id: EscalationId;
+  readonly ownerRole: Role;
+  /** Repo-relative path of `escalations/ESC-….yaml`. */
+  readonly file: string;
+}
+
+export interface DevEscalationPlanInput {
+  readonly feature: string;
+  readonly escalations: readonly RaisedEscalation[];
+  /** The feature's `.continuum/` files to commit: the Escalations and `state/dev.yaml`. */
+  readonly files: readonly string[];
+  /** The git dir, relative to the repo root with `/` separators. */
+  readonly gitDir: string;
+}
+
+type JiraUpsert = Extract<HandoffStep, { op: "jira.issue.upsert" }>;
+
+/**
+ * Commit the Escalation and the state on `dev/<feature>`, push, then mirror each Escalation to
+ * Jira (`ifFails: continue`: Jira only mirrors, it never blocks the DEV).
+ */
+export interface DevEscalationPlan {
+  readonly schemaVersion: 1;
+  readonly kind: "dev-escalation";
+  readonly feature: string;
+  readonly branch: string;
+  readonly files: readonly string[];
+  readonly messageFiles: { readonly commit: MessageFileText };
+  readonly steps: readonly GitPlanStep[];
+  /** Carried out by the DEV's own Atlassian MCP after the push; abstract ops, no free text. */
+  readonly ops: readonly JiraUpsert[];
+}
+
+interface MessageFileText {
+  readonly path: string;
+  readonly text: string;
+  readonly written: true;
+}
+
+function escalationOp(e: RaisedEscalation): JiraUpsert {
+  return {
+    id: `escalation-${e.id.toLowerCase()}`,
+    op: "jira.issue.upsert",
+    args: { recordKind: "escalation", recordId: e.id, file: e.file, ownerRole: e.ownerRole },
+    ifFails: "continue",
+  };
+}
+
+function unsafeOf(derived: readonly string[], plan: { steps: readonly GitPlanStep[] }): string[] {
+  return [
+    ...new Set([...unsafeArguments(plan), ...derived.filter((v) => !isDerivedArgumentSafe(v))]),
+  ].sort();
+}
+
+/** The DEV escalation plan, or the values that failed the character or path test. */
+export function buildDevEscalationPlan(
+  input: DevEscalationPlanInput,
+): DevEscalationPlan | { readonly unsafe: readonly string[] } {
+  const { feature } = input;
+  const branch = devBranchOf(feature);
+  const files = [...new Set(input.files)].sort();
+  const outside = files.filter((file) => !isFeatureFile(feature, file));
+  const raised = [...input.escalations].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const outsideRecords = raised.map((e) => e.file).filter((file) => !isFeatureFile(feature, file));
+  const path = messageFilePaths(input.gitDir).commit;
+  const ids = raised.map((e) => e.id).join(", ");
+  const steps: GitPlanStep[] = [
+    { id: "branch", argv: ["git", "switch", branch], ifFails: ["git", "switch", "-c", branch] },
+    { id: "stage", argv: ["git", "add", "--", ...files] },
+    {
+      id: "commit",
+      skipIf: ["git", "diff", "--cached", "--quiet"],
+      argv: ["git", "commit", "-F", path],
+    },
+    { id: "push", argv: [...WITH_GH_CREDENTIALS, "push", REMOTE, branch] },
+  ];
+  const unsafe = [
+    ...new Set([
+      ...outside,
+      ...outsideRecords,
+      ...unsafeOf([branch, path, ...raised.map((e) => e.id)], { steps }),
+    ]),
+  ].sort();
+  if (unsafe.length > 0) return { unsafe };
+  return {
+    schemaVersion: 1,
+    kind: "dev-escalation",
+    feature,
+    branch,
+    files,
+    messageFiles: {
+      commit: {
+        path,
+        text: `docs: escalate ${feature} (${ids})\n`,
+        written: true,
+      },
+    },
+    steps,
+    ops: raised.map((e) => escalationOp(e)),
+  };
+}
+
+export interface EscalationAnswerPlanInput {
+  readonly feature: string;
+  /** The Escalations the new Decision answers. */
+  readonly answers: readonly EscalationId[];
+  /** The feature's `.continuum/` files to commit: the Decision. */
+  readonly files: readonly string[];
+  readonly gitDir: string;
+}
+
+/** The BA's answer, as a pull request from `ba/<feature>` like a publish (no new version needed). */
+export interface EscalationAnswerPlan {
+  readonly schemaVersion: 1;
+  readonly kind: "escalation-answer";
+  readonly feature: string;
+  readonly branch: string;
+  readonly answers: readonly EscalationId[];
+  readonly files: readonly string[];
+  readonly messageFiles: {
+    readonly commit: MessageFileText;
+    readonly pullRequest: MessageFileText;
+  };
+  readonly steps: readonly GitPlanStep[];
+}
+
+function answerBody(feature: string, answers: readonly EscalationId[]): string {
+  return [
+    `Answers ${answers.length === 1 ? "an Escalation" : "Escalations"} raised on \`dev/${feature}\`.`,
+    "",
+    ...answers.map((id) => `- ${id}`),
+    "",
+    "This pull request holds a Decision only. The DEV resumes with `continuum dev resume` once it is merged.",
+    "",
+  ].join("\n");
+}
+
+/** The BA escalation-answer plan, or the values that failed the character or path test. */
+export function buildEscalationAnswerPlan(
+  input: EscalationAnswerPlanInput,
+): EscalationAnswerPlan | { readonly unsafe: readonly string[] } {
+  const { feature } = input;
+  const branch = branchOf(feature);
+  const paths = messageFilePaths(input.gitDir);
+  const files = [...new Set(input.files)].sort();
+  const answers = [...new Set(input.answers)].sort();
+  const title = `${feature}/escalation-answer`;
+  const steps = publishSteps(branch, title, files, paths);
+  const unsafe = [
+    ...new Set([
+      ...files.filter((file) => !isFeatureFile(feature, file)),
+      ...unsafeOf([branch, title, paths.commit, paths.body, ...answers], { steps }),
+    ]),
+  ].sort();
+  if (unsafe.length > 0) return { unsafe };
+  return {
+    schemaVersion: 1,
+    kind: "escalation-answer",
+    feature,
+    branch,
+    answers,
+    files,
+    messageFiles: {
+      commit: {
+        path: paths.commit,
+        text: `docs: answer ${answers.join(", ")} on ${feature}\n`,
+        written: true,
+      },
+      pullRequest: { path: paths.body, text: answerBody(feature, answers), written: true },
+    },
+    steps,
+  };
+}
+
 const shellWord = (value: string): string => (SAFE_ARGUMENT.test(value) ? value : `'${value}'`);
 const commandText = (argv: readonly string[]): string => argv.map(shellWord).join(" ");
 
@@ -217,13 +423,16 @@ function stepText(step: GitPlanStep): string {
   return `  ${step.id}: ${commandText(step.argv)}${skip}${fallback}\n`;
 }
 
+type AnyPlan = GitPlan | DevSyncPlan | DevEscalationPlan | EscalationAnswerPlan;
+
+function opText(op: JiraUpsert): string {
+  return `  jira: ${op.op} ${op.args.recordId} (owner ${op.args.ownerRole}, file ${op.args.file})\n`;
+}
+
 /** The plan as text for a person: message files to write first, then one line per step. */
-export function planText(plan: GitPlan): string {
-  const writes =
-    plan.kind === "publish"
-      ? [plan.messageFiles.commit, plan.messageFiles.pullRequest].map(
-          (f) => `  written by continuum: ${f.path}\n`,
-        )
-      : [];
-  return [...writes, ...plan.steps.map(stepText)].join("");
+export function planText(plan: AnyPlan): string {
+  const messages = "messageFiles" in plan ? Object.values(plan.messageFiles) : [];
+  const writes = messages.map((f) => `  written by continuum: ${f.path}\n`);
+  const ops = "ops" in plan ? plan.ops.map(opText) : [];
+  return [...writes, ...plan.steps.map(stepText), ...ops].join("");
 }

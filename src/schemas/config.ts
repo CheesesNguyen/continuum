@@ -1,12 +1,16 @@
 import { z } from "zod";
-import { Language, NonEmptyText, ReviewerId, Role, SchemaVersion } from "./common.ts";
+import { Language, NonEmptyText, RepoPath, ReviewerId, Role, SchemaVersion } from "./common.ts";
 
 // `.continuum/config.yaml`: repo-wide settings. Kept minimal on purpose. Phase 4 adds, all
 // optional, the Review Surface (`review`), Required Reviewers, the tie-breaker and `jira`.
+// Phase 5 adds, all optional, the DEV Slots and `dev` (Tester tests, added Gates, exempt paths).
 
 /** The Slots of the BA Workflow that a team may bind to another skill (F2). */
 export const SLOT_NAMES = ["elicit", "decompose", "resolve-review"] as const;
 export type SlotName = (typeof SLOT_NAMES)[number];
+/** The Slots of the DEV Workflow that a team may bind to another skill (Phase 5, Q10). */
+export const DEV_SLOT_NAMES = ["plan", "implement"] as const;
+export type DevSlotName = (typeof DEV_SLOT_NAMES)[number];
 
 const SLOT_BINDING_MAX_LENGTH = 64;
 
@@ -23,6 +27,8 @@ export const SlotBindings = z.strictObject({
   elicit: SlotBinding.optional(),
   decompose: SlotBinding.optional(),
   "resolve-review": SlotBinding.optional(),
+  plan: SlotBinding.optional(),
+  implement: SlotBinding.optional(),
 });
 export type SlotBindings = z.infer<typeof SlotBindings>;
 
@@ -55,6 +61,37 @@ export const JiraConfig = z.strictObject({
   readyTransition: NonEmptyText,
 });
 
+/** Where Tester tests live when `dev.testerTests.dir` is not set. */
+export const DEFAULT_TESTER_TESTS_DIR = "tests/continuum/";
+const MAX_TESTERS = 50;
+const MAX_EXTRA_CHECKS = 10;
+const MAX_EXEMPT_PATHS = 50;
+
+/** A GitHub login: letters, digits and single hyphens, at most 39 characters. */
+export const GitHubLogin = z.string().regex(/^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/, {
+  error: "must be a GitHub login such as minh-le",
+});
+
+/** The protected Tester tests folder and who may change it (DEV-04). */
+export const TesterTestsConfig = z.strictObject({
+  /** Repo-relative folder; default `tests/continuum/`. */
+  dir: RepoPath.optional(),
+  /** GitHub logins of the Testers; a PR by anyone else may not change the folder. */
+  testers: z.array(GitHubLogin).max(MAX_TESTERS),
+});
+
+/** DEV Workflow settings. Config may add Gates, never remove Continuum's own (EXT-03). */
+export const DevConfig = z.strictObject({
+  testerTests: TesterTestsConfig.optional(),
+  /** The optional human Plan-approval Gate; off when absent. */
+  planApproval: z.boolean().optional(),
+  /** An organisation's checks (skill names), run and recorded at each Phase Gate. */
+  extraChecks: z.array(SlotBinding).max(MAX_EXTRA_CHECKS).optional(),
+  /** Path prefixes a PR may change outside `dev/<feature>`, such as `docs/`. */
+  exemptPaths: z.array(RepoPath).max(MAX_EXEMPT_PATHS).optional(),
+});
+export type DevConfig = z.infer<typeof DevConfig>;
+
 export const Config = z
   .strictObject({
     schemaVersion: SchemaVersion,
@@ -67,6 +104,8 @@ export const Config = z
     /** The `id` of the reviewer whose Decision settles a `reviewer-conflict`. */
     tieBreaker: ReviewerId.optional(),
     jira: JiraConfig.optional(),
+    /** DEV Workflow settings (Phase 5). */
+    dev: DevConfig.optional(),
   })
   .check((context) => {
     const { review, requiredReviewers = [], tieBreaker } = context.value;

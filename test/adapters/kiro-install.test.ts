@@ -27,7 +27,10 @@ describe("kiro planInstall", () => {
     expect(result.skills.map((s) => s.dir)).toEqual([
       ".kiro/skills/continuum-ba",
       ".kiro/skills/continuum-decompose",
+      ".kiro/skills/continuum-dev",
       ".kiro/skills/continuum-elicit",
+      ".kiro/skills/continuum-implement",
+      ".kiro/skills/continuum-plan",
       ".kiro/skills/continuum-resolve-review",
     ]);
     expect("pointer" in result).toBe(false);

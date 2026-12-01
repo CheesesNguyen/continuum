@@ -28,8 +28,10 @@ const KEBAB_NAMES = [
   "contract-version",
   "review-state",
   "comment-ledger",
+  "dev-plan",
   "config",
   "git-plan",
+  "gate-findings",
 ];
 
 describe("continuum schema export", () => {

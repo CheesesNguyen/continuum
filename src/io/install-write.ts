@@ -20,6 +20,7 @@ import {
 const AGENTS_FILE = "AGENTS.md";
 const NEWLINE = "\n";
 const REFUSAL_REASON = "changed by hand, not written by Continuum, or malformed markers";
+const SETTINGS_REASON = "or a settings file that is not a valid JSON object";
 /** Invalid UTF-8 in a file we would rewrite is a refusal, not a silent U+FFFD. */
 const DECODER = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
@@ -40,11 +41,21 @@ export interface InstallPointer {
   readonly line: string;
 }
 
+/** An edit of a file Continuum shares with the user (`""` when absent); undefined refuses it. */
+export interface InstallEdit {
+  readonly path: string;
+  readonly edit: (text: string) => string | undefined;
+}
+
 export interface InstallWrites {
   readonly skills: readonly InstallSkill[];
   readonly agentsBlock: string;
   /** Absent: no pointer file is read, checked or written. */
   readonly pointer?: InstallPointer;
+  /** Whole files with no manifest: written when absent, refused when a different file is there. */
+  readonly files?: readonly InstallFile[];
+  /** Absent: no settings file is read, checked or written (P5-17, `--role dev`). */
+  readonly settings?: InstallEdit;
 }
 
 export type InstallOutcome =
@@ -209,7 +220,9 @@ async function checkText(
 function targetPaths(input: InstallWrites): string[] {
   const skillPaths = input.skills.flatMap((s) => [...s.files.map((f) => f.path), s.manifest.path]);
   const pointerPaths = input.pointer === undefined ? [] : [input.pointer.path];
-  return [...skillPaths, AGENTS_FILE, ...pointerPaths];
+  const filePaths = (input.files ?? []).map((file) => file.path);
+  const settingsPaths = input.settings === undefined ? [] : [input.settings.path];
+  return [...skillPaths, AGENTS_FILE, ...pointerPaths, ...filePaths, ...settingsPaths];
 }
 
 /** A repo-relative `/` path that stays under `root`: no absolute, empty, `.` or `..` segment. */
@@ -247,12 +260,24 @@ async function writeAll(root: string, actions: readonly Action[]): Promise<void>
 async function check(root: string, input: InstallWrites): Promise<Checked> {
   const skills = await Promise.all(input.skills.map((skill) => checkSkill(root, skill)));
   const agents = await checkText(root, AGENTS_FILE, (t) => withBlock(t, input.agentsBlock), true);
-  const { pointer } = input;
+  const { pointer, settings } = input;
   const pointed =
     pointer === undefined
       ? NOTHING
       : await checkText(root, pointer.path, (t) => withImport(t, pointer.line), false);
-  return merge([...skills, agents, pointed]);
+  const files = await Promise.all(
+    (input.files ?? []).map((file) => checkOwned(root, file, undefined)),
+  );
+  const set =
+    settings === undefined ? NOTHING : await checkText(root, settings.path, settings.edit, true);
+  return merge([...skills, agents, pointed, ...files, set]);
+}
+
+function refusalReason(input: InstallWrites, blocked: readonly string[]): string {
+  const path = input.settings?.path;
+  return path !== undefined && blocked.includes(path)
+    ? `${REFUSAL_REASON}, ${SETTINGS_REASON}`
+    : REFUSAL_REASON;
 }
 
 /**
@@ -270,7 +295,7 @@ export async function applyInstall(root: string, input: InstallWrites): Promise<
   const checked = await check(root, input);
   if (checked.blocked.length > 0) {
     const files = [...checked.blocked].sort(compareText);
-    return { kind: "user-content", files, reason: REFUSAL_REASON };
+    return { kind: "user-content", files, reason: refusalReason(input, files) };
   }
   try {
     await writeAll(root, checked.actions);

@@ -1,0 +1,9 @@
+# Synthetic invalid Phase Gate input: an unknown test result, an unknown kind, a finding that
+# cites nothing, and evidence with no line. Each must be rejected.
+testsPassed: maybe
+findings:
+  - kind: style
+    severity: serious
+    relatesTo: []
+    summary: Something is off.
+    evidence: [src/reset/token.ts]

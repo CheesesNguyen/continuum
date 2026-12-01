@@ -1,0 +1,26 @@
+schemaVersion: 1
+feature: booking-cancel
+contractVersion: v1
+cases:
+  - id: TC-001
+    acs: [REQ-001.AC-01]
+    kind: happy
+    title: A booking that starts in two days is cancelled and refunded in full
+    steps:
+      - Cancel a booking that starts in 48 hours
+    expected:
+      - The booking is cancelled
+      - The refund is the whole price
+    automated: true
+    provenance: confirmed
+  - id: TC-002
+    acs: [REQ-001.AC-02]
+    kind: boundary
+    title: A booking that starts in exactly 24 hours cannot be cancelled
+    steps:
+      - Cancel a booking that starts in exactly 24 hours
+    expected:
+      - The booking stays confirmed
+      - MSG-001 is shown
+    automated: false
+    provenance: confirmed

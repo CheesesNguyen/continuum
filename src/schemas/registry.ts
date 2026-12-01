@@ -5,7 +5,9 @@ import { CommentLedger } from "./comment-ledger.ts";
 import { ContractVersion } from "./contract-version.ts";
 import { Decision } from "./decision.ts";
 import { Defect } from "./defect.ts";
+import { DevPlan } from "./dev-plan.ts";
 import { Escalation } from "./escalation.ts";
+import { GateFindings } from "./gate-findings.ts";
 import { GitPlan } from "./git-plan.ts";
 import { ReviewState } from "./review-state.ts";
 import { SignoffRecord } from "./signoff.ts";
@@ -46,10 +48,16 @@ export const SCHEMA_REGISTRY: readonly SchemaEntry[] = Object.freeze([
     CommentLedger,
     "review/comments.yaml: every review comment on the page and how it was resolved",
   ),
+  entry("DevPlan", DevPlan, "dev/plan.yaml: the DEV's phases and the ACs each one completes"),
   entry("Config", Config, ".continuum/config.yaml: repo-wide settings"),
   entry(
     "GitPlan",
     GitPlan,
     "publish and sync plans the CLI emits for the BA Workflow Skill to run; never stored",
+  ),
+  entry(
+    "GateFindings",
+    GateFindings,
+    "gate record input: the Tester-test result and the Phase Gate reviewer's findings; never stored",
   ),
 ]);

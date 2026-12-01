@@ -6,13 +6,15 @@ import type { Contract } from "../schemas/contract.ts";
 import type { ContractVersion } from "../schemas/contract-version.ts";
 import type { Decision } from "../schemas/decision.ts";
 import type { Defect } from "../schemas/defect.ts";
+import type { DevPlan } from "../schemas/dev-plan.ts";
 import type { Escalation } from "../schemas/escalation.ts";
 import type { ReviewState } from "../schemas/review-state.ts";
 import type { SignoffRecord } from "../schemas/signoff.ts";
 import type { TestSpec } from "../schemas/test-spec.ts";
 import type { WorkflowState } from "../schemas/workflow-state.ts";
+import { DEV_STEPS } from "../schemas/workflow-state.ts";
 import { checkReview, checkSignoffs, checkVersions } from "../version/integrity.ts";
-import { BA_STEPS, isBaStep } from "../workflow/ba-steps.ts";
+import { BA_STEPS } from "../workflow/ba-steps.ts";
 import type { Finding } from "./report.ts";
 import { sortFindings } from "./report.ts";
 import { checkDecisionDates } from "./decision-dates.ts";
@@ -53,6 +55,8 @@ export interface FeatureInput {
   /** `state/review.yaml` and `review/comments.yaml` (Phase 4); absent is the same as none. */
   readonly reviewState?: LoadedFile<ReviewState> | undefined;
   readonly commentLedger?: LoadedFile<CommentLedger> | undefined;
+  /** `dev/plan.yaml` (Phase 5); absent is the same as none. */
+  readonly devPlan?: LoadedFile<DevPlan> | undefined;
   /**
    * Sources (`contract`, `decisions`, `escalations`, …) with a file that failed to load. A
    * reference into such a source is not checked, since its target may be in the broken file.
@@ -223,27 +227,33 @@ function statePlacement(source: LoadedFile<WorkflowState>, folder: string): Find
   ];
 }
 
-const BA_ROLE = "BA";
+/** The Steps a Role's `currentStep` must be one of (F1, Phase 5); Tester Steps arrive later. */
+const STEPS_BY_ROLE: Readonly<Partial<Record<WorkflowState["role"], readonly string[]>>> = {
+  BA: BA_STEPS,
+  DEV: DEV_STEPS,
+};
 
-/** A BA state's `currentStep` must be a BA Step (F1); other Roles' Steps arrive later. */
-function baStep(source: LoadedFile<WorkflowState>): Finding[] {
+/** A BA or DEV state's `currentStep` must be one of that Role's Steps. */
+function knownStep(source: LoadedFile<WorkflowState>): Finding[] {
   const { role, currentStep } = source.value;
-  if (role !== BA_ROLE || isBaStep(currentStep)) return [];
-  const message = `currentStep ${q(currentStep)} is not a BA Step; use one of ${BA_STEPS.join(", ")}`;
+  const steps = STEPS_BY_ROLE[role];
+  if (steps === undefined || steps.includes(currentStep)) return [];
+  const message = `currentStep ${q(currentStep)} is not a ${role} Step; use one of ${steps.join(", ")}`;
   return [at(source, ["currentStep"], "state/unknown-step", message)];
 }
 
 function placement(feature: FeatureInput): Finding[] {
   const folder = feature.id;
-  const { testSpec } = feature;
+  const { testSpec, devPlan } = feature;
   return [
     ...feature.decisions.flatMap((source) => itemPlacement(source, "Decision", folder)),
     ...feature.escalations.flatMap((source) => itemPlacement(source, "Escalation", folder)),
     ...feature.defects.flatMap((source) => itemPlacement(source, "Defect", folder)),
     ...feature.signoffs.flatMap((source) => wrongFeature(source, folder, "Sign-off record")),
     ...feature.states.flatMap((source) => statePlacement(source, folder)),
-    ...feature.states.flatMap(baStep),
+    ...feature.states.flatMap(knownStep),
     ...(testSpec === undefined ? [] : wrongFeature(testSpec, folder, "Test Spec")),
+    ...(devPlan === undefined ? [] : wrongFeature(devPlan, folder, "DEV plan")),
   ];
 }
 
@@ -296,7 +306,8 @@ function contractRefSets(source: LoadedFile<Contract>, targets: Targets): Refere
 }
 
 // Decisions are permanent history: `resolves` and `relatesTo` may name anything in contract.yaml
-// or in any published version. `classification.items` is not checked here: P1-19 checks it
+// or in any published version. `answers` is not checked: the Escalation it names lives on the
+// DEV's branch (`dev/<feature>`), so it is often absent here; `dev resume` and `verify` check it. `classification.items` is not checked here: P1-19 checks it
 // against the diff of the two versions (classification/item-not-in-diff).
 function decisionRefSets(source: LoadedFile<Decision>, targets: Targets): ReferenceSet[] {
   const { id, resolves, relatesTo } = source.value;

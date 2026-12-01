@@ -3,6 +3,7 @@ import {
   ContractItemId,
   ContractVersionRef,
   DecisionId,
+  EscalationId,
   FeatureId,
   NonEmptyText,
   OpenQuestionId,
@@ -56,6 +57,11 @@ export const Decision = z.strictObject({
   createdAt: UtcDateTime,
   provenance: Provenance,
   classification: Classification.optional(),
+  /**
+   * The Escalations this Decision answers. They may live on another branch (`dev/<feature>`),
+   * so `check` does not require them in the tree; `dev resume` and `verify` check the link.
+   */
+  answers: z.array(EscalationId).optional(),
 });
 export type Decision = z.infer<typeof Decision>;
 

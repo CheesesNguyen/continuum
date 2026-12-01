@@ -318,14 +318,14 @@ provenance: stated
   test("escapes terminal control characters in user text", async () => {
     // Arrange
     const root = await alphaRepo(PASSING_YAML, {
-      [`${ALPHA}/state/dev.yaml`]: state("DEV", '"step\\e[31m"'),
+      [`${ALPHA}/state/tester.yaml`]: state("Tester", '"step\\e[31m"'),
     });
 
     // Act
     const result = await status(root, ["alpha"]);
 
     // Assert
-    expect(result.stdout).toContain("DEV step\\u{1B}[31m,");
+    expect(result.stdout).toContain("Tester step\\u{1B}[31m");
     expect(result.stdout).not.toContain("\u001b");
   });
 

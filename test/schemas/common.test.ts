@@ -17,6 +17,7 @@ import {
   Priority,
   Provenance,
   ROLES,
+  RepoPath,
   RequirementId,
   ReviewerId,
   Role,
@@ -344,5 +345,29 @@ describe("UtcDateTime", () => {
     "2026-11-29T10:15:00.1234Z",
   ])("rejects %j", (value) => {
     expect(UtcDateTime.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("RepoPath", () => {
+  test.each(["src/a.ts", "docs/", "README.md", "a/b/c..d.ts", ".github/x.yml", "tests/continuum/"])(
+    "accepts %j",
+    (path) => {
+      expect(RepoPath.safeParse(path).success).toBe(true);
+    },
+  );
+
+  test.each([
+    "",
+    "/abs",
+    "..",
+    "../a",
+    "a/..",
+    "a/../b",
+    "a\\b",
+    "a\u0000b",
+    "a\tb",
+    "x".repeat(1025),
+  ])("rejects %j", (path) => {
+    expect(RepoPath.safeParse(path).success).toBe(false);
   });
 });

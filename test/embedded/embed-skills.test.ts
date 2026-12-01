@@ -130,6 +130,7 @@ describe("collectSkillFiles", () => {
     expect(files).toEqual([
       "continuum-ba/SKILL.md",
       "continuum-ba/references/answering-from-code.md",
+      "continuum-ba/references/escalations.md",
       "continuum-ba/references/git-plans.md",
       "continuum-ba/references/language.md",
       "continuum-ba/references/review-plans.md",
@@ -140,10 +141,16 @@ describe("collectSkillFiles", () => {
       "continuum-decompose/references/ears.md",
       "continuum-decompose/references/restructuring.md",
       "continuum-decompose/references/self-review.md",
+      "continuum-dev/SKILL.md",
+      "continuum-dev/references/escalation.md",
+      "continuum-dev/references/gate-review.md",
+      "continuum-dev/references/steps.md",
       "continuum-elicit/SKILL.md",
       "continuum-elicit/references/contract-format.md",
       "continuum-elicit/references/recording.md",
       "continuum-elicit/references/taxonomy.md",
+      "continuum-implement/SKILL.md",
+      "continuum-plan/SKILL.md",
       "continuum-resolve-review/SKILL.md",
       "continuum-resolve-review/references/comment-to-decision.md",
       "continuum-resolve-review/references/decision-format.md",
@@ -179,7 +186,10 @@ describe("collectHostFiles", () => {
 
     expect(Object.keys(hosts)).toEqual(["claude-code", "kiro"]);
     for (const files of Object.values(hosts)) {
-      expect(files.map((f) => f.path)).toEqual(["continuum-ba/references/host.md"]);
+      expect(files.map((f) => f.path)).toEqual([
+        "continuum-ba/references/host.md",
+        "continuum-dev/references/host.md",
+      ]);
     }
   });
 

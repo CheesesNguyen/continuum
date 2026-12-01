@@ -5,7 +5,13 @@ import { z } from "zod";
 import type { LoadResult } from "../../src/io/yaml.ts";
 import { loadYaml } from "../../src/io/yaml.ts";
 import { ROLES } from "../../src/schemas/common.ts";
-import { GATE_OUTCOMES, GateResult, WorkflowState } from "../../src/schemas/workflow-state.ts";
+import {
+  DEV_STEPS,
+  GATE_OUTCOMES,
+  GateResult,
+  MAX_GATE_CHANGED_FILES,
+  WorkflowState,
+} from "../../src/schemas/workflow-state.ts";
 
 const VALID_FILE = "dev.yaml";
 const INVALID_FILE = "invalid-dev.yaml";
@@ -153,5 +159,85 @@ describe("Workflow state — JSON Schema export", () => {
   test("the exported schema agrees with Zod on both fixtures", () => {
     expect(validate(parse(VALID_FILE))).toBe(true);
     expect(validate(parse(INVALID_FILE))).toBe(false);
+  });
+});
+
+describe("Workflow state — DEV keys (Phase 5)", () => {
+  const devState = { ...minimal, role: "DEV", workflow: "dev", currentStep: "implement" };
+
+  test("an old state without currentPhase, phase or changedFiles still parses", () => {
+    const result = loadYaml(fixture(VALID_FILE), WorkflowState, VALID_FILE);
+
+    expect(result.ok).toBe(true);
+  });
+
+  test("the DEV Steps are plan, implement, escalated, finish", () => {
+    expect(DEV_STEPS).toEqual(["plan", "implement", "escalated", "finish"]);
+  });
+
+  test("currentStep stays free text in the schema (unknown Steps are a check rule)", () => {
+    expect(WorkflowState.safeParse({ ...devState, currentStep: "deploy" }).success).toBe(true);
+  });
+
+  test("accepts currentPhase", () => {
+    expect(WorkflowState.safeParse({ ...devState, currentPhase: "P2" }).data?.currentPhase).toBe(
+      "P2",
+    );
+  });
+
+  test.each(["P0", "2", "phase-2"])("rejects currentPhase %j", (currentPhase) => {
+    const result = WorkflowState.safeParse({ ...devState, currentPhase });
+
+    expect(result.error?.issues[0]?.path).toEqual(["currentPhase"]);
+  });
+
+  test("a Gate result accepts phase and changedFiles", () => {
+    const result = GateResult.safeParse({
+      ...gateResult,
+      gate: "phase-review",
+      step: "implement",
+      phase: "P1",
+      changedFiles: ["src/reset/token.ts", "src/reset/token.test.ts"],
+    });
+
+    expect(result.success).toBe(true);
+  });
+
+  test.each([
+    ["phase", "1"],
+    ["changedFiles", ["/etc/passwd"]],
+    ["changedFiles", ["../outside.ts"]],
+    ["changedFiles", ["src/../../x.ts"]],
+    ["changedFiles", ["src\\a.ts"]],
+    ["changedFiles", ["src/a\nb.ts"]],
+    ["changedFiles", [""]],
+  ])("a Gate result rejects %s = %j", (key, value) => {
+    const result = GateResult.safeParse({ ...gateResult, [key]: value });
+
+    expect(result.error?.issues[0]?.path[0]).toBe(key);
+  });
+
+  test(`a Gate result accepts ${String(MAX_GATE_CHANGED_FILES)} changed files and rejects one more`, () => {
+    const files = (count: number) =>
+      Array.from({ length: count }, (_, i) => `src/f${String(i)}.ts`);
+
+    expect(
+      GateResult.safeParse({ ...gateResult, changedFiles: files(MAX_GATE_CHANGED_FILES) }).success,
+    ).toBe(true);
+    expect(
+      GateResult.safeParse({ ...gateResult, changedFiles: files(MAX_GATE_CHANGED_FILES + 1) })
+        .success,
+    ).toBe(false);
+  });
+
+  test("the JSON Schema export applies the new keys", () => {
+    const validate = new Ajv2020({ strict: true }).compile(z.toJSONSchema(WorkflowState));
+    const result = { ...gateResult, phase: "P1", changedFiles: ["src/a.ts"] };
+
+    expect(validate({ ...devState, currentPhase: "P1", gateResults: [result] })).toBe(true);
+    expect(validate({ ...devState, currentPhase: "P0" })).toBe(false);
+    expect(validate({ ...devState, gateResults: [{ ...result, changedFiles: ["../a.ts"] }] })).toBe(
+      false,
+    );
   });
 });

@@ -30,6 +30,8 @@ const FORMAT_BY_PATH: readonly (readonly [RegExp, string])[] = [
   [/^synthetic\/review\/(invalid-)?review-state\.yaml$/, "ReviewState"],
   [/^synthetic\/review\/(invalid-)?comments\.yaml$/, "CommentLedger"],
   [/^synthetic\/versions\//, "ContractVersion"],
+  [/^synthetic\/dev\/(invalid-)?plan\.yaml$/, "DevPlan"],
+  [/^synthetic\/gate-findings\/(invalid-)?findings\.yaml$/, "GateFindings"],
   [/^synthetic\/gate\/open-questions\/decisions\//, "Decision"],
   [/^synthetic\/gate\/.*\.yaml$/, "Contract"],
   [/^synthetic\/gate\/open-questions\/contract\.yaml$/, "Contract"],
@@ -37,6 +39,11 @@ const FORMAT_BY_PATH: readonly (readonly [RegExp, string])[] = [
   [/^features\/directory-search\/(as-found|resolved)\/contract\.yaml$/, "Contract"],
   [/^features\/directory-search\/resolved\/decisions\//, "Decision"],
   [/^features\/room-booking-series\/v\d+\.contract\.yaml$/, "Contract"],
+  [/^features\/dev-demo\/repo\/\.continuum\/config\.yaml$/, "Config"],
+  [/^features\/dev-demo\/repo\/\.continuum\/features\/[^/]+\/contract\.yaml$/, "Contract"],
+  [/^features\/dev-demo\/repo\/\.continuum\/features\/[^/]+\/decisions\//, "Decision"],
+  [/^features\/dev-demo\/repo\/\.continuum\/features\/[^/]+\/versions\//, "ContractVersion"],
+  [/^features\/dev-demo\/repo\/\.continuum\/features\/[^/]+\/test-spec\.yaml$/, "TestSpec"],
 ];
 
 /** YAML fixtures that are not a protocol format (expected results, not files a user writes). */
@@ -280,6 +287,16 @@ const FORMAT_CASES: readonly FormatCase[] = [
     ],
   },
   {
+    format: "DevPlan",
+    base: readFixture("synthetic/dev/plan.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad phase ID", path: ["phases", 0, "id"], value: "P0" },
+      { what: "a Requirement as an AC", path: ["phases", 0, "acs", 0], value: "REQ-001" },
+      { what: "an unknown phase key", path: ["phases", 0, "owner"], value: "x" },
+    ],
+  },
+  {
     format: "Config",
     base: CONFIG_BASE,
     negatives: [
@@ -288,6 +305,9 @@ const FORMAT_CASES: readonly FormatCase[] = [
       { what: "a bad schemaVersion", path: ["schemaVersion"], value: 2 },
       { what: "an unknown Slot", path: ["slots"], value: { publish: "x" } },
       { what: "a bad Slot binding name", path: ["slots"], value: { elicit: "Bad Name" } },
+      { what: "an unknown dev key", path: ["dev"], value: { skipPhaseGate: true } },
+      { what: "an exempt path with ..", path: ["dev"], value: { exemptPaths: ["../x"] } },
+      { what: "a bad Tester login", path: ["dev"], value: { testerTests: { testers: ["a b"] } } },
     ],
   },
   {
@@ -305,6 +325,17 @@ const FORMAT_CASES: readonly FormatCase[] = [
       },
       { what: "a branch outside ba/", path: ["branch"], value: "main" },
       { what: "an unknown step key", path: ["steps", 0, "shell"], value: true },
+    ],
+  },
+  {
+    format: "GateFindings",
+    base: readFixture("synthetic/gate-findings/findings.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad test result", path: ["testsPassed"], value: "maybe" },
+      { what: "an Open Question cited", path: ["findings", 0, "relatesTo", 0], value: "OQ-001" },
+      { what: "a finding citing nothing", path: ["findings", 0, "relatesTo"], value: [] },
+      { what: "evidence with no line", path: ["findings", 0, "evidence", 0], value: "src/a.ts" },
     ],
   },
 ];

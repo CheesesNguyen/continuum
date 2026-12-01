@@ -308,3 +308,34 @@ describe("DecisionDraft (F5)", () => {
     expect(DecisionDraft.safeParse(rest).success).toBe(false);
   });
 });
+
+describe("Decision.answers (Phase 5)", () => {
+  test("a Decision without answers stays valid (old files still parse)", () => {
+    expect(Decision.safeParse(minimal).success).toBe(true);
+  });
+
+  test("accepts Escalation IDs, on a Decision and on a draft", () => {
+    const answers = ["ESC-20261129-a1b2", "ESC-20261130-00ff"];
+
+    expect(Decision.safeParse({ ...minimal, answers }).data?.answers).toEqual(answers);
+    const { what, raisedBy, decidedBy, why, provenance } = minimal;
+    const draft = { what, raisedBy, decidedBy, why, provenance, answers };
+    expect(DecisionDraft.safeParse(draft).data?.answers).toEqual(answers);
+  });
+
+  test.each([["DEC-20261129-7f3a"], ["ESC-1"], ["REQ-001"], [""]])(
+    "rejects answers naming %j",
+    (id) => {
+      const result = Decision.safeParse({ ...minimal, answers: [id] });
+
+      expect(result.error?.issues[0]?.path).toEqual(["answers", 0]);
+    },
+  );
+
+  test("the JSON Schema export accepts answers and rejects a bad ID", () => {
+    const validate = new Ajv2020({ strict: true }).compile(z.toJSONSchema(Decision));
+
+    expect(validate({ ...minimal, answers: ["ESC-20261129-a1b2"] })).toBe(true);
+    expect(validate({ ...minimal, answers: ["DEC-20261129-7f3a"] })).toBe(false);
+  });
+});

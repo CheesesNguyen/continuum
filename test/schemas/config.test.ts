@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { Config } from "../../src/schemas/config.ts";
+import { Ajv2020 } from "ajv/dist/2020.js";
+import { z } from "zod";
+import { Config, DEV_SLOT_NAMES } from "../../src/schemas/config.ts";
 
 describe("Config schema", () => {
   test.each(["vi", "en"])("accepts language %s", (language) => {
@@ -177,5 +179,67 @@ describe("Config Review Surface keys (Phase 4)", () => {
 
   test.each([" lan.tran", "lan.tran ", "lan tran"])("confluenceUser %j is refused", (user) => {
     expect(parse({ requiredReviewers: [{ ...BA, confluenceUser: user }] }).success).toBe(false);
+  });
+});
+
+describe("Config DEV keys (Phase 5)", () => {
+  const BASE = { schemaVersion: 1, language: "en" };
+  const withDev = (dev: unknown) => Config.safeParse({ ...BASE, dev });
+
+  test("an old config with no dev key and no DEV Slots still parses", () => {
+    expect(Config.safeParse(BASE).success).toBe(true);
+  });
+
+  test("the DEV Slots plan and implement can be bound", () => {
+    const result = Config.safeParse({
+      ...BASE,
+      slots: { plan: "planner", implement: "tdd-guide" },
+    });
+
+    expect(DEV_SLOT_NAMES).toEqual(["plan", "implement"]);
+    expect(result.success).toBe(true);
+  });
+
+  test("accepts a full dev section", () => {
+    const dev = {
+      testerTests: { dir: "tests/continuum/", testers: ["minh-le", "QaLead2"] },
+      planApproval: true,
+      extraChecks: ["security-review", "org.lint"],
+      exemptPaths: ["docs/", "README.md"],
+    };
+
+    expect(withDev(dev).data?.dev).toEqual(dev);
+  });
+
+  test("accepts an empty dev section and testerTests with no dir", () => {
+    expect(withDev({}).success).toBe(true);
+    expect(withDev({ testerTests: { testers: [] } }).success).toBe(true);
+  });
+
+  test.each([
+    ["an unknown dev key (a Gate cannot be switched off)", { skipPhaseGate: true }],
+    ["planApproval as text", { planApproval: "yes" }],
+    ["a bad extra check name", { extraChecks: ["Bad Name"] }],
+    ["an absolute exempt path", { exemptPaths: ["/etc"] }],
+    ["an exempt path with ..", { exemptPaths: ["docs/../src"] }],
+    ["a Tester tests dir with ..", { testerTests: { dir: "../tests", testers: [] } }],
+    ["testerTests without testers", { testerTests: { dir: "tests/" } }],
+    ["an unknown testerTests key", { testerTests: { testers: [], owners: [] } }],
+    ["a GitHub login with a space", { testerTests: { testers: ["minh le"] } }],
+    ["a GitHub login with a leading hyphen", { testerTests: { testers: ["-minh"] } }],
+    ["a GitHub login with a double hyphen", { testerTests: { testers: ["minh--le"] } }],
+    ["a GitHub login over 39 characters", { testerTests: { testers: ["a".repeat(40)] } }],
+  ])("rejects %s", (_what, dev) => {
+    const result = withDev(dev);
+
+    expect(result.error?.issues[0]?.path[0]).toBe("dev");
+  });
+
+  test("the JSON Schema export accepts the dev section and refuses an unknown key", () => {
+    const validate = new Ajv2020({ strict: true }).compile(z.toJSONSchema(Config));
+
+    expect(validate({ ...BASE, dev: { planApproval: true, exemptPaths: ["docs/"] } })).toBe(true);
+    expect(validate({ ...BASE, dev: { skipPhaseGate: true } })).toBe(false);
+    expect(validate({ ...BASE, dev: { exemptPaths: ["../x"] } })).toBe(false);
   });
 });

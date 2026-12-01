@@ -1,0 +1,13 @@
+# Synthetic DEV plan (generic content, not from any BA document): the password-reset v2 split
+# into two phases. Every AC of v2 is in exactly one phase.
+schemaVersion: 1
+feature: password-reset
+contractVersion: v2
+phases:
+  - id: P1
+    title: Request a reset link
+    acs: [REQ-001.AC-01, REQ-001.AC-02]
+  - id: P2
+    title: Use the reset link once
+    acs: [REQ-002.AC-01]
+    notes: Builds on the token store from P1.
