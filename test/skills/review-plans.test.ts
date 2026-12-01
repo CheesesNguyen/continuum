@@ -1,0 +1,103 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import { stripFences } from "../helpers/skills.ts";
+
+// P4-17: the continuum-ba wiring for review plans. Every op a review or handoff plan can hold
+// is mapped in `review-plans.md`, only to mcp-atlassian tools read in SPIKES (a); the skill
+// text never asks the BA to run a command and never treats a token as something to paste.
+
+const ROOT = join(import.meta.dirname, "../..");
+const BA = join(ROOT, "skills/continuum-ba");
+const read = (path: string): string => readFileSync(join(ROOT, path), "utf8");
+
+const REVIEW_PLANS = readFileSync(join(BA, "references/review-plans.md"), "utf8");
+const BA_FILES = ["SKILL.md", "references/steps.md", "references/review-plans.md"].map(
+  (path) => [path, readFileSync(join(BA, path), "utf8")] as const,
+);
+
+/** The mcp-atlassian v0.24.8 tools SPIKES (a) read from source. */
+const KNOWN_TOOLS = [
+  "confluence_create_page",
+  "confluence_update_page",
+  "confluence_get_page_restrictions",
+  "confluence_set_page_restrictions",
+  "confluence_add_label",
+  "confluence_get_page",
+  "confluence_get_page_history",
+  "confluence_get_comments",
+  "confluence_get_inline_comments",
+  "jira_get_transitions",
+  "jira_transition_issue",
+  "jira_create_issue",
+  "jira_update_issue",
+];
+
+/** Every `op: z.literal("…")` in the plan schemas. */
+function schemaOps(): string[] {
+  const text = read("src/schemas/review-plan.ts") + read("src/schemas/handoff-plan.ts");
+  return [...text.matchAll(/op: z\.literal\("([a-z.-]+)"\)/g)].map((m) => m[1] ?? "");
+}
+
+/** The op named in the first cell of each row of the op table. */
+function tableOps(): string[] {
+  return [...REVIEW_PLANS.matchAll(/^\| `([a-z.-]+)`/gm)].map((m) => m[1] ?? "");
+}
+
+const rowOf = (start: string): string =>
+  REVIEW_PLANS.split("\n").find((line) => line.startsWith(start)) ?? "";
+
+describe("review-plans.md op table", () => {
+  test("maps every op a review or handoff plan can hold", () => {
+    const ops = schemaOps();
+    expect(ops.length).toBeGreaterThanOrEqual(6);
+    expect(ops.filter((op) => !tableOps().includes(op))).toEqual([]);
+  });
+
+  test("maps the ops only the skill carries out (page.text, comments.fetch)", () => {
+    expect(tableOps()).toEqual(expect.arrayContaining(["page.text", "comments.fetch"]));
+  });
+
+  test("names only mcp-atlassian tools read in SPIKES (a)", () => {
+    const named = [...REVIEW_PLANS.matchAll(/`((?:confluence|jira)_[a-z_]+)`/g)].map(
+      (m) => m[1] ?? "",
+    );
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((tool) => !KNOWN_TOOLS.includes(tool))).toEqual([]);
+  });
+
+  test("page.restrict reads the restrictions first and passes the read lists back (W0-2)", () => {
+    const row = rowOf("| `page.restrict`");
+    expect(row).toMatch(/confluence_get_page_restrictions.*confluence_set_page_restrictions/);
+    expect(row).toMatch(/read_users.*read_groups.*unchanged/);
+  });
+
+  test("the create row takes no version comment (W0-4)", () => {
+    expect(rowOf("| `page.upsert` (create)")).toMatch(/no `version_comment`/);
+  });
+});
+
+describe("continuum-ba wording", () => {
+  test.each(BA_FILES)("%s mentions a token only to say never", (_path, text) => {
+    const lines = stripFences(text)
+      .split("\n")
+      .filter((line) => /\btokens?\b/i.test(line));
+    expect(lines.filter((line) => !/\bnever\b/i.test(line))).toEqual([]);
+  });
+
+  test.each(BA_FILES)("%s never asks the BA to run a command", (_path, text) => {
+    const asks = stripFences(text)
+      .replace(/\s+/g, " ")
+      .split(/(?<=[.!?:]) /)
+      .filter((sentence) => /\b(ask|tell|have)s? (the BA|them) to (run|type)\b/i.test(sentence));
+    expect(asks.filter((sentence) => !/\bnever\b/i.test(sentence))).toEqual([]);
+  });
+
+  test("a seen Sign-off is never presented as Contract Ready", () => {
+    expect(REVIEW_PLANS.replace(/\s+/g, " ")).toContain(
+      "Never tell the BA a version is Contract Ready",
+    );
+    const skill = BA_FILES.find(([path]) => path === "SKILL.md")?.[1] ?? "";
+    expect(skill).toContain("A Sign-off you see is never Contract Ready");
+  });
+});

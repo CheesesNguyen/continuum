@@ -20,6 +20,7 @@ const BA_FILES = [
   "references/answering-from-code.md",
   "references/git-plans.md",
   "references/language.md",
+  "references/review-plans.md",
   "references/slot-brief.md",
   "references/steps.md",
 ];
@@ -41,6 +42,7 @@ describe("planInstall", () => {
       ".claude/skills/continuum-ba/references/answering-from-code.md",
       ".claude/skills/continuum-ba/references/git-plans.md",
       ".claude/skills/continuum-ba/references/language.md",
+      ".claude/skills/continuum-ba/references/review-plans.md",
       ".claude/skills/continuum-ba/references/slot-brief.md",
       ".claude/skills/continuum-ba/references/steps.md",
     ]);
