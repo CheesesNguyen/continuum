@@ -25,8 +25,10 @@ function segmentsOf(path: string): string[] | undefined {
   return out;
 }
 
+// Upper then lower case: `ſ` (long s) and `ﬀ` only reach ASCII through upper case, and APFS
+// folds them, so lower case alone let `teſts/continuum/` past the check.
 const fold = (segments: readonly string[]): string[] =>
-  segments.map((s) => s.normalize("NFC").toLowerCase());
+  segments.map((s) => s.normalize("NFC").toUpperCase().toLowerCase());
 
 function startsWith(target: readonly string[], prefix: readonly string[]): boolean {
   const t = fold(target);

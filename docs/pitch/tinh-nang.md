@@ -427,8 +427,8 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 
 | Chỉ số | Giá trị | Nguồn |
 |---|---|---|
-| Số test | khoảng 2.509 test (sau W3 của Phase 3; các rà soát độc lập bằng Opus, mọi phát hiện đã sửa) | `pnpm -s coverage` |
-| Độ phủ | 99,36% dòng (sau W3 của Phase 3) | `pnpm -s coverage` |
+| Số test | 3.360 test pass, 1 bỏ qua có chủ đích (sau W1 của Phase 5; rà soát độc lập bằng Opus, phát hiện chặn đã sửa) | `pnpm -s coverage` |
+| Độ phủ | 99,13% dòng (sau W1 của Phase 5) | `pnpm -s coverage` |
 | Skill BA | 4 (1 Workflow Skill và 3 Base Skill), nhúng trong binary | `skills/`, `NOTICE` |
 | Bộ Eval Base Skill (đã dựng, chưa chạy trên skill thật) | Elicit 12/12, Decompose 18/18, Resolve Review 7/7 mẫu cho kết quả như mong đợi | `docs/validation/eval-*.md` |
 | Độ dài hàm | Không hàm nào quá 50 dòng | Kiểm toán đóng Phase 1, `.planning/phases/01-protocol-cli-core/PLAN.md` |

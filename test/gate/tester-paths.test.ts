@@ -36,6 +36,17 @@ describe("isTesterTestPath", () => {
     expect(isTesterTestPath("tests/continuum/x.ts", "Tests/Continuum/")).toBe(true);
   });
 
+  test("a letter that full case folding maps to ASCII never hides a path", () => {
+    // APFS puts `teſts/` (long s) in the same folder as `tests/`.
+    expect(isTesterTestPath("teſts/continuum/x.ts", DIR)).toBe(true);
+    expect(isTesterTestPath("tests/Kontinuum/x.ts", "tests/kontinuum/")).toBe(true);
+  });
+
+  test("Unicode normalisation never hides a path (NFC and NFD name one folder)", () => {
+    expect(isTesterTestPath("tests/café/x.ts", "tests/café/")).toBe(true);
+    expect(isTesterTestPath("tests/café/x.ts", "tests/café/")).toBe(true);
+  });
+
   test("a .. segment is resolved before comparing", () => {
     expect(isTesterTestPath("src/../tests/continuum/x.ts", DIR)).toBe(true);
     expect(isTesterTestPath("tests/continuum/../unit/x.ts", DIR)).toBe(false);
