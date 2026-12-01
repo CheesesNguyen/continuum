@@ -14,7 +14,7 @@ const SRC_DIR = join(REPO_ROOT, "src");
 const FORMATS_DOC = join(REPO_ROOT, "docs", "formats.md");
 
 /** A quoted `<group>/<name>` literal (any quote style), the shape of every rule code. */
-const RULE_CODE = /["'`]([a-z]+\/[a-z0-9]+(?:-[a-z0-9]+)*)["'`]/g;
+const RULE_CODE = /["'`]([a-z]+(?:-[a-z]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*)["'`]/g;
 /** The rule groups; a quoted `a/b` literal in src/ outside these groups fails the test. */
 const RULE_GROUPS = new Set([
   "sync",
@@ -43,6 +43,9 @@ const RULE_GROUPS = new Set([
   "verify",
   "hook",
   "trace",
+  "tester",
+  "test-spec",
+  "results",
 ]);
 /** Groups of command errors (usage, internal, a lost publish race): they carry no kind. */
 const COMMAND_GROUPS = new Set([
@@ -61,21 +64,24 @@ const COMMAND_GROUPS = new Set([
   "verify",
   "hook",
   "trace",
+  "tester",
+  "test-spec",
+  "results",
 ]);
 /** Single codes in a file-finding group that are command errors: no kind, no file. */
 const COMMAND_CODES = new Set(["decision/id-conflict"]);
 const GATE_RULES_DIR = join(SRC_DIR, "gate", "rules");
 /** A table row whose first cell is one backticked rule code: `| \`code\` | second cell |`. */
-const TABLE_ROW = /^\| `([a-z]+\/[a-z0-9-]+)` \| ([^|]+) \|/gm;
+const TABLE_ROW = /^\| `([a-z]+(?:-[a-z]+)*\/[a-z0-9-]+)` \| ([^|]+) \|/gm;
 const MIN_RULE_CODES = 40;
 /**
- * A row whose meaning starts with "**Planned.**": a code a later Phase 5 task adds. It may be
+ * A row whose meaning starts with "**Planned.**": a code a later task of the phase adds. It may be
  * documented before src/ emits it; the wave review removes the marker once the code exists.
  */
-const PLANNED_ROW = /^\| `([a-z]+\/[a-z0-9-]+)` \| [^|]+ \| \*\*Planned\.\*\*/gm;
+const PLANNED_ROW = /^\| `([a-z]+(?:-[a-z]+)*\/[a-z0-9-]+)` \| [^|]+ \| \*\*Planned\.\*\*/gm;
 
 type Kind = "invalid" | "gate" | "none";
-const REGISTRY_FORMATS = 14;
+const REGISTRY_FORMATS = 16;
 
 /** The first fenced YAML block after `### <name>`, before the next heading of level 2 or 3. */
 function exampleOf(doc: string, name: string): string | undefined {

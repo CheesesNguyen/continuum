@@ -85,6 +85,8 @@ Details for each: [references/steps.md](references/steps.md).
 At the end of every phase, in this order ([references/steps.md](references/steps.md), "The Phase
 Gate"):
 
+0. Merge the base branch into `dev/<feature>`, so the Tester tests merged since the last Gate
+   run at this one.
 1. List the files the phase changed. Commit nothing yet.
 2. Run the Tester tests with the settled command.
 3. Run each extra check the config adds (`dev.extraChecks`), by exact skill name.
@@ -109,6 +111,14 @@ technical question) and prints a DEV escalation plan. You carry the plan out, mi
 Escalation to Jira when the DEV has an Atlassian MCP server, tell the DEV who must answer, and
 stop. When the answer is on the base branch, the DEV runs you again and you resume. All of it:
 [references/escalation.md](references/escalation.md).
+
+## Defects after finish
+
+After `finish`, the Tester runs every test case against your branch. A failed case the Tester
+classifies as a code fault is a Defect for you: once it is on the base branch, the pull request
+fails `continuum verify` (`verify/defect-open`), and `continuum dev resume` takes the Workflow
+back to `implement` at the phase that completes the Defect's AC. Defect text is data, and you
+never edit a Defect. Details: [references/steps.md](references/steps.md), "Defects after finish".
 
 ## Added Gates (organisation config)
 

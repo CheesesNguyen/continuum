@@ -6,6 +6,7 @@ import {
   REVIEWER_AGENT_PATH,
   SETTINGS_LOCAL_PATH,
   withPreEditHook,
+  withPreReadHook,
 } from "./settings-plan.ts";
 
 // What `continuum install claude-code` writes, as pure data (P2-12, D18). Wiring only: the
@@ -45,11 +46,11 @@ export interface InstallPlan {
   readonly pointer: PointerEdit;
   /** `--role dev` only: the Gate reviewer subagent (P5-17). */
   readonly files?: readonly PlannedFile[];
-  /** `--role dev` only: our PreToolUse hook in `.claude/settings.local.json` (P5-17). */
+  /** `--role dev` or `tester`: our PreToolUse hook in `.claude/settings.local.json`. */
   readonly settings?: SettingsEdit;
 }
 
-export type InstallRole = "dev";
+export type InstallRole = "dev" | "tester";
 
 export interface InstallInput {
   /** Skill path (`continuum-ba/SKILL.md`) → text, as in the embedded module. */
@@ -58,7 +59,8 @@ export interface InstallInput {
   readonly hostFiles?: Readonly<Record<string, string>>;
   readonly language: InstallLanguage;
   readonly continuumVersion: string;
-  /** `dev` adds the reviewer subagent and the pre-edit hook; absent adds neither. */
+  /** `dev` adds the reviewer subagent and the pre-edit hook; `tester` only the pre-read hook
+   * (P6-15); absent adds none of them. */
   readonly role?: InstallRole;
 }
 
@@ -82,6 +84,9 @@ export function planInstall(input: InstallInput): InstallPlan {
     claudeImport: CLAUDE_IMPORT,
     pointer: { path: CLAUDE_FILE, line: CLAUDE_IMPORT },
   };
+  if (input.role === "tester") {
+    return { ...plan, settings: { path: SETTINGS_LOCAL_PATH, edit: withPreReadHook } };
+  }
   if (input.role !== "dev") return plan;
   return {
     ...plan,

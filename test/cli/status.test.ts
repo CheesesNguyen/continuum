@@ -261,14 +261,14 @@ provenance: stated
     // Arrange
     const root = await alphaRepo(PASSING_YAML, {
       [`${ALPHA}/state/dev.yaml`]: state("DEV", "implement"),
-      [`${ALPHA}/state/tester.yaml`]: state("Tester", "write-tests"),
+      [`${ALPHA}/state/tester.yaml`]: state("Tester", "automate"),
     });
 
     // Act
     const result = await status(root, ["alpha"]);
 
     // Assert
-    expect(result.stdout).toContain("  current Step: BA —, DEV implement, Tester write-tests\n");
+    expect(result.stdout).toContain("  current Step: BA —, DEV implement, Tester automate\n");
   });
 
   test("lists every feature, sorted, when no feature is given", async () => {
@@ -325,7 +325,8 @@ provenance: stated
     const result = await status(root, ["alpha"]);
 
     // Assert
-    expect(result.stdout).toContain("Tester step\\u{1B}[31m");
+    // Every Role's Step is now checked (P6-01), so the Step reaches the output as a finding.
+    expect(result.stdout).toContain('currentStep "step\\u001b[31m" is not a Tester Step');
     expect(result.stdout).not.toContain("\u001b");
   });
 

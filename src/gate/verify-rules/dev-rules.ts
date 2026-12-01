@@ -2,8 +2,10 @@ import { classifyVersions } from "../../diff/classify.ts";
 import type { Config } from "../../schemas/config.ts";
 import type { ContractVersion } from "../../schemas/contract-version.ts";
 import type { Decision } from "../../schemas/decision.ts";
+import type { Defect } from "../../schemas/defect.ts";
 import type { DevPlan } from "../../schemas/dev-plan.ts";
 import type { Escalation } from "../../schemas/escalation.ts";
+import type { TestSpec } from "../../schemas/test-spec.ts";
 import type { GateResult, WorkflowState } from "../../schemas/workflow-state.ts";
 import { latestVersion, versionNumber } from "../../version/publish.ts";
 import type { Finding } from "../report.ts";
@@ -11,7 +13,9 @@ import { checkPlanCoverage } from "../rules/plan-coverage.ts";
 
 // The `verify` rules on one feature's DEV records (P5-11). Pure. The DEV's Contract Version, its
 // content and the answering Decisions come from the base tree; the head's records (state, plan,
-// Gate results, Escalations) are agent-written, so they can only make a rule fail.
+// Gate results, Escalations) are agent-written, so they can only make a rule fail. Defects and
+// Tester-raised Escalations (Phase 6) are read from the base only: a DEV cannot close them in
+// the head, and one written only in the head does not count.
 
 /** One feature as `verify` reads it from a tree. */
 export interface VerifyFeature {
@@ -20,11 +24,13 @@ export interface VerifyFeature {
   readonly decisions: readonly Decision[];
   /** Version name → the exact text of `versions/<name>.yaml`. */
   readonly versionBytes: ReadonlyMap<string, string>;
+  readonly escalations: readonly Escalation[];
+  readonly defects: readonly Defect[];
 }
 
-/** The feature in the pull request head, with the DEV's records. */
+/** The feature in the pull request head, with the DEV's and the Tester's records. */
 export interface HeadFeature extends VerifyFeature {
-  readonly escalations: readonly Escalation[];
+  readonly testSpec: TestSpec | undefined;
   readonly devState: WorkflowState | undefined;
   readonly devPlan: DevPlan | undefined;
 }
@@ -82,10 +88,51 @@ export function staleContract(base: VerifyFeature, version: string | undefined):
   ];
 }
 
-/** `verify/escalation-open`: open, or not answered by a base-branch Decision that names it. */
+const TESTER_RAISED = "tester";
+
+/** Raised by the Tester (Phase 6); the name is compared folded, so a variant still counts. */
+export const isTesterRaised = (escalation: Escalation): boolean =>
+  escalation.raisedBy.trim().toLowerCase() === TESTER_RAISED;
+
+/** A base-branch Decision names `id` in `answers`. */
+const answeredOnBase = (base: VerifyFeature, id: string): boolean =>
+  base.decisions.some((d) => d.answers?.includes(id) === true);
+
+/**
+ * A Tester-raised Escalation on the base that is not settled there: settled means its base copy
+ * is `closed`, or a base-branch Decision answers it. Its head copy is never read.
+ */
+function testerEscalationsOpen(base: VerifyFeature): Finding[] {
+  return base.escalations
+    .filter(isTesterRaised)
+    .filter((e) => e.status !== "closed" && !answeredOnBase(base, e.id))
+    .map((e) =>
+      finding(
+        "verify/escalation-open",
+        at(base.id, `escalations/${e.id}.yaml`),
+        `${e.id}, raised by the Tester, is ${e.status} on the base branch; settle it there (an answer merged by the BA, or the Tester closes it)`,
+        e.id,
+      ),
+    );
+}
+
+/**
+ * `verify/escalation-open`: a head Escalation that is open, or not answered by a base-branch
+ * Decision that names it; and every Tester-raised Escalation not settled on the base.
+ */
 export function escalationOpen(base: VerifyFeature, head: HeadFeature): Finding[] {
-  return head.escalations.flatMap((escalation) => {
-    const file = at(head.id, `escalations/${escalation.id}.yaml`);
+  const onBase = new Set(base.escalations.filter(isTesterRaised).map((e) => e.id));
+  const fromHead = head.escalations.filter((e) => !onBase.has(e.id));
+  return [...testerEscalationsOpen(base), ...headEscalationsOpen(base, head.id, fromHead)];
+}
+
+function headEscalationsOpen(
+  base: VerifyFeature,
+  feature: string,
+  escalations: readonly Escalation[],
+): Finding[] {
+  return escalations.flatMap((escalation) => {
+    const file = at(feature, `escalations/${escalation.id}.yaml`);
     const rule = "verify/escalation-open";
     if (escalation.status === "open") {
       return [
@@ -101,6 +148,44 @@ export function escalationOpen(base: VerifyFeature, head: HeadFeature): Finding[
     if (decision?.answers?.includes(escalation.id) === true) return [];
     const message = `${escalation.id} is ${escalation.status} without a Decision on the base branch whose answers name it; get the answer merged, then continuum dev resume`;
     return [finding(rule, file, message, escalation.id)];
+  });
+}
+
+const BLOCKING: ReadonlySet<string> = new Set(["code-fault", "requirement-gap"]);
+
+/**
+ * The open Defects of `classes` that hold work on `version`: filed against an AC that version
+ * has, whatever version they were filed on (a DEV cannot leave one behind by moving to a
+ * Clarification). With no version, or one not on the base, every open one counts.
+ */
+export function openDefectsFor(
+  defects: readonly Defect[],
+  versions: readonly ContractVersion[],
+  version: string | undefined,
+  classes: ReadonlySet<string> = BLOCKING,
+): Defect[] {
+  const open = defects.filter((d) => d.status === "open" && classes.has(d.classification));
+  if (version === undefined) return open;
+  const own = versions.find((v) => v.version === version);
+  if (own === undefined) return open;
+  const acs = new Set(
+    own.contract.requirements.flatMap((r) => r.acceptanceCriteria.map((ac) => ac.id)),
+  );
+  return open.filter((d) => acs.has(d.acId));
+}
+
+/**
+ * `verify/defect-open` (Q8): the base holds an open `code-fault` or `requirement-gap` Defect for
+ * the DEV's Contract Version. Defects in the head are never read.
+ */
+export function defectOpen(base: VerifyFeature, version: string | undefined): Finding[] {
+  return openDefectsFor(base.defects, base.versions, version).map((d) => {
+    const next =
+      d.classification === "code-fault"
+        ? "fix it (continuum dev resume), then ask the Tester to re-run"
+        : "wait for the BA's answer, then ask the Tester to re-run";
+    const message = `${d.id} (${d.classification}, ${d.testCaseId} on ${d.acId}) is open on the base branch; ${next}`;
+    return finding("verify/defect-open", at(base.id, `defects/${d.id}.yaml`), message, d.id);
   });
 }
 

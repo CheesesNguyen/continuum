@@ -1,0 +1,21 @@
+# Synthetic `tester results` input (generic content, not from any BA document): the outcome of
+# each password-reset case against the DEV's branch, as the Tester's agent and the person report it.
+target:
+  branch: dev/password-reset
+  commit: 3f2a9c1b7d4e6f8a0b2c4d6e8f0a1b3c5d7e9f02
+results:
+  - case: TC-001
+    outcome: passed
+    how: automated
+  - case: TC-002
+    outcome: blocked
+    how: automated
+    escalation: ESC-20261129-a1b2
+  - case: TC-003
+    outcome: failed
+    how: manual
+    defect:
+      classification: code-fault
+      summary: An expired reset link is still accepted.
+      observed: A link created 31 minutes earlier opened the new-password screen.
+      expected: The link is rejected because it is older than 30 minutes.

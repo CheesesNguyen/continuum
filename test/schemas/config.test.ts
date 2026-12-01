@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { z } from "zod";
-import { Config, DEV_SLOT_NAMES } from "../../src/schemas/config.ts";
+import { Config, DEV_SLOT_NAMES, TESTER_SLOT_NAMES } from "../../src/schemas/config.ts";
 
 describe("Config schema", () => {
   test.each(["vi", "en"])("accepts language %s", (language) => {
@@ -241,5 +241,32 @@ describe("Config DEV keys (Phase 5)", () => {
     expect(validate({ ...BASE, dev: { planApproval: true, exemptPaths: ["docs/"] } })).toBe(true);
     expect(validate({ ...BASE, dev: { skipPhaseGate: true } })).toBe(false);
     expect(validate({ ...BASE, dev: { exemptPaths: ["../x"] } })).toBe(false);
+  });
+});
+
+describe("Config Tester Slots (Phase 6)", () => {
+  const BASE = { schemaVersion: 1, language: "en" };
+
+  test("the Tester Slots test-design and automate can be bound", () => {
+    const slots = { "test-design": "my-test-design", automate: "playwright.author" };
+
+    expect(TESTER_SLOT_NAMES).toEqual(["test-design", "automate"]);
+    expect(Config.safeParse({ ...BASE, slots }).data?.slots).toEqual(slots);
+  });
+
+  test("a config with BA and DEV Slots only still parses", () => {
+    expect(Config.safeParse({ ...BASE, slots: { elicit: "a", plan: "b" } }).success).toBe(true);
+  });
+
+  test.each(["verify", "tester", "design"])("rejects the unknown Slot %s", (slot) => {
+    expect(Config.safeParse({ ...BASE, slots: { [slot]: "x" } }).success).toBe(false);
+  });
+
+  test("a Tester Slot binding follows the binding pattern", () => {
+    expect(Config.safeParse({ ...BASE, slots: { automate: "Bad Name" } }).success).toBe(false);
+  });
+
+  test("there is no top-level tester key: Testers stay dev.testerTests.testers", () => {
+    expect(Config.safeParse({ ...BASE, tester: { testers: ["minh-le"] } }).success).toBe(false);
   });
 });

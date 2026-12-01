@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { ITEM_ID_PREFIXES, ITEM_ID_SUFFIX, type ItemIdPrefix } from "../schemas/common.ts";
 
-// Decisions, Escalations and Defects are created by several people on several branches, so
+// Decisions, Escalations, Defects and TestRuns are created by several people on several branches, so
 // their IDs are `PREFIX-YYYYMMDD-xxxx` (UTC date + 4 random hex digits): readable, sortable by
 // day within one prefix, and unlikely to collide on merge (ADR-0006).
 

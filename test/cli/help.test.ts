@@ -54,10 +54,11 @@ Commands:
   schema                                Work with the protocol's JSON Schemas
   dev                                   Run the DEV Workflow on a feature
   gate                                  Run the Phase Gate of the DEV Workflow
+  tester                                Run the Tester Workflow on a feature
   escalation                            Answer an Escalation raised by a Gate
-  verify [options]                      Check a DEV pull request against the
-                                        base branch's trusted config and the
-                                        forge's facts; read-only
+  verify [options]                      Check a DEV or Tester pull request
+                                        against the base branch's trusted config
+                                        and the forge's facts; read-only
   trace [options] <feature> [id]        Trace requirements to acceptance
                                         criteria, test cases, phases and files;
                                         read-only
@@ -301,7 +302,8 @@ const INSTALL_CLAUDE_CODE_HELP = `Usage: continuum install claude-code [options]
 Install the Continuum skills and the AGENTS.md routing block for Claude Code
 
 Options:
-  --role <role>  also install the wiring for this Role (choices: "dev")
+  --role <role>  also install the wiring for this Role (choices: "dev",
+                 "tester")
   --json         write a { ok, data, errors } envelope on stdout
   -h, --help     display help for command
 
@@ -310,6 +312,8 @@ when CLAUDE.md exists, an @AGENTS.md line. Never writes .claude/settings.json.
 With --role dev it also writes .claude/agents/continuum-gate-reviewer.md and adds
 one PreToolUse hook (continuum hook pre-edit) to .claude/settings.local.json,
 keeping the rest of that file; it refuses one that is not valid JSON.
+With --role tester it adds only one PreToolUse hook (continuum hook pre-read)
+to .claude/settings.local.json, the same way.
 Refuses (exit 3, nothing written) to replace a file you changed.
 `;
 
@@ -562,8 +566,8 @@ the draft or a file is invalid; 3 on a usage error.
 
 const VERIFY_HELP = `Usage: continuum verify [options]
 
-Check a DEV pull request against the base branch's trusted config and the
-forge's facts; read-only
+Check a DEV or Tester pull request against the base branch's trusted config and
+the forge's facts; read-only
 
 Options:
   --base-dir <dir>         a checkout of the base branch (git worktree add
@@ -572,7 +576,8 @@ Options:
                            <base-dir>/.continuum/config.yaml
   --changed-files <file>   the changed paths: git diff --no-renames
                            --name-status <base>...<head>; - for stdin
-  --branch <name>          the pull request's head branch, such as dev/<feature>
+  --branch <name>          the pull request's head branch: dev/<feature> or
+                           tester/<feature>
   --pr-author <login>      the pull request author's login on the forge
   --json                   write a { ok, data, errors } envelope on stdout
   -h, --help               display help for command
@@ -582,7 +587,8 @@ read as data only. Trusted inputs come only from the options: --base-dir, its
 config.yaml as --trusted-config, the changed paths as --changed-files (git diff
 --no-renames --name-status <base>...<head>; - for stdin), and from the forge
 --branch and --pr-author. Exits 0 only with no finding, 1 when a rule fails, 2
-when a file is invalid, 3 on a usage error.
+when a file is invalid, 3 on a usage error. A tester/<feature> branch runs the
+Tester rules (tester-scope, test-spec-not-ready) instead of the DEV ones.
 `;
 
 const TRACE_HELP = `Usage: continuum trace [options] <feature> [id]
@@ -615,6 +621,8 @@ Options:
 Commands:
   pre-edit [options]  Refuse an edit of a Tester test; reads the hook JSON on
                       stdin
+  pre-read [options]  Refuse a Tester read outside its allowlist; reads the hook
+                      JSON on stdin
   help [command]      display help for command
 `;
 
@@ -631,6 +639,174 @@ when the file it is about to edit is inside the Tester tests folder, a symlink
 at any level of the path counting as inside; else 0. Unparseable input exits 0
 with a warning on stderr: verify is the authoritative check. Shell writes are
 not seen.
+`;
+
+const TESTER_HELP = `Usage: continuum tester [options] [command]
+
+Run the Tester Workflow on a feature
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  start [options] <feature>        Start the Tester Workflow on a feature at the
+                                   design Step
+  step [options] <feature> <step>  Move the Tester Workflow of a feature to
+                                   another Step, if the move is legal
+  spec [options] <feature>         Record the Test Spec of a feature if it is
+                                   ready, and check its tests
+  status [options] <feature>       Show the Tester Step, flagged cases and
+                                   uncovered criteria; read-only
+  results [options] <feature>      Record a test run, its Defects and companion
+                                   Escalations
+  escalate [options] <feature>     Open an Escalation to the DEV, or close a
+                                   Tester-raised one
+  help [command]                   display help for command
+`;
+
+const TESTER_START_HELP = `Usage: continuum tester start [options] <feature>
+
+Start the Tester Workflow on a feature at the design Step
+
+Arguments:
+  feature     the feature to test
+
+Options:
+  --synced    the sync plan has run; create state/tester.yaml
+  --json      write a { ok, data, errors } envelope on stdout
+  -h, --help  display help for command
+
+Without a Tester state and without --synced, writes nothing and prints the sync
+plan to run first (branch tester/<feature> from the base branch); then repeat
+with --synced. With --synced, creates state/tester.yaml at design on the latest
+Contract Version of the base branch, whatever state/dev.yaml says. With a Tester
+state, reports its Step and changes nothing. Exits 0; 2 when a file is invalid;
+3 on a usage error or when the feature has no published version.
+`;
+
+const TESTER_STEP_HELP = `Usage: continuum tester step [options] <feature> <step>
+
+Move the Tester Workflow of a feature to another Step, if the move is legal
+
+Arguments:
+  feature     the feature
+  step        the Step to move to
+
+Options:
+  --synced    the sync plan has run (needed to move from verify to design)
+  --json      write a { ok, data, errors } envelope on stdout
+  -h, --help  display help for command
+
+Steps: design, automate, verify, done. Moving to the current Step changes
+nothing. Legal moves: design to automate; automate to design or verify; verify
+to verify, design or done; done to verify. Entering verify or design from
+verify without --synced writes nothing and prints the sync plan to run first.
+Exits 2 when a file is invalid; 3 for a missing Tester state or an illegal
+move.
+`;
+
+const TESTER_SPEC_HELP = `Usage: continuum tester spec [options] <feature>
+
+Record the Test Spec of a feature if it is ready, and check its tests
+
+Arguments:
+  feature             the feature the Test Spec is for
+
+Options:
+  --input <file>      the Test Spec draft as YAML or JSON, or - to read it from
+                      stdin
+  --reviewed <cases>  comma-separated case IDs (TC-001,TC-002) the Tester
+                      reviewed after a Contract Change
+  --check-tests       also check the Tester tests folder against the Test Spec
+  --json              write a { ok, data, errors } envelope on stdout
+  -h, --help          display help for command
+
+The draft is a Test Spec as YAML or JSON. Records test-spec.yaml only when it is ready: every
+acceptance criterion has a case and every case names an existing one. A draft on
+a newer Contract Version is refused (test-spec/unreviewed-change) unless
+--reviewed names every flagged case. With --check-tests it also checks the
+Tester tests folder: each automated case is named by a test file, no unknown
+TC- ID, no LLM SDK import. Moves design to automate, closes the wrong-test
+Defects whose case changed, and prints the Tester PR plan. Exits 0; 1 when the
+spec is not ready, writing nothing; 2 when a file is invalid; 3 on a usage
+error.
+`;
+
+const TESTER_STATUS_HELP = `Usage: continuum tester status [options] <feature>
+
+Show the Tester Step, flagged cases and uncovered criteria; read-only
+
+Arguments:
+  feature     the feature
+
+Options:
+  --json      write a { ok, data, errors } envelope on stdout
+  -h, --help  display help for command
+
+Prints the Tester Step, the Test Spec version, the cases flagged by a Contract
+Change since that version (an acceptance criterion modified, except a
+provenance-only confirmation, or removed), the uncovered acceptance criteria
+and the open Defects. Read-only. Exits 0; 2 when a file is invalid; 3 on a
+usage error.
+`;
+
+const TESTER_RESULTS_HELP = `Usage: continuum tester results [options] <feature>
+
+Record a test run, its Defects and companion Escalations
+
+Arguments:
+  feature         the feature that was verified
+
+Options:
+  --input <file>  the results as YAML or JSON, or - to read them from stdin
+  --json          write a { ok, data, errors } envelope on stdout
+  -h, --help      display help for command
+
+The results are YAML or JSON: the target (branch dev/<feature> and a commit)
+and exactly one result per case: passed, failed, blocked or not-run. A failed
+case carries a Defect with its classification (code-fault, requirement-gap or
+wrong-test); a blocked case names an open Tester-raised Escalation. Writes one
+TestRun and one Defect per failed case, a companion Escalation to the BA per
+requirement-gap, closes the Defects whose case passed, and prints the Tester PR
+plan and the Jira operations. Results are what the Tester reported; the CLI runs
+no tests. Exits 0; 2 when a file is invalid; 3 on a usage error or refused
+input, writing nothing.
+`;
+
+const TESTER_ESCALATE_HELP = `Usage: continuum tester escalate [options] <feature>
+
+Open an Escalation to the DEV, or close a Tester-raised one
+
+Arguments:
+  feature           the feature the Escalation belongs to
+
+Options:
+  --input <file>    the draft Escalation as YAML or JSON, or - to read it from
+                    stdin
+  --close <ESC-id>  close this Tester-raised Escalation
+  --json            write a { ok, data, errors } envelope on stdout
+  -h, --help        display help for command
+
+The draft is an Escalation to the DEV (a missing locator or entry point) as YAML
+or JSON; the ID, the feature, the time and the Tester as raiser are set by the
+command. With --input, writes one Escalation and prints the Tester PR plan; with
+--close, sets a Tester-raised Escalation to closed. Give exactly one of them.
+Exits 0; 2 when a file is invalid; 3 on a usage error.
+`;
+
+const HOOK_PRE_READ_HELP = `Usage: continuum hook pre-read [options]
+
+Refuse a Tester read outside its allowlist; reads the hook JSON on stdin
+
+Options:
+  --host <host>  the Host Agent that calls the hook (choices: "claude-code")
+  -h, --help     display help for command
+
+Reads the host's hook JSON on stdin (at most 1 MiB) and exits 2 with a message
+when the Tester's agent is about to read outside its allowlist (.continuum/,
+the Tester tests folder and top-level files), or searches without a path, a
+symlink at any level counting as outside; else 0. Unparseable input exits 0 with
+a warning on stderr. Shell reads are not seen.
 `;
 
 const WIDE_TERMINAL_COLUMNS = 200;
@@ -663,12 +839,20 @@ const CASES: readonly (readonly [string, readonly string[], string])[] = [
   ["gate", ["gate", "--help"], GATE_HELP],
   ["gate brief", ["gate", "brief", "--help"], GATE_BRIEF_HELP],
   ["gate record", ["gate", "record", "--help"], GATE_RECORD_HELP],
+  ["tester", ["tester", "--help"], TESTER_HELP],
+  ["tester start", ["tester", "start", "--help"], TESTER_START_HELP],
+  ["tester step", ["tester", "step", "--help"], TESTER_STEP_HELP],
+  ["tester spec", ["tester", "spec", "--help"], TESTER_SPEC_HELP],
+  ["tester status", ["tester", "status", "--help"], TESTER_STATUS_HELP],
+  ["tester results", ["tester", "results", "--help"], TESTER_RESULTS_HELP],
+  ["tester escalate", ["tester", "escalate", "--help"], TESTER_ESCALATE_HELP],
   ["escalation", ["escalation", "--help"], ESCALATION_HELP],
   ["escalation answer", ["escalation", "answer", "--help"], ESCALATION_ANSWER_HELP],
   ["verify", ["verify", "--help"], VERIFY_HELP],
   ["trace", ["trace", "--help"], TRACE_HELP],
   ["hook", ["hook", "--help"], HOOK_HELP],
   ["hook pre-edit", ["hook", "pre-edit", "--help"], HOOK_PRE_EDIT_HELP],
+  ["hook pre-read", ["hook", "pre-read", "--help"], HOOK_PRE_READ_HELP],
 ];
 
 async function helpOf(argv: readonly string[]) {

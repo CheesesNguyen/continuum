@@ -32,6 +32,9 @@ describe("kiro planInstall", () => {
       ".kiro/skills/continuum-implement",
       ".kiro/skills/continuum-plan",
       ".kiro/skills/continuum-resolve-review",
+      ".kiro/skills/continuum-test-automate",
+      ".kiro/skills/continuum-test-design",
+      ".kiro/skills/continuum-tester",
     ]);
     expect("pointer" in result).toBe(false);
   });

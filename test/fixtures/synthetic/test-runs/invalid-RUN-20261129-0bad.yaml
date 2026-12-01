@@ -1,0 +1,18 @@
+# Synthetic invalid TestRun: a target branch that is not dev/<feature>, a short commit, an unknown
+# outcome, a manual-or-not value that is neither, a Defect ID in the escalation key and an unknown
+# key. Each must be rejected.
+schemaVersion: 1
+id: RUN-20261129-0bad
+feature: password-reset
+contractVersion: v2
+testSpecVersion: v2
+target:
+  branch: main
+  commit: 3f2a9c1
+ranAt: 2026-11-29T14:00:00Z
+results:
+  - case: TC-001
+    outcome: skipped
+    how: by-hand
+    escalation: DEF-20261129-c3d4
+passRate: 1

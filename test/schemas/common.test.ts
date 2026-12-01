@@ -24,6 +24,7 @@ import {
   SchemaVersion,
   SupportingMaterialId,
   TestCaseId,
+  TestRunId,
   UtcDateTime,
 } from "../../src/schemas/common.ts";
 
@@ -242,6 +243,7 @@ const ITEM_CASES = [
   { name: "DecisionId", schema: DecisionId, prefix: "DEC" },
   { name: "EscalationId", schema: EscalationId, prefix: "ESC" },
   { name: "DefectId", schema: DefectId, prefix: "DEF" },
+  { name: "TestRunId", schema: TestRunId, prefix: "RUN" },
 ] as const;
 
 describe.each(ITEM_CASES)("$name", ({ schema, prefix }) => {

@@ -160,9 +160,9 @@ export const RepoPath = z
   });
 export type RepoPath = z.infer<typeof RepoPath>;
 
-// --- Item IDs for Decisions, Escalations, Defects (date + 4 random hex digits) ---------------
+// --- Item IDs for Decisions, Escalations, Defects, TestRuns (date + 4 random hex digits) ------
 
-export const ITEM_ID_PREFIXES = ["DEC", "ESC", "DEF"] as const;
+export const ITEM_ID_PREFIXES = ["DEC", "ESC", "DEF", "RUN"] as const;
 export type ItemIdPrefix = (typeof ITEM_ID_PREFIXES)[number];
 
 /**
@@ -179,7 +179,10 @@ const itemId = (prefix: ItemIdPrefix) =>
 export const DecisionId = itemId("DEC");
 export const EscalationId = itemId("ESC");
 export const DefectId = itemId("DEF");
+/** A TestRun (Phase 6): `test-runs/RUN-YYYYMMDD-xxxx.yaml`. */
+export const TestRunId = itemId("RUN");
 
 export type DecisionId = z.infer<typeof DecisionId>;
 export type EscalationId = z.infer<typeof EscalationId>;
 export type DefectId = z.infer<typeof DefectId>;
+export type TestRunId = z.infer<typeof TestRunId>;

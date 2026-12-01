@@ -23,6 +23,13 @@ export const GATE_OUTCOMES = ["passed", "failed"] as const;
 export const DEV_STEPS = ["plan", "implement", "escalated", "finish"] as const;
 export type DevStep = (typeof DEV_STEPS)[number];
 
+/**
+ * The Tester Workflow's Steps (`state/tester.yaml`, Phase 6). A Tester state at any other Step
+ * is `state/unknown-step` in `check`; the legal moves live in src/workflow/tester-steps.ts.
+ */
+export const TESTER_STEPS = ["design", "automate", "verify", "done"] as const;
+export type TesterStep = (typeof TESTER_STEPS)[number];
+
 /** At most this many files in one Gate result's `changedFiles`. */
 export const MAX_GATE_CHANGED_FILES = 500;
 

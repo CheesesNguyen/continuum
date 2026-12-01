@@ -151,4 +151,22 @@ describe("writeEscalations", () => {
     expect(outcome.kind === "written" && outcome.escalations[0]?.id).toBe("ESC-20261201-c3d4");
     expect(await readFile(target, "utf8")).toBe("untouched\n");
   });
+
+  test("raisedBy defaults to DEV and is Tester when a Tester command asks", async () => {
+    // Arrange
+    const root = await repos.create();
+
+    // Act
+    await writeEscalations(root, [TECHNICAL], options(["a1b2"]));
+    await writeEscalations(root, [TECHNICAL], { ...options(["c3d4"]), raisedBy: "Tester" });
+
+    // Assert
+    const raisedBy = async (id: string) => {
+      const text = await readFile(join(root, ESCALATIONS, `${id}.yaml`), "utf8");
+      const loaded = loadYaml(text, Escalation, id);
+      return loaded.ok ? loaded.value.raisedBy : undefined;
+    };
+    expect(await raisedBy("ESC-20261201-a1b2")).toBe("DEV");
+    expect(await raisedBy("ESC-20261201-c3d4")).toBe("Tester");
+  });
 });

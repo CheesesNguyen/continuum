@@ -9,6 +9,7 @@ import {
   defectsDir,
   devDir,
   devPlanPath,
+  testRunsDir,
   escalationsDir,
   featureDir,
   featuresDir,
@@ -55,6 +56,7 @@ describe("layout", () => {
       commentLedgerPath(ROOT, id),
       devDir(ROOT, id),
       devPlanPath(ROOT, id),
+      testRunsDir(ROOT, id),
     ];
 
     expect(paths).toEqual([
@@ -72,6 +74,7 @@ describe("layout", () => {
       join(FEATURE, "review", "comments.yaml"),
       join(FEATURE, "dev"),
       join(FEATURE, "dev", "plan.yaml"),
+      join(FEATURE, "test-runs"),
     ]);
   });
 

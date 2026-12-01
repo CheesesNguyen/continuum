@@ -10,9 +10,10 @@ import type { DevPlan } from "../schemas/dev-plan.ts";
 import type { Escalation } from "../schemas/escalation.ts";
 import type { ReviewState } from "../schemas/review-state.ts";
 import type { SignoffRecord } from "../schemas/signoff.ts";
+import type { TestRun } from "../schemas/test-run.ts";
 import type { TestSpec } from "../schemas/test-spec.ts";
 import type { WorkflowState } from "../schemas/workflow-state.ts";
-import { DEV_STEPS } from "../schemas/workflow-state.ts";
+import { DEV_STEPS, TESTER_STEPS } from "../schemas/workflow-state.ts";
 import { checkReview, checkSignoffs, checkVersions } from "../version/integrity.ts";
 import { BA_STEPS } from "../workflow/ba-steps.ts";
 import type { Finding } from "./report.ts";
@@ -57,6 +58,8 @@ export interface FeatureInput {
   readonly commentLedger?: LoadedFile<CommentLedger> | undefined;
   /** `dev/plan.yaml` (Phase 5); absent is the same as none. */
   readonly devPlan?: LoadedFile<DevPlan> | undefined;
+  /** `test-runs/RUN-*.yaml` (Phase 6); absent is the same as none. */
+  readonly testRuns?: readonly LoadedFile<TestRun>[];
   /**
    * Sources (`contract`, `decisions`, `escalations`, …) with a file that failed to load. A
    * reference into such a source is not checked, since its target may be in the broken file.
@@ -227,17 +230,18 @@ function statePlacement(source: LoadedFile<WorkflowState>, folder: string): Find
   ];
 }
 
-/** The Steps a Role's `currentStep` must be one of (F1, Phase 5); Tester Steps arrive later. */
-const STEPS_BY_ROLE: Readonly<Partial<Record<WorkflowState["role"], readonly string[]>>> = {
+/** The Steps a Role's `currentStep` must be one of (F1, Phase 5, Phase 6). */
+const STEPS_BY_ROLE: Readonly<Record<WorkflowState["role"], readonly string[]>> = {
   BA: BA_STEPS,
   DEV: DEV_STEPS,
+  Tester: TESTER_STEPS,
 };
 
-/** A BA or DEV state's `currentStep` must be one of that Role's Steps. */
+/** A state's `currentStep` must be one of its Role's Steps. */
 function knownStep(source: LoadedFile<WorkflowState>): Finding[] {
   const { role, currentStep } = source.value;
   const steps = STEPS_BY_ROLE[role];
-  if (steps === undefined || steps.includes(currentStep)) return [];
+  if (steps.includes(currentStep)) return [];
   const message = `currentStep ${q(currentStep)} is not a ${role} Step; use one of ${steps.join(", ")}`;
   return [at(source, ["currentStep"], "state/unknown-step", message)];
 }
@@ -249,6 +253,7 @@ function placement(feature: FeatureInput): Finding[] {
     ...feature.decisions.flatMap((source) => itemPlacement(source, "Decision", folder)),
     ...feature.escalations.flatMap((source) => itemPlacement(source, "Escalation", folder)),
     ...feature.defects.flatMap((source) => itemPlacement(source, "Defect", folder)),
+    ...(feature.testRuns ?? []).flatMap((source) => itemPlacement(source, "TestRun", folder)),
     ...feature.signoffs.flatMap((source) => wrongFeature(source, folder, "Sign-off record")),
     ...feature.states.flatMap((source) => statePlacement(source, folder)),
     ...feature.states.flatMap(knownStep),
@@ -277,6 +282,9 @@ interface Targets {
   readonly items: ReadonlySet<string> | undefined;
   readonly questions: ReadonlySet<string> | undefined;
   readonly decisions: ReadonlySet<string> | undefined;
+  /** Defect and Escalation IDs of the feature (TestRuns only); undefined when one failed to load. */
+  readonly defects: ReadonlySet<string> | undefined;
+  readonly escalations: ReadonlySet<string> | undefined;
   /** Items and Open Questions of contract.yaml and every published version (Decisions only). */
   readonly historicItems: ReadonlySet<string> | undefined;
   readonly historicQuestions: ReadonlySet<string> | undefined;
@@ -334,6 +342,51 @@ function testSpecRefSets(source: LoadedFile<TestSpec>, targets: Targets): Refere
   }));
 }
 
+/** A TestRun's `defect` and `escalation` must exist in the feature (`check`, Phase 6). */
+function testRunRefSets(source: LoadedFile<TestRun>, targets: Targets): ReferenceSet[] {
+  const { id, results } = source.value;
+  return results.flatMap((result, i) => [
+    {
+      source,
+      refs: oneRef(id, "defect", result.defect).map((ref) => ({
+        ...ref,
+        path: ["results", i, "defect"],
+      })),
+      known: targets.defects,
+    },
+    {
+      source,
+      refs: oneRef(id, "escalation", result.escalation).map((ref) => ({
+        ...ref,
+        path: ["results", i, "escalation"],
+      })),
+      known: targets.escalations,
+    },
+  ]);
+}
+
+/**
+ * A TestRun's cases must be cases of the Test Spec it ran. A run on an older spec version is
+ * history (its cases may since have been removed), so only a run whose `testSpecVersion` is the
+ * recorded spec's `contractVersion` is checked, and only while the spec loaded.
+ */
+function testRunCases(feature: FeatureInput): Finding[] {
+  const { testSpec } = feature;
+  if (testSpec === undefined) return [];
+  const version = testSpec.value.contractVersion;
+  const cases = new Set(testSpec.value.cases.map((testCase) => testCase.id));
+  return (feature.testRuns ?? [])
+    .filter((source) => source.value.testSpecVersion === version)
+    .flatMap((source) =>
+      source.value.results.flatMap((result, i) => {
+        if (cases.has(result.case)) return [];
+        const message = `case names ${q(result.case)}, which is not a case of the Test Spec on ${version}`;
+        const path = ["results", i, "case"];
+        return [at(source, path, "integrity/dangling-reference", message, source.value.id)];
+      }),
+    );
+}
+
 const itemIdsOf = (contract: Contract) => contractIds(contract).map((entry) => entry.id);
 const questionIdsOf = (contract: Contract) => contract.openQuestions.map((oq) => oq.id);
 
@@ -348,6 +401,14 @@ function historicIds(
   return new Set([...current, ...published]);
 }
 
+function idsUnlessFailed(
+  feature: FeatureInput,
+  source: string,
+  files: readonly LoadedFile<{ readonly id: string }>[],
+): ReadonlySet<string> | undefined {
+  return feature.failed.has(source) ? undefined : new Set(files.map((f) => f.value.id));
+}
+
 function targetsOf(feature: FeatureInput): Targets {
   const contract = feature.contract?.value;
   const isDecisionListComplete = !feature.failed.has("decisions");
@@ -359,6 +420,8 @@ function targetsOf(feature: FeatureInput): Targets {
     decisions: isDecisionListComplete
       ? new Set(feature.decisions.map((decision) => decision.value.id))
       : undefined,
+    defects: idsUnlessFailed(feature, "defects", feature.defects),
+    escalations: idsUnlessFailed(feature, "escalations", feature.escalations),
     historicItems: historicIds(feature, items, itemIdsOf),
     historicQuestions: historicIds(feature, questions, questionIdsOf),
   };
@@ -388,8 +451,9 @@ function danglingReferences(feature: FeatureInput): Finding[] {
       known: targets.items,
     })),
     ...(testSpec === undefined ? [] : testSpecRefSets(testSpec, targets)),
+    ...(feature.testRuns ?? []).flatMap((source) => testRunRefSets(source, targets)),
   ];
-  return sets.flatMap((set) => dangling(set, feature.id));
+  return [...sets.flatMap((set) => dangling(set, feature.id)), ...testRunCases(feature)];
 }
 
 function checkFeature(feature: FeatureInput): Finding[] {

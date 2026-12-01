@@ -49,6 +49,8 @@ describe("continuum slots --json", () => {
           { slot: "resolve-review", skill: "continuum-resolve-review", source: "base" },
           { slot: "plan", skill: "continuum-plan", source: "base" },
           { slot: "implement", skill: "continuum-implement", source: "base" },
+          { slot: "test-design", skill: "continuum-test-design", source: "base" },
+          { slot: "automate", skill: "continuum-test-automate", source: "base" },
         ],
       },
       errors: [],
@@ -66,6 +68,8 @@ describe("continuum slots --json", () => {
       { slot: "resolve-review", skill: "continuum-resolve-review", source: "base" },
       { slot: "plan", skill: "continuum-plan", source: "base" },
       { slot: "implement", skill: "continuum-implement", source: "base" },
+      { slot: "test-design", skill: "continuum-test-design", source: "base" },
+      { slot: "automate", skill: "continuum-test-automate", source: "base" },
     ]);
   });
 
@@ -81,6 +85,8 @@ describe("continuum slots --json", () => {
       ["resolve-review", "team"],
       ["plan", "base"],
       ["implement", "base"],
+      ["test-design", "base"],
+      ["automate", "base"],
     ]);
   });
 
@@ -130,7 +136,9 @@ describe("continuum slots (text)", () => {
         "decompose: continuum-decompose (base)\n" +
         "resolve-review: continuum-resolve-review (base)\n" +
         "plan: continuum-plan (base)\n" +
-        "implement: continuum-implement (base)\n",
+        "implement: continuum-implement (base)\n" +
+        "test-design: continuum-test-design (base)\n" +
+        "automate: continuum-test-automate (base)\n",
       stderr: "",
     });
   });
@@ -156,7 +164,7 @@ describe("continuum slots DEV Slots", () => {
     const result = await slots(root, "--json");
 
     const entries = envelopeOf(result.stdout).data.slots as { slot: string; skill: string }[];
-    expect(entries.slice(3)).toEqual([
+    expect(entries.slice(3, 5)).toEqual([
       { slot: "plan", skill: "my-plan", source: "team" },
       { slot: "implement", skill: "my-impl", source: "team" },
     ]);
@@ -165,6 +173,24 @@ describe("continuum slots DEV Slots", () => {
       "continuum-decompose",
       "continuum-resolve-review",
     ]);
+  });
+});
+
+describe("continuum slots Tester Slots", () => {
+  test("a team binding replaces the test-design and automate Slots only", async () => {
+    const root = await repos.create({
+      [CONFIG]:
+        "schemaVersion: 1\nlanguage: vi\nslots:\n  test-design: my-design\n  automate: my-auto\n",
+    });
+
+    const result = await slots(root, "--json");
+
+    const entries = envelopeOf(result.stdout).data.slots as { source: string }[];
+    expect(entries.slice(5)).toEqual([
+      { slot: "test-design", skill: "my-design", source: "team" },
+      { slot: "automate", skill: "my-auto", source: "team" },
+    ]);
+    expect(entries.slice(0, 5).map((e) => e.source)).toEqual(Array(5).fill("base"));
   });
 });
 

@@ -19,6 +19,7 @@ const SKILLS = join(ROOT, "skills");
 const HOSTS = join(ROOT, "hosts");
 const HOST_FILE = "continuum-ba/references/host.md";
 const DEV_HOST_FILE = "continuum-dev/references/host.md";
+const TESTER_HOST_FILE = "continuum-tester/references/host.md";
 /** Commands that change Workflow state: host text never names them (no Step logic in hosts/). */
 const STATE_COMMANDS = [["start"], ["step"], ["publish"], ["decision", "add"]];
 
@@ -34,7 +35,11 @@ describe("hosts/", () => {
   });
 
   test.each(hostNames(HOSTS))("%s supplies the same host files as every other host", (host) => {
-    expect(hostFilesOf(host).map((f) => f.path)).toEqual([HOST_FILE, DEV_HOST_FILE]);
+    expect(hostFilesOf(host).map((f) => f.path)).toEqual([
+      HOST_FILE,
+      DEV_HOST_FILE,
+      TESTER_HOST_FILE,
+    ]);
   });
 
   test.each(hostNames(HOSTS))("every file of %s belongs to a skill in skills/", (host) => {

@@ -32,6 +32,8 @@ const FORMAT_BY_PATH: readonly (readonly [RegExp, string])[] = [
   [/^synthetic\/versions\//, "ContractVersion"],
   [/^synthetic\/dev\/(invalid-)?plan\.yaml$/, "DevPlan"],
   [/^synthetic\/gate-findings\/(invalid-)?findings\.yaml$/, "GateFindings"],
+  [/^synthetic\/test-runs\//, "TestRun"],
+  [/^synthetic\/test-results\/(invalid-)?results\.yaml$/, "TestResultsInput"],
   [/^synthetic\/gate\/open-questions\/decisions\//, "Decision"],
   [/^synthetic\/gate\/.*\.yaml$/, "Contract"],
   [/^synthetic\/gate\/open-questions\/contract\.yaml$/, "Contract"],
@@ -39,11 +41,24 @@ const FORMAT_BY_PATH: readonly (readonly [RegExp, string])[] = [
   [/^features\/directory-search\/(as-found|resolved)\/contract\.yaml$/, "Contract"],
   [/^features\/directory-search\/resolved\/decisions\//, "Decision"],
   [/^features\/room-booking-series\/v\d+\.contract\.yaml$/, "Contract"],
-  [/^features\/dev-demo\/repo\/\.continuum\/config\.yaml$/, "Config"],
-  [/^features\/dev-demo\/repo\/\.continuum\/features\/[^/]+\/contract\.yaml$/, "Contract"],
-  [/^features\/dev-demo\/repo\/\.continuum\/features\/[^/]+\/decisions\//, "Decision"],
-  [/^features\/dev-demo\/repo\/\.continuum\/features\/[^/]+\/versions\//, "ContractVersion"],
-  [/^features\/dev-demo\/repo\/\.continuum\/features\/[^/]+\/test-spec\.yaml$/, "TestSpec"],
+  [/^features\/(?:dev|tester)-demo\/repo\/\.continuum\/config\.yaml$/, "Config"],
+  [
+    /^features\/(?:dev|tester)-demo\/repo\/\.continuum\/features\/[^/]+\/contract\.yaml$/,
+    "Contract",
+  ],
+  [/^features\/(?:dev|tester)-demo\/repo\/\.continuum\/features\/[^/]+\/decisions\//, "Decision"],
+  [
+    /^features\/(?:dev|tester)-demo\/repo\/\.continuum\/features\/[^/]+\/versions\//,
+    "ContractVersion",
+  ],
+  [
+    /^features\/(?:dev|tester)-demo\/repo\/\.continuum\/features\/[^/]+\/test-spec\.yaml$/,
+    "TestSpec",
+  ],
+  [/^features\/tester-demo\/repo\/\.continuum\/features\/[^/]+\/defects\//, "Defect"],
+  [/^features\/tester-demo\/repo\/\.continuum\/features\/[^/]+\/escalations\//, "Escalation"],
+  [/^features\/tester-demo\/repo\/\.continuum\/features\/[^/]+\/test-runs\//, "TestRun"],
+  [/^features\/tester-demo\/repo\/\.continuum\/features\/[^/]+\/state\//, "WorkflowState"],
 ];
 
 /** YAML fixtures that are not a protocol format (expected results, not files a user writes). */
@@ -297,6 +312,22 @@ const FORMAT_CASES: readonly FormatCase[] = [
     ],
   },
   {
+    format: "TestRun",
+    base: readFixture("synthetic/test-runs/RUN-20261129-e5f6.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad TestRun ID", path: ["id"], value: "RUN-1" },
+      { what: "a non-DEV target branch", path: ["target", "branch"], value: "main" },
+      { what: "a short commit", path: ["target", "commit"], value: "3f2a9c1" },
+      { what: "an unknown outcome", path: ["results", 0, "outcome"], value: "skipped" },
+      {
+        what: "a Defect ID as escalation",
+        path: ["results", 1, "escalation"],
+        value: "DEF-20261129-c3d4",
+      },
+    ],
+  },
+  {
     format: "Config",
     base: CONFIG_BASE,
     negatives: [
@@ -336,6 +367,25 @@ const FORMAT_CASES: readonly FormatCase[] = [
       { what: "an Open Question cited", path: ["findings", 0, "relatesTo", 0], value: "OQ-001" },
       { what: "a finding citing nothing", path: ["findings", 0, "relatesTo"], value: [] },
       { what: "evidence with no line", path: ["findings", 0, "evidence", 0], value: "src/a.ts" },
+    ],
+  },
+  {
+    format: "TestResultsInput",
+    base: readFixture("synthetic/test-results/results.yaml"),
+    negatives: [
+      extraKey,
+      { what: "a bad case ID", path: ["results", 0, "case"], value: "TC-1" },
+      { what: "a bad way of running", path: ["results", 0, "how"], value: "ai" },
+      {
+        what: "an unknown classification",
+        path: ["results", 2, "defect", "classification"],
+        value: "bug",
+      },
+      {
+        what: "a Defect ID instead of a report",
+        path: ["results", 2, "defect"],
+        value: "DEF-20261129-c3d4",
+      },
     ],
   },
 ];

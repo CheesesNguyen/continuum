@@ -147,12 +147,14 @@ const base = (overrides: Partial<VerifyFeature> = {}): VerifyFeature => ({
   versions: [V1],
   decisions: [],
   versionBytes: new Map([["v1", textOf(V1)]]),
+  escalations: [],
+  defects: [],
   ...overrides,
 });
 
 const head = (overrides: Partial<HeadFeature> = {}): HeadFeature => ({
   ...base(),
-  escalations: [],
+  testSpec: undefined,
   devState: STATE,
   devPlan: PLAN,
   ...overrides,
@@ -275,7 +277,6 @@ describe("verify/tester-test-edited", () => {
 
   test("a trusted Tester may edit it, whatever the login's case", () => {
     const i = input({
-      branch: "tester/reset",
       changedPaths: ["tests/continuum/reset.test.ts"],
       prAuthor: "Tess-Tester",
       trustedConfig: configWith({

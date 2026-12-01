@@ -73,6 +73,33 @@ describe("hook pre-edit", () => {
     }
   });
 
+  test("a feature's test-spec.yaml, test-runs/ and defects/ are protected", async () => {
+    const root = await repos.create(await devRepoFiles());
+    const base = ".continuum/features/password-reset";
+
+    for (const path of [
+      `${base}/test-spec.yaml`,
+      `${base}/test-runs/TR-1.yaml`,
+      `${base}/defects/DEF-1.yaml`,
+      `${join(root, base)}/defects/DEF-1.yaml`,
+      `.CONTINUUM/features/password-reset/DEFECTS/x.yaml`,
+    ]) {
+      const result = await hook(root, input("Write", { file_path: path }, root));
+      expect(result.exitCode, path).toBe(2);
+      expect(result.stderr, path).toContain("hook/tester-test-protected");
+    }
+  });
+
+  test("other files in a feature folder are not protected", async () => {
+    const root = await repos.create(await devRepoFiles());
+    const base = ".continuum/features/password-reset";
+
+    for (const path of [`${base}/state/dev.yaml`, `${base}/test-spec.yaml.bak`]) {
+      const result = await hook(root, input("Write", { file_path: path }, root));
+      expect(result.exitCode, path).toBe(0);
+    }
+  });
+
   test("a backslash path is normalised and protected", async () => {
     const root = await repos.create(await devRepoFiles());
 

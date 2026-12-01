@@ -154,6 +154,12 @@ describe("collectSkillFiles", () => {
       "continuum-resolve-review/SKILL.md",
       "continuum-resolve-review/references/comment-to-decision.md",
       "continuum-resolve-review/references/decision-format.md",
+      "continuum-test-automate/SKILL.md",
+      "continuum-test-design/SKILL.md",
+      "continuum-tester/SKILL.md",
+      "continuum-tester/references/classify.md",
+      "continuum-tester/references/steps.md",
+      "continuum-tester/references/verify.md",
     ]);
   });
 
@@ -189,6 +195,7 @@ describe("collectHostFiles", () => {
       expect(files.map((f) => f.path)).toEqual([
         "continuum-ba/references/host.md",
         "continuum-dev/references/host.md",
+        "continuum-tester/references/host.md",
       ]);
     }
   });

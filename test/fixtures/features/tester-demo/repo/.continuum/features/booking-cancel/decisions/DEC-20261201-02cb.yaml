@@ -1,0 +1,11 @@
+schemaVersion: 1
+id: DEC-20261201-02cb
+feature: booking-cancel
+what: A cancelled booking is always refunded in full, even when a discount code was used; the refund is the price the customer paid.
+raisedBy: DEV
+decidedBy: BA
+why: "[fixture-only] The refund follows what the customer paid, so no pro-rating is needed."
+relatesTo:
+  - REQ-001.AC-01
+createdAt: 2026-12-01T13:21:42Z
+provenance: confirmed

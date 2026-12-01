@@ -4,6 +4,7 @@ import { Language, NonEmptyText, RepoPath, ReviewerId, Role, SchemaVersion } fro
 // `.continuum/config.yaml`: repo-wide settings. Kept minimal on purpose. Phase 4 adds, all
 // optional, the Review Surface (`review`), Required Reviewers, the tie-breaker and `jira`.
 // Phase 5 adds, all optional, the DEV Slots and `dev` (Tester tests, added Gates, exempt paths).
+// Phase 6 adds the Tester Slots; Testers stay `dev.testerTests.testers` (Phase 6, Q2).
 
 /** The Slots of the BA Workflow that a team may bind to another skill (F2). */
 export const SLOT_NAMES = ["elicit", "decompose", "resolve-review"] as const;
@@ -11,6 +12,9 @@ export type SlotName = (typeof SLOT_NAMES)[number];
 /** The Slots of the DEV Workflow that a team may bind to another skill (Phase 5, Q10). */
 export const DEV_SLOT_NAMES = ["plan", "implement"] as const;
 export type DevSlotName = (typeof DEV_SLOT_NAMES)[number];
+/** The Slots of the Tester Workflow that a team may bind to another skill (Phase 6, Q10). */
+export const TESTER_SLOT_NAMES = ["test-design", "automate"] as const;
+export type TesterSlotName = (typeof TESTER_SLOT_NAMES)[number];
 
 const SLOT_BINDING_MAX_LENGTH = 64;
 
@@ -29,6 +33,8 @@ export const SlotBindings = z.strictObject({
   "resolve-review": SlotBinding.optional(),
   plan: SlotBinding.optional(),
   implement: SlotBinding.optional(),
+  "test-design": SlotBinding.optional(),
+  automate: SlotBinding.optional(),
 });
 export type SlotBindings = z.infer<typeof SlotBindings>;
 

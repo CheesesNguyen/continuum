@@ -50,6 +50,10 @@ export const devDir = (root: string, id: string): string => join(featureDir(root
 export const devPlanPath = (root: string, id: string): string =>
   join(devDir(root, id), "plan.yaml");
 
+/** `test-runs/`: one TestRun per file, written only by `continuum tester results` (Phase 6). */
+export const testRunsDir = (root: string, id: string): string =>
+  join(featureDir(root, id), "test-runs");
+
 /** `path` relative to the repo root, with `/` separators on every OS (for output). */
 export function repoRelative(root: string, path: string): string {
   return relative(root, path).split(sep).join("/");

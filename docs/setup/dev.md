@@ -62,6 +62,7 @@ continuum verify --base-dir ../continuum-base \
 - A real symlink at the base directory or under either tree's `.continuum/` stops `verify` with exit 2. Use the real path of the worktree.
 - Each failing rule prints a code and how to fix it; the codes are in [Rule codes](../formats.md#verify-the-pull-request-check-phase-5). Remove the worktree afterwards with `git worktree remove ../continuum-base`.
 - **The Tester tests are not run by `verify`.** The merger runs the repo's Tester test command themselves before merging. It runs the pull request's own code, so run it **after** `verify` has reported, never before.
+- **Before a hand merge, run the Tester tests** with the repo's own test command, after `verify`, so tests the Tester merged since your last Phase Gate also run. Tester pull requests follow [setup/tester.md](tester.md).
 - **A Contract-only pull request** (for example the BA's answer to an Escalation) follows the Phase 4 rule: the DEV runs `continuum ready --evidence --trusted-config` before merging by hand (see [Setting up Confluence and Jira](atlassian.md)). A Decision-only pull request with no new Contract Version passes that check on the unchanged Ready version.
 
 ## 4. The CI template

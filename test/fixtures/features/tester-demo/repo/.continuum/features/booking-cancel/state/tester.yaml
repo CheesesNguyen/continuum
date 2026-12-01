@@ -1,0 +1,13 @@
+schemaVersion: 1
+role: Tester
+feature: booking-cancel
+workflow: tester
+currentStep: verify
+contractVersion: v1
+gateResults:
+  - gate: test-run
+    step: verify
+    contractVersion: v1
+    outcome: failed
+    at: 2026-12-01T16:42:26Z
+    findings: 3

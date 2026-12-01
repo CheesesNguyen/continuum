@@ -15,12 +15,14 @@ const EXPECTED_LOCATIONS = [
   ["ReviewState", "state/review.yaml"],
   ["CommentLedger", "review/comments.yaml"],
   ["DevPlan", "dev/plan.yaml"],
+  ["TestRun", "test-runs/RUN-*.yaml"],
   ["Config", ".continuum/config.yaml"],
   [
     "GitPlan",
     "publish and sync plans the CLI emits for the BA Workflow Skill to run; never stored",
   ],
   ["GateFindings", "gate record input"],
+  ["TestResultsInput", "tester results input"],
 ] as const;
 
 const EXPECTED_NAMES = EXPECTED_LOCATIONS.map(([name]) => name);

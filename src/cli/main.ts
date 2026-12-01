@@ -10,6 +10,7 @@ import { runDiff } from "./commands/diff.ts";
 import { registerDevCommands } from "./commands/dev/register.ts";
 import { registerEscalation } from "./commands/escalation.ts";
 import { registerHook } from "./commands/hook.ts";
+import { registerTesterCommands } from "./commands/tester/register.ts";
 import { registerTrace } from "./commands/trace.ts";
 import { registerVerify } from "./commands/verify.ts";
 import type { ExportDocxOptions } from "./commands/export.ts";
@@ -289,6 +290,8 @@ when CLAUDE.md exists, an @AGENTS.md line. Never writes .claude/settings.json.
 With --role dev it also writes .claude/agents/continuum-gate-reviewer.md and adds
 one PreToolUse hook (continuum hook pre-edit) to .claude/settings.local.json,
 keeping the rest of that file; it refuses one that is not valid JSON.
+With --role tester it adds only one PreToolUse hook (continuum hook pre-read)
+to .claude/settings.local.json, the same way.
 Refuses (exit 3, nothing written) to replace a file you changed.`;
 
 const INSTALL_KIRO_HELP_AFTER = `
@@ -296,7 +299,7 @@ Writes only files: the skills under .kiro/skills/ and one block in AGENTS.md.
 Never writes CLAUDE.md, .kiro/steering/, .kiro/hooks/ or any permission file.
 Refuses (exit 3, nothing written) to replace a file you changed.`;
 
-const INSTALL_ROLES = ["dev"] as const;
+const INSTALL_ROLES = ["dev", "tester"] as const;
 
 function registerInstall(program: Command, context: CliContext, setExitCode: SetExitCode): void {
   const install = program.command("install").description("Install Continuum into a Host Agent");
@@ -398,6 +401,7 @@ const REGISTRATIONS = [
   registerExport,
   registerSchema,
   registerDevCommands,
+  registerTesterCommands,
   registerEscalation,
   registerVerify,
   registerTrace,

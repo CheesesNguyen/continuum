@@ -20,6 +20,7 @@ const LEGAL: ReadonlyArray<readonly [DevStep, DevStep]> = [
 const RESUME_ONLY: ReadonlyArray<readonly [DevStep, DevStep]> = [
   ["escalated", "plan"],
   ["escalated", "implement"],
+  ["finish", "implement"],
 ];
 
 describe("DEV Steps", () => {
@@ -63,7 +64,7 @@ describe("DEV Steps", () => {
     }
   });
 
-  test("finish is a dead end, even through resume", () => {
+  test("finish leaves only for implement, and only through resume (a code-fault Defect)", () => {
     expect(checkDevTransition("finish", "plan", "resume")).toEqual({ kind: "illegal", legal: [] });
   });
 
