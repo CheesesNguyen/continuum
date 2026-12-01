@@ -1011,17 +1011,19 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 
 ### Hook: the Tester-test guard (Phase 5)
 
-`hook pre-edit` codes. None yet; the command arrives later in Phase 5.
+`hook pre-edit` codes. The path check (`src/gate/tester-paths.ts`) is pure: it ignores letter case, resolves `.` and `..`, and treats the folder itself, with or without a trailing slash, as protected. A path that resolves outside the repo is not protected. Symlinks are checked by the command, not by the path check. The command arrives later in Phase 5.
 
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
+| `hook/tester-test-protected` | 2 | An edit tool's path is inside the protected Tester tests folder (`dev.testerTests.dir`, default `tests/continuum/`) | Leave Tester tests to the Tester; raise a `test-dispute` |
 
 ### Trace (Phase 5)
 
-`trace` codes. None yet; the command arrives later in Phase 5.
+`trace` codes. The trace core (`src/diff/trace.ts`) reads test cases only from the Test Spec; with no Test Spec the test cases show as `none yet` and no `no test case` gap is listed. A phase's files are those of its last `passed` Phase Gate result. The command arrives later in Phase 5.
 
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
+| `trace/unknown-id` | 1 | The Requirement or AC ID given to `trace` is not in the DEV's Contract Version | Use an ID from the Contract |
 
 ### Ready: Sign-off evidence
 
