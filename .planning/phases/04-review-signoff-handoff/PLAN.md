@@ -1,6 +1,7 @@
 # Phase 4 Plan: Review, Sign-off and Handoff
 
 **Status:** Draft for GATE 1. Nothing here is approved yet.
+**Revised 2026-12-01 after W0 (P4-01..P4-03, `SPIKES.md`).** Five findings were applied to the Sign-off section and to W1–W4: no username through MCP (W0-1), restrictions are replaced (W0-2), `content_file` confinement (W0-3), no `version_comment` on create (W0-4), and the docx clock (W0-5). **No finding needs a new founder decision**, and decisions 1–8 are unchanged. W0-1 confirms what decision 3 already assumed: author matching uses only the trusted REST fetch.
 **Created:** 2026-12-01 by an Opus member, on branch `CheesesNguyen/phase4`, in parallel with Phase 3 planning on `master`
 **Phase goal:** "Required Reviewers review and sign off on Confluence without git, and a Contract Ready version hands off to DEV and Tester automatically"
 **Mode:** mvp · **Depends on:** Phase 2 (BA Workflow). It does not depend on Phase 3; see "Merging with Phase 3".
@@ -95,11 +96,23 @@ A comment that passes all five becomes a `VerifiedSignoff` through the one facto
 - **DEV merge (fallback while CI is off, Pitfall 9):** the DEV fetches with their own token (the `curl` line from the manual script, or their own MCP) and runs `continuum ready --evidence` before merging by hand.
 - **BA's host:** `status` shows "Sign-off seen on Confluence (to be confirmed at merge)" from comments pulled through MCP. It never shows Contract Ready on that basis.
 
+**What the MCP path can and cannot give (W0-1, SPIKES (a), answers 1–2 and F5).** mcp-atlassian v0.24.8 emits a comment's author as a **display name only**. It drops the DC `username` (and `userKey`) and the comment's `version.number`, and it rewrites `createdAt` into the local time of the machine running the server. A display name is not a `confluenceUser` and need not be unique.
+
+So the in-host path cannot run checks 3 and 5. It stays **advisory** in every case:
+- `review pull` records such a Sign-off comment as "seen, author unconfirmed";
+- `ReviewCommentsInput` does not require `username` or `version`.
+
+The trusted fetch (raw REST through `curl` in CI, or the DEV's `curl`) is **the only source for author matching**. It is also the only source for the page-version timing check. The `ready --evidence` parser accepts only raw DC REST JSON (`history.createdBy.username`, `version`, `history.createdDate`), never MCP output.
+
 **What SC3 means here, stated plainly:** a Sign-off record written into the repo by an agent, with no matching Confluence comment in the fetched evidence, is rejected by the CLI. This is shown fully by deterministic tests. An agent that fabricates the evidence file itself is caught only because the trusted fetch is not the agent's. That part needs CI or a DEV run, so it is in the manual script.
 
 ### Comment-only page and direct edits (REV-01, REV-03, SC2)
 
-- **Comment-only.** After publishing, the plan's `page.restrict` op sets the page's **edit** restriction to the publishing account only, and leaves view restrictions unchanged, so the page inherits the space's view permission (mcp-atlassian `confluence_set_page_restrictions` with `edit_users: [<publisher>]`; on DC it takes usernames). Anyone who can view can still comment. DC REST: `PUT /rest/api/content/{id}/restriction`, operations `read` and `update` ([DC REST 8.9 docs](https://docs.atlassian.com/ConfluenceServer/rest/8.9.3/)). "Where permissions allow" (REV-01): if the BA may not set restrictions, the op fails, the plan continues, and `status` shows `page: not restricted`.
+- **Comment-only.** After publishing, the plan's `page.restrict` op sets the page's **edit** restriction to the publishing account only, and keeps the view restrictions the page already has. mcp-atlassian's `confluence_set_page_restrictions` **replaces all restrictions**, and an omitted list becomes empty (W0-2, SPIKES F1), so the op has two parts:
+  1. read the current restrictions with `confluence_get_page_restrictions`;
+  2. call `confluence_set_page_restrictions` with `edit_users: [<publisher>]`, `edit_groups: []`, and the `read_users` and `read_groups` just read, passed back unchanged.
+
+  On a new page both read lists are empty, so the page inherits the space's view permission. On DC the tool takes usernames. Anyone who can view can still comment. DC REST: `PUT /rest/api/content/{id}/restriction`, operations `read` and `update` ([DC REST 8.9 docs](https://docs.atlassian.com/ConfluenceServer/rest/8.9.3/)). "Where permissions allow" (REV-01): if the BA may not set restrictions, the op fails, the plan continues, and `status` shows `page: not restricted`.
 - **Space admins can still edit.** So direct edits are detected whatever the restriction:
   1. After each publish, the result of `page.upsert` (the new page version number) is recorded through `continuum review record`.
   2. On each pull, the agent reads the page's current version. If it is higher than the recorded one, someone else edited it. The agent fetches both versions as text through the same converter (`confluence_get_page_history`, `convert_to_markdown: true`), so both texts share the converter's normalisation, and saves them.
@@ -190,18 +203,22 @@ Boundaries (config change C1): `review/`, `handoff/` and `export/` are pure laye
 A `ReviewPlan` and a `HandoffPlan` are JSON in the same style as the Phase 2 git plans: `{ schemaVersion, kind, feature, version, steps: [{ id, op, args, ifFails? }] }`.
 
 - `op` is one of `page.upsert`, `page.restrict`, `page.label`, `page.version`, `page.text`, `comments.fetch`, `jira.transition`, `jira.issue.upsert` and `git.merge-auto`. A `git.merge-auto` step carries an argv that follows the Phase 2 argv rules.
-- `args` hold only IDs, keys, file paths and names from config, all checked against a safe character class. The page body travels as a file the CLI writes under `<gitdir>/continuum/review/`, never inline (same reason as D36, amended). mcp-atlassian's `content_file` reads it.
+- `args` hold only IDs, keys, file paths and names from config, all checked against a safe character class. The page body travels as a file, never inline.
+  - **Location (W0-3, SPIKES F2).** mcp-atlassian confines `content_file` to `MCP_ATLASSIAN_FILES_DIR`, or to the server's working directory when that is unset, and refuses symlinks along the path. In a linked worktree the git dir lies outside the working tree, so the git-dir location of the D36 amendment cannot be used. The CLI writes the body to `.continuum/.work/review/page-body.xhtml`.
+  - **Safety.** It writes the file with the same refusals as D36: no symlinked `.work`, no non-plain file, no tracked path. The D36 amendment moved the publish message files into the git dir because the git plan's own `git switch` could replace an ignored work-tree file. That threat does not apply here: `review publish` runs after the git plan, and nothing checks out between the CLI writing the body and the MCP server reading it.
+  - **Path given to the agent.** `review publish` prints the absolute path. The setup doc **requires** `MCP_ATLASSIAN_FILES_DIR` set to the repo root, or the server started from the repo root, as a project-scoped MCP config does. If the server still refuses the path (gap G4), the skill passes the file's text as `content` instead.
 - The skill reference `review-plans.md` maps each op to an mcp-atlassian tool:
 
   | Op | mcp-atlassian tool |
   | --- | --- |
-  | `page.upsert` | `confluence_create_page` or `confluence_update_page` with `content_format: storage`, `content_file` and `version_comment` |
-  | `page.restrict` | `confluence_set_page_restrictions` |
+  | `page.upsert` (create) | `confluence_create_page` with `space_key`, `title`, `parent_id?`, `content_format: storage` and `content_file`. It takes **no `version_comment`** (W0-4, SPIKES F3). If the result carries no `page.version` (gap G1), follow with `page.version` |
+  | `page.upsert` (update) | `confluence_update_page` with `page_id`, `title`, `content_format: storage`, `content_file` and `version_comment` |
+  | `page.restrict` | `confluence_get_page_restrictions`, then `confluence_set_page_restrictions` with the read lists passed back (W0-2) |
   | `page.label` | `confluence_add_label` |
   | `page.version` | `confluence_get_page` |
   | `page.text` | `confluence_get_page_history` |
   | `comments.fetch` | `confluence_get_comments` and `confluence_get_inline_comments` |
-  | `jira.transition` | `jira_get_transitions`, then `jira_transition_issue` |
+  | `jira.transition` | `jira_get_transitions` (a check that the configured name exists, for a clear message), then `jira_transition_issue` with that name, which the tool accepts (SPIKES F4) |
   | `jira.issue.upsert` | `jira_create_issue` or `jira_update_issue` |
 
   The table also has a paste fallback for hosts with no MCP.
@@ -334,14 +351,16 @@ Size: **S** < ½ day · **M** 1–2 days · **L** ≥ 3 days. Every task writes 
 **P4-11 `review publish` and `review record`** (M, Opus). Deps: P4-01, P4-06, P4-05. REV-01, SC1.
 - Files:
   - `src/schemas/review-plan.ts`, `src/review/plan.ts`;
-  - `src/io/review-write.ts` (the body file in the git dir, with the D36 refusals);
+  - `src/io/review-write.ts` (the body file at `.continuum/.work/review/page-body.xhtml`, with the D36 refusals; W0-3);
   - `src/cli/commands/review/publish.ts`, `record.ts`, `register.ts`;
   - one line in `src/cli/main.ts`;
   - tests.
 - Tests:
-  - plan goldens for the first publish (create, restrict, label) and for later ones (update, restrict);
+  - plan goldens for the first publish (create with no `version_comment`, restrict, label) and for later ones (update with `version_comment`, restrict) (W0-4);
+  - the `page.restrict` step reads the restrictions first and passes the read lists back; an empty view list is never sent unless it was read as empty (W0-2);
   - args pass the safe class;
-  - the body file is never written through a symlink;
+  - the body file is never written through a symlink, a non-plain file or a tracked path, and its printed path is absolute;
+  - `ReviewResultInput` accepts a create result with no page version (gap G1), and the plan then holds a `page.version` step;
   - `record` refuses a page version lower than the last one;
   - `--json` envelopes;
   - help text is byte-identical.
@@ -349,6 +368,8 @@ Size: **S** < ½ day · **M** 1–2 days · **L** ≥ 3 days. Every task writes 
 **P4-12 `review pull`, `review edits` and `review map`** (M, Sonnet). Deps: P4-08, P4-09, P4-11. REV-02, REV-03, SC1, SC2.
 - Files: `src/cli/commands/review/pull.ts`, `edits.ts`, `map.ts`, tests.
 - Tests:
+  - `ReviewCommentsInput` needs no `username`, comment `version` or UTC time, so MCP output fits it as is; a Sign-off comment without a username is recorded as "seen, author unconfirmed" (W0-1);
+  - more than 200 comments: a `truncated` input is refused with a message to use the paste fallback or page through the comments (SPIKES answer 2);
   - `pull` writes the ledger and advisory SignoffRecords, and prints the Slot Brief comment list in the comment-map form the accepted resolve-review skill already uses;
   - `map` accepts that skill's comment map (`C1 → DEC-…`, `C3 → OQ-003, open`) and refuses unknown IDs;
   - `edits` prints suggestions and appends them to the ledger.
@@ -359,6 +380,7 @@ Size: **S** < ½ day · **M** 1–2 days · **L** ≥ 3 days. Every task writes 
   - exit 0 and Ready only with valid evidence for every Required Reviewer and a passing Gate;
   - Clarification-only inheritance still works with verified Sign-offs;
   - `status` shows "Sign-off seen (to be confirmed at merge)" and never Ready from the ledger;
+  - `ready --evidence` refuses MCP-shaped JSON (no `history.createdBy.username`) with `ready/evidence-invalid` (W0-1);
   - each failure lists its rule code per reviewer.
 
 **P4-14 `handoff plan` and the Jira mirror plan** (M, Sonnet). Deps: P4-13. HND-01, HND-02, SC5.
@@ -376,7 +398,14 @@ Size: **S** < ½ day · **M** 1–2 days · **L** ≥ 3 days. Every task writes 
   - unzip and parse `document.xml`;
   - every item ID and every Required Reviewer row is present;
   - ACs are rendered in the configured language;
-  - the same document text across runs;
+  - **byte-identical output across runs**: compare bytes, not only text (W0-5).
+
+  `docx` 9.16.2 has no `created` or `modified` option. `docProps/core.xml` takes `new Date()`, and fflate stamps every zip entry from `Date.now()`. So `src/export/docx.ts` freezes the clock around `Packer.toBuffer`:
+  1. swap `globalThis.Date` for a subclass that returns one fixed instant, the Contract Version's `publishedAt`;
+  2. restore it in `finally`.
+
+  There is one export per process and no concurrent call, because the swap is not reentrant. A test checks that `Date` is restored after a thrown build. The lint rule for `src/export/` allows this one assignment to `globalThis.Date`, and only in `docx.ts`;
+  - `@types/node` ^26 arrives as a runtime dependency of `docx`; the deps-allowlist test lists only direct dependencies and is unaffected; the repo keeps `@types/node` 22;
   - refuses to write outside the repo or through a symlink.
 
 **P4-16 CI handoff template** (M, Opus). Deps: P4-13, P4-14.
@@ -404,7 +433,7 @@ Size: **S** < ½ day · **M** 1–2 days · **L** ≥ 3 days. Every task writes 
 **P4-18 Docs, ADR and requirement wording** (S, Sonnet). Deps: GATE 1, P4-11..P4-16.
 - Files:
   - `docs/formats.md` (new sections appended at the end, plus the Config and Contract Ready sections);
-  - `docs/setup/atlassian.md` (installing mcp-atlassian for DC: `CONFLUENCE_URL`, `CONFLUENCE_PERSONAL_TOKEN`, `JIRA_URL`, `JIRA_PERSONAL_TOKEN`; recommend `ENABLED_TOOLS` limited to the mapped tools and `CONFLUENCE_SPACES_FILTER`; tokens never in the repo; placeholder URLs only);
+  - `docs/setup/atlassian.md` (installing mcp-atlassian for DC: `CONFLUENCE_URL`, `CONFLUENCE_PERSONAL_TOKEN`, `JIRA_URL`, `JIRA_PERSONAL_TOKEN`; recommend `ENABLED_TOOLS` limited to the mapped tools, by bare name without the `mcp__…__` prefix, including `confluence_get_page_restrictions`, and `CONFLUENCE_SPACES_FILTER`; **require `MCP_ATLASSIAN_FILES_DIR` set to the repo root**, or a project-scoped server started from the repo root (W0-3); pin mcp-atlassian `v0.24.8` (gap G6); say plainly that a Sign-off seen through MCP is never authoritative, because MCP drops the author's username (W0-1); tokens never in the repo; placeholder URLs only);
   - `docs/adr/0008-…md` (approved text);
   - `.planning/REQUIREMENTS.md` (CLI-03 wording).
 - Tests: `test/docs/formats.test.ts`; `check-anonymised.ts` on the new docs.
@@ -419,6 +448,16 @@ Size: **S** < ½ day · **M** 1–2 days · **L** ≥ 3 days. Every task writes 
   - two reviewer accounts and the BA's account;
   - for SC5, the sandbox with Actions on (decision 5).
 - Then numbered steps per SC, each with its expected result and a box to tick. Every SC part in the "Manual" column stays **not shown** until a person runs it.
+- **SC3 author matching (W0-1).** The script verifies Sign-off authors only from the raw REST fetch: the DEV's `curl` line, or the CI job. It also checks that the in-host "Sign-off seen" line reads "author unconfirmed" and that `status` stays not-Ready. A display name seen through MCP is never ticked as a verified author.
+- It covers the W0 gaps:
+  - G1: does `create_page` return `page.version` on DC?
+  - G2: do a footer comment's text and author survive `confluence_get_comments`, with `CONFLUENCE_SPACES_FILTER` unset and set?
+  - G3: does `get_page_history` return the body of an old version?
+  - G4: does `content_file` resolve with the setup doc's `MCP_ATLASSIAN_FILES_DIR`?
+  - G5: what error does a non-member in `edit_users` give?
+  - G6: is the installed version the pinned `v0.24.8`?
+  - W0-2: after `page.restrict`, a page that had view restrictions still has them.
+  - SC6: open the docx in Word (the spike had no renderer) and accept the TOC field update.
 
 **P4-20 Close-out** (S, Opus review; Sonnet pitch). Deps: all.
 - Review against the SC table, run the full suite, coverage ≥ 80%, lint boundaries green.
@@ -460,7 +499,7 @@ Order: Phase 3 merges to `master` first, and Phase 4 rebases on it before W2 and
 
 | # | File | Change | Tasks |
 | --- | --- | --- | --- |
-| C1 | `eslint.config.js` | New pure-layer blocks for `src/review/`, `src/handoff/` and `src/export/` (only `export/docx.ts` may import `docx`). Existing rules unchanged | P4-06..P4-15 |
+| C1 | `eslint.config.js` | New pure-layer blocks for `src/review/`, `src/handoff/` and `src/export/` (only `export/docx.ts` may import `docx` and assign `globalThis.Date`, W0-5). Existing rules unchanged | P4-06..P4-15 |
 | C2 | `package.json` | Runtime dependency `docx` pinned exactly (decision 6); `test/deps-allowlist.test.ts` gains it | P4-15 |
 
 ## Founder decisions (grilling format)
@@ -478,7 +517,8 @@ Order: Phase 3 merges to `master` first, and Phase 4 rebases on it before W2 and
 
 - **Forged Sign-off in the BA's host** (Pitfall 5, CRITICAL). Mitigation: Ready only from a fetch the BA's agent does not control; the publisher's own comments never count; one factory plus the guard test; `status` never shows Ready from pulled comments. Residual: with CI off, protection rests on the DEV doing the fetch before merging. Say so in the manual script and the setup doc.
 - **Transcription by the model.** In-host captures (comments, page versions) pass through the model. Mitigation: they are bookkeeping only; re-pull is idempotent; nothing trusted depends on them.
-- **mcp-atlassian drift.** A tool or argument rename breaks the wiring. Mitigation: abstract ops; one mapping file; the version pinned in the setup doc; P4-01 records the contract.
+- **mcp-atlassian drift.** A tool or argument rename breaks the wiring. Mitigation: abstract ops; one mapping file; `v0.24.8` pinned in the setup doc; `SPIKES.md` (a) records the contract.
+- **Lossy and destructive MCP calls (W0).** MCP comment output drops the username and comment version, and caps at 200 comments. `set_page_restrictions` wipes any list not passed. Mitigation: the in-host comment path is advisory only; `page.restrict` reads before it writes; a truncated read is refused rather than half-recorded.
 - **Storage format round-trip.** Confluence rewrites XHTML on save, so a naive comparison flags false edits. Mitigation: detect edits by page version number, and compare only two texts from the same converter.
 - **Edit restrictions do not stop space admins.** Mitigation: direct-edit detection runs on every pull, whatever the restriction.
 - **Inline comment anchors.** The selected text may appear in several items, or the anchor goes `dangling` after a re-publish. Mitigation: an ambiguous anchor is `null` and the BA is asked; footer comments are the documented default for reviewers.
