@@ -159,4 +159,18 @@ describe("parseChangedPaths", () => {
     expect(paths).toEqual([".continuum/a.yaml", "src/secret.ts", ".continuum/moved.yaml"]);
     expect(outOfScope(paths)).toEqual(["src/secret.ts"]);
   });
+
+  test("keeps a plain name with a tab whole, so it is out of scope", () => {
+    // Arrange: not a status line, so the first field must not be dropped
+    const paths = parseChangedPaths(
+      "src/x.ts\t.continuum/a.yaml\nM\t.continuum/a.yaml\t.continuum/b.yaml\n",
+    );
+
+    // Assert
+    expect(paths).toEqual([
+      "src/x.ts\t.continuum/a.yaml",
+      "M\t.continuum/a.yaml\t.continuum/b.yaml",
+    ]);
+    expect(outOfScope(paths)).toHaveLength(2);
+  });
 });

@@ -17,16 +17,30 @@ export function outOfScope(paths: readonly string[]): string[] {
   return [...new Set(paths.filter((path) => !isInside(path)))].sort();
 }
 
+const SINGLE_PATH_STATUS = /^[AMDTUX]$/;
+const TWO_PATH_STATUS = /^[RC][0-9]{0,3}$/;
+
+/** The paths of one line: `--name-status` form only with a strict status and the right count. */
+function pathsOfLine(line: string): string[] {
+  const fields = line.split("\t");
+  const [status = "", ...paths] = fields;
+  if (SINGLE_PATH_STATUS.test(status) && paths.length === 1) return paths;
+  if (TWO_PATH_STATUS.test(status) && paths.length === 2) return paths;
+  // Anything else, including a plain name with a tab in it, is one path: outOfScope refuses it.
+  return [line];
+}
+
 /**
  * The changed paths in a `--changed-files` text. A plain line is one path (`git diff
- * --no-renames --name-only`). A line with tabs is `git diff --name-status` output: the status,
- * then one path, or two for a rename or copy. Both paths count, because rename detection would
- * otherwise show only the new path and hide a file moved in from outside `.continuum/`.
+ * --no-renames --name-only`). A line in `git diff --name-status` form is a strict status, then
+ * one path (A, M, D, T, U, X), or two for a rename or copy (R, C). Both paths count, because
+ * rename detection would otherwise show only the new path and hide a file moved in from outside
+ * `.continuum/`. A line that fits neither form stays whole and is out of scope.
  */
 export function parseChangedPaths(text: string): string[] {
   return text
     .split("\n")
     .map((line) => line.replace(/\r$/, ""))
     .filter((line) => line !== "")
-    .flatMap((line) => (line.includes("\t") ? line.split("\t").slice(1) : [line]));
+    .flatMap(pathsOfLine);
 }
