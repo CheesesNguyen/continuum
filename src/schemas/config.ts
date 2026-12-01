@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { Language, SchemaVersion } from "./common.ts";
+import { Language, NonEmptyText, ReviewerId, Role, SchemaVersion } from "./common.ts";
 
-// `.continuum/config.yaml`: repo-wide settings. Kept minimal on purpose; Required Reviewers
-// arrive with the Review Surface in Phase 4.
+// `.continuum/config.yaml`: repo-wide settings. Kept minimal on purpose. Phase 4 adds, all
+// optional, the Review Surface (`review`), Required Reviewers, the tie-breaker and `jira`.
 
 /** The Slots of the BA Workflow that a team may bind to another skill (F2). */
 export const SLOT_NAMES = ["elicit", "decompose", "resolve-review"] as const;
@@ -26,11 +26,70 @@ export const SlotBindings = z.strictObject({
 });
 export type SlotBindings = z.infer<typeof SlotBindings>;
 
-export const Config = z.strictObject({
-  schemaVersion: SchemaVersion,
-  /** Language Contracts are written and rendered in. */
-  language: Language,
-  /** Team bindings from a Slot to a skill; an unbound Slot uses its Base Skill. */
-  slots: SlotBindings.optional(),
+const MAX_REQUIRED_REVIEWERS = 20;
+const TESTER: Role = "Tester";
+
+/** Where the Review Surface lives. Data Center only; `cloud` is refused until after the pilot. */
+export const ReviewConfig = z.strictObject({
+  edition: z.literal("dc", { error: 'must be "dc": Confluence Cloud is not supported yet' }),
+  spaceKey: NonEmptyText,
+  parentPageId: NonEmptyText.optional(),
 });
+
+/** One Required Reviewer: `confluenceUser` is the Confluence username a Sign-off is checked against. */
+export const RequiredReviewer = z.strictObject({
+  id: ReviewerId,
+  name: NonEmptyText,
+  role: Role.optional(),
+  confluenceUser: NonEmptyText,
+});
+export type RequiredReviewer = z.infer<typeof RequiredReviewer>;
+
+export const JiraConfig = z.strictObject({
+  /** The Jira transition the mirror applies when a Contract becomes Ready. */
+  readyTransition: NonEmptyText,
+});
+
+export const Config = z
+  .strictObject({
+    schemaVersion: SchemaVersion,
+    /** Language Contracts are written and rendered in. */
+    language: Language,
+    /** Team bindings from a Slot to a skill; an unbound Slot uses its Base Skill. */
+    slots: SlotBindings.optional(),
+    review: ReviewConfig.optional(),
+    requiredReviewers: z.array(RequiredReviewer).max(MAX_REQUIRED_REVIEWERS).optional(),
+    /** The `id` of the reviewer whose Decision settles a `reviewer-conflict`. */
+    tieBreaker: ReviewerId.optional(),
+    jira: JiraConfig.optional(),
+  })
+  .check((context) => {
+    const { review, requiredReviewers = [], tieBreaker } = context.value;
+    const ids = requiredReviewers.map((reviewer) => reviewer.id);
+    ids.forEach((id, index) => {
+      if (ids.indexOf(id) === index) return;
+      context.issues.push({
+        code: "custom",
+        input: id,
+        path: ["requiredReviewers", index, "id"],
+        message: `duplicate reviewer ID "${id}"`,
+      });
+    });
+    if (tieBreaker !== undefined && !ids.includes(tieBreaker)) {
+      context.issues.push({
+        code: "custom",
+        input: tieBreaker,
+        path: ["tieBreaker"],
+        message: `tieBreaker "${tieBreaker}" is not a Required Reviewer ID`,
+      });
+    }
+    if (review !== undefined && !requiredReviewers.some((reviewer) => reviewer.role === TESTER)) {
+      context.issues.push({
+        code: "custom",
+        input: requiredReviewers,
+        path: ["requiredReviewers"],
+        message: "config/tester-reviewer-missing: a Required Reviewer with role Tester is needed",
+      });
+    }
+  });
 export type Config = z.infer<typeof Config>;

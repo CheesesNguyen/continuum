@@ -389,7 +389,7 @@ The hashes in this example are synthetic. A real file carries the hashes `publis
 
 ### Config
 
-**File:** `.continuum/config.yaml` (required). **Purpose:** repo-wide settings. Required: `schemaVersion` and `language` (`vi` or `en`), the language Contracts are written and rendered in. `init` writes `vi` unless `--language` says otherwise. Required Reviewers arrive here in Phase 4.
+**File:** `.continuum/config.yaml` (required). **Purpose:** repo-wide settings. Required: `schemaVersion` and `language` (`vi` or `en`), the language Contracts are written and rendered in. `init` writes `vi` unless `--language` says otherwise.
 
 ```yaml
 schemaVersion: 1
@@ -406,6 +406,26 @@ slots:
 ```
 
 `continuum slots` prints the skill that serves each Slot: the binding when there is one, else the Base Skill. The Workflow Skill reads only that output, never `config.yaml`. When the Host Agent lacks a bound skill, the Workflow Skill tells the BA and falls back to the Base Skill. Personal bindings and the full Slot Brief arrive in Phase 7.
+
+**Review Surface keys** (all optional, added in Phase 4; a config without them loads unchanged):
+
+- `review: { edition: dc, spaceKey, parentPageId? }` is where the Review Surface lives. Only `edition: dc` (Confluence Data Center) is accepted; `cloud` is `schema/invalid` until after the pilot.
+- `requiredReviewers` is a list of at most 20 of `{ id, name, role?, confluenceUser }`. `id` is a kebab-case slug and must be unique; `role` is `BA`, `DEV` or `Tester`; `confluenceUser` is the Confluence username a Sign-off is checked against. When `review` is set, at least one reviewer must have `role: Tester`, or `check` reports `config/tester-reviewer-missing`.
+- `tieBreaker` is the `id` of one Required Reviewer, whose Decision settles a `reviewer-conflict`.
+- `jira: { readyTransition }` names the Jira transition for a Ready Contract, for example `Ready for Dev`.
+
+`status` and `ready` read the Required Reviewers from here; `status` lists one missing-Sign-off reason per reviewer.
+
+```yaml
+schemaVersion: 1
+language: vi
+review: { edition: dc, spaceKey: CONT, parentPageId: "12345" }
+requiredReviewers:
+  - { id: business-owner, name: Lan Tran, confluenceUser: lan.tran }
+  - { id: qa-lead, name: Minh Le, role: Tester, confluenceUser: minh.le }
+tieBreaker: business-owner
+jira: { readyTransition: Ready for Dev }
+```
 
 ### GitPlan
 

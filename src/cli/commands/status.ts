@@ -19,8 +19,8 @@ import { escapeControls, jsonEnvelope } from "../output.ts";
 // Contract Ready and why not, open items, and each Role's current Step (CTRT-03, CTRT-07).
 // `--json` also gives the repo's `language` (F6), so a skill never reads config.yaml itself.
 // Read-only and information only: exit 0 whatever the Gate says, 2 when files are invalid.
-// Readiness is recomputed from each snapshot; no Sign-off can be verified and no Required
-// Reviewer configured before Phase 4, so no version is Ready yet (src/ready/contract-ready.ts).
+// Readiness is recomputed from each snapshot against the Required Reviewers in config.yaml; no
+// Sign-off is verified here, so no version is Ready yet (src/ready/contract-ready.ts).
 
 export interface StatusOptions {
   readonly json?: boolean;
@@ -95,12 +95,16 @@ function stepsOf(feature: LoadedFeature): FeatureStatus["steps"] {
   return { BA: stepOf("BA"), DEV: stepOf("DEV"), Tester: stepOf("Tester") };
 }
 
-function featureStatus(feature: LoadedFeature, language: Language, isContract: boolean) {
+function featureStatus(
+  feature: LoadedFeature,
+  settings: { readonly language: Language; readonly reviewerIds: readonly string[] },
+  isContract: boolean,
+) {
   const entry = readinessByVersion({
     versions: feature.versions,
     decisions: feature.decisions,
     signoffs: [],
-    requiredReviewers: [],
+    requiredReviewers: settings.reviewerIds,
   }).at(-1);
   const latest = latestVersion(feature.versions.map((source) => source.value));
   const draftFindings = checkReadiness(feature).length;
@@ -118,7 +122,10 @@ function featureStatus(feature: LoadedFeature, language: Language, isContract: b
     steps: stepsOf(feature),
   };
   if (!isContract) return status;
-  return { ...status, contract: renderContract(latest?.contract ?? draftOf(feature), language) };
+  return {
+    ...status,
+    contract: renderContract(latest?.contract ?? draftOf(feature), settings.language),
+  };
 }
 
 // --- Text output ----------------------------------------------------------------------------------
@@ -190,9 +197,11 @@ export async function runStatus(
   const refused = refuseInvalid(repo, isJson, context, UNAVAILABLE);
   if (refused !== undefined) return refused;
   // No invalid finding, so config.yaml loaded.
-  const { language } = (repo.config as NonNullable<LoadedRepo["config"]>).value;
+  const { language, requiredReviewers = [] } = (repo.config as NonNullable<LoadedRepo["config"]>)
+    .value;
+  const settings = { language, reviewerIds: requiredReviewers.map((reviewer) => reviewer.id) };
   const isContract = options.contract === true;
-  const statuses = repo.features.map((feature) => featureStatus(feature, language, isContract));
+  const statuses = repo.features.map((feature) => featureStatus(feature, settings, isContract));
   const data = { language, features: statuses };
   context.writeOut(isJson ? jsonEnvelope(true, data, []) : textReport(statuses));
   return EXIT_OK;

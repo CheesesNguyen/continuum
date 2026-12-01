@@ -375,6 +375,29 @@ describe("continuum status — Contract Ready", () => {
   });
 });
 
+describe("continuum status with Required Reviewers", () => {
+  const REVIEWERS_CONFIG = `${CONFIG_YAML}review: { edition: dc, spaceKey: CONT }
+requiredReviewers:
+  - { id: business-owner, name: Lan Tran, confluenceUser: lan.tran }
+  - { id: qa-lead, name: Minh Le, role: Tester, confluenceUser: minh.le }
+`;
+
+  test("lists one missing-Sign-off reason per reviewer", async () => {
+    // Arrange
+    const root = await alphaRepo(PASSING_YAML, { [CONFIG]: REVIEWERS_CONFIG });
+    await cli(root, ["publish", "alpha"]);
+
+    // Act
+    const result = await jsonStatus(root, ["alpha"]);
+
+    // Assert
+    const reasons = result.features[0]?.contractReady.reasons ?? [];
+    expect(reasons).toContain('no verified Sign-off from "business-owner" for v1');
+    expect(reasons).toContain('no verified Sign-off from "qa-lead" for v1');
+    expect(reasons).not.toContain(NO_REVIEWERS);
+  });
+});
+
 describe("continuum status --contract", () => {
   test("renders the latest version in the configured language", async () => {
     // Arrange
