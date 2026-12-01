@@ -36,6 +36,7 @@ const RULE_GROUPS = new Set([
   "plan",
   "review",
   "ready",
+  "export",
 ]);
 /** Groups of command errors (usage, internal, a lost publish race): they carry no kind. */
 const COMMAND_GROUPS = new Set([
@@ -47,6 +48,7 @@ const COMMAND_GROUPS = new Set([
   "plan",
   "sync",
   "ready",
+  "export",
 ]);
 /** Single codes in a file-finding group that are command errors: no kind, no file. */
 const COMMAND_CODES = new Set(["decision/id-conflict"]);

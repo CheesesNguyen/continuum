@@ -7,6 +7,8 @@ import type { DecisionAddOptions } from "./commands/decision-add.ts";
 import { runDecisionAdd } from "./commands/decision-add.ts";
 import type { DiffOptions } from "./commands/diff.ts";
 import { runDiff } from "./commands/diff.ts";
+import type { ExportDocxOptions } from "./commands/export.ts";
+import { runExportDocx } from "./commands/export.ts";
 import type { InitOptions } from "./commands/init.ts";
 import { runInit } from "./commands/init.ts";
 import type { InstallOptions } from "./commands/install.ts";
@@ -279,6 +281,28 @@ function registerSchema(program: Command, context: CliContext, setExitCode: SetE
     });
 }
 
+const EXPORT_DOCX_HELP_AFTER = `
+Writes .continuum/.work/export/<feature>-v<N>.docx in the Contract language: a
+cover, a table of contents, the Requirements with their acceptance criteria, the
+Messages, Open Questions and Decisions, and a Sign-off table with one row per
+Required Reviewer. The same version always gives the same bytes. Exits 0 when
+written; 2 when a file is invalid; 3 on a usage error or an unsafe path.`;
+
+function registerExport(program: Command, context: CliContext, setExitCode: SetExitCode): void {
+  program
+    .command("export")
+    .description("Export a published Contract Version")
+    .command("docx")
+    .description("Write a published Contract Version as a Word document")
+    .argument("<feature>", "the feature to export")
+    .argument("[version]", "a published version such as v1 (default: the latest version)")
+    .option("--json", JSON_OPTION)
+    .addHelpText("after", EXPORT_DOCX_HELP_AFTER)
+    .action(async (feature: string, version: string | undefined, options: ExportDocxOptions) => {
+      setExitCode(await runExportDocx(feature, version, options, context));
+    });
+}
+
 /** Every command, in the order `--help` lists them. */
 const REGISTRATIONS = [
   registerInit,
@@ -291,6 +315,7 @@ const REGISTRATIONS = [
   registerDecision,
   registerSlots,
   registerInstall,
+  registerExport,
   registerSchema,
 ] as const;
 

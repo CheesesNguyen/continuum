@@ -8,10 +8,15 @@ const both = (names, message) =>
   names.flatMap((n) => [n, `node:${n}`]).map((name) => ({ name, message }));
 const NO_NETWORK = "The CLI makes no network calls or subprocesses (CLI-01).";
 const PURE = "Pure layer: do file I/O in src/io/.";
+const DOCX_ONLY = {
+  name: "docx",
+  message: "Only src/export/docx.ts imports docx (the clock is frozen around it, W0-5).",
+};
 const NETWORK_AND_BUN = [
   { name: "bun", message: "Bun is only the compiler (ADR-0005)." },
   { name: "undici", message: NO_NETWORK },
   ...both(["http", "https", "http2", "net", "tls", "dgram", "child_process"], NO_NETWORK),
+  DOCX_ONLY,
 ];
 const IO_MODULES = [
   ...both(["fs", "fs/promises"], PURE),
@@ -40,6 +45,14 @@ export default tseslint.config(
         "error",
         { name: "Bun", message: "Bun is only the compiler." },
         "fetch",
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "AssignmentExpression[left.object.name='globalThis'][left.property.name='Date']",
+          message: "Only src/export/docx.ts may replace globalThis.Date (W0-5).",
+        },
       ],
     },
   },
@@ -124,5 +137,24 @@ export default tseslint.config(
       [...NETWORK_AND_BUN, ...IO_MODULES],
       [{ group: ["**"], message: "embedded/ is generated text and imports nothing." }],
     ),
+  },
+  {
+    files: ["src/export/*.ts"],
+    ignores: ["src/export/docx.ts"],
+    rules: restrict(
+      [...NETWORK_AND_BUN, ...IO_MODULES],
+      [{ group: ["**/io/**", "**/cli/**"], message: "Pure layer: no I/O or CLI imports." }],
+    ),
+  },
+  {
+    // The one file that may import docx and replace globalThis.Date (W0-5).
+    files: ["src/export/docx.ts"],
+    rules: {
+      ...restrict(
+        [...NETWORK_AND_BUN.filter((entry) => entry !== DOCX_ONLY), ...IO_MODULES],
+        [{ group: ["**/io/**", "**/cli/**"], message: "Pure layer: no I/O or CLI imports." }],
+      ),
+      "no-restricted-syntax": "off",
+    },
   },
 );

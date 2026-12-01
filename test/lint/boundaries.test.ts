@@ -13,6 +13,7 @@ const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const LINT_TIMEOUT_MS = 30_000;
 const BOUNDARY_RULES = new Set([
   "no-restricted-imports",
+  "no-restricted-syntax",
   "no-restricted-globals",
   "no-restricted-properties",
 ]);
@@ -72,6 +73,11 @@ describe("lint boundaries", { timeout: LINT_TIMEOUT_MS }, () => {
     ["src/embedded/x.ts", "../schemas/common.ts"],
     ["src/embedded/x.ts", "./other.ts"],
     ["src/embedded/x.ts", "node:fs"],
+    ["src/export/labels.ts", "docx"],
+    ["src/export/x.ts", "node:fs"],
+    ["src/export/x.ts", "../io/export-write.ts"],
+    ["src/cli/x.ts", "docx"],
+    ["src/io/x.ts", "docx"],
   ])("%s may not import %s", async (filePath, specifier) => {
     // Act
     const errors = await boundaryErrors(filePath, importOf(specifier));
@@ -87,6 +93,7 @@ describe("lint boundaries", { timeout: LINT_TIMEOUT_MS }, () => {
     ["src/io/x.ts", "node:fs"],
     ["src/adapters/claude-code/x.ts", "../../embedded/skills.generated.ts"],
     ["src/adapters/claude-code/x.ts", "node:crypto"],
+    ["src/export/docx.ts", "docx"],
   ])("%s may import %s", async (filePath, specifier) => {
     const errors = await boundaryErrors(filePath, importOf(specifier));
 
@@ -105,6 +112,25 @@ describe("lint boundaries", { timeout: LINT_TIMEOUT_MS }, () => {
     const errors = await boundaryErrors("src/cli/x.ts", code);
 
     expect(errors).toContain(rule);
+  });
+});
+
+describe("globalThis.Date is replaced only in src/export/docx.ts (W0-5)", () => {
+  const assignment = "export function freeze(): void {\n  globalThis.Date = Date;\n}\n";
+
+  test.each(["src/export/x.ts", "src/cli/x.ts", "src/io/x.ts", "src/gate/x.ts"])(
+    "%s may not assign it",
+    async (filePath) => {
+      const errors = await boundaryErrors(filePath, assignment);
+
+      expect(errors).toContain("no-restricted-syntax");
+    },
+  );
+
+  test("src/export/docx.ts may", async () => {
+    const errors = await boundaryErrors("src/export/docx.ts", assignment);
+
+    expect(errors).not.toContain("no-restricted-syntax");
   });
 });
 

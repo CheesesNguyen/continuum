@@ -41,6 +41,7 @@ Commands:
                                         team binding from config.yaml, or the
                                         Base Skill; read-only
   install                               Install Continuum into a Host Agent
+  export                                Export a published Contract Version
   schema                                Work with the protocol's JSON Schemas
 
 Exit codes:
@@ -183,6 +184,38 @@ table; an ai-inferred one has no effect. Exits 0 whatever the outcome; 2 when
 config.yaml or any file of this feature is invalid.
 `;
 
+const EXPORT_HELP = `Usage: continuum export [options] [command]
+
+Export a published Contract Version
+
+Options:
+  -h, --help                          display help for command
+
+Commands:
+  docx [options] <feature> [version]  Write a published Contract Version as a
+                                      Word document
+  help [command]                      display help for command
+`;
+
+const EXPORT_DOCX_HELP = `Usage: continuum export docx [options] <feature> [version]
+
+Write a published Contract Version as a Word document
+
+Arguments:
+  feature     the feature to export
+  version     a published version such as v1 (default: the latest version)
+
+Options:
+  --json      write a { ok, data, errors } envelope on stdout
+  -h, --help  display help for command
+
+Writes .continuum/.work/export/<feature>-v<N>.docx in the Contract language: a
+cover, a table of contents, the Requirements with their acceptance criteria, the
+Messages, Open Questions and Decisions, and a Sign-off table with one row per
+Required Reviewer. The same version always gives the same bytes. Exits 0 when
+written; 2 when a file is invalid; 3 on a usage error or an unsafe path.
+`;
+
 const DECISION_HELP = `Usage: continuum decision [options] [command]
 
 Record Decisions
@@ -293,6 +326,8 @@ const CASES: readonly (readonly [string, readonly string[], string])[] = [
   ["slots", ["slots", "--help"], SLOTS_HELP],
   ["install", ["install", "--help"], INSTALL_HELP],
   ["install claude-code", ["install", "claude-code", "--help"], INSTALL_CLAUDE_CODE_HELP],
+  ["export", ["export", "--help"], EXPORT_HELP],
+  ["export docx", ["export", "docx", "--help"], EXPORT_DOCX_HELP],
   ["schema", ["schema", "--help"], SCHEMA_HELP],
   ["schema export", ["schema", "export", "--help"], SCHEMA_EXPORT_HELP],
 ];

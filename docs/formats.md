@@ -20,6 +20,7 @@ Every example below is synthetic and generic. It comes from `test/fixtures/synth
 - [Contract Ready](#contract-ready)
 - [Install: `continuum install claude-code`](#install-claude-code)
 - [Git plans](#git-plans)
+- [Export: `continuum export docx`](#export-continuum-export-docx)
 - [Rule codes](#rule-codes)
 - [Exit codes and the `--json` envelope](#exit-codes-and-the---json-envelope)
 
@@ -662,6 +663,14 @@ The CLI writes every Step change but never runs git or `gh` (ADR-0007, D3). Wher
 - **The skill never writes the message files.** It runs the steps as given; `-F` and `--body-file` read the files the CLI wrote. Claude Code's refusal of writes under `.git/` binds only the agent's file tools; the CLI is an ordinary process. A plan enforces nothing: a link planted inside the git dir between the CLI's write and the step would still be read, which takes local write access to the git dir and is one more reason CI stays authoritative.
 - The PR body is English only. It holds the version, `contentHash`, `publishedAt`, the Readiness summary, the open counts, a table of the items that differ from the previous version with their Change or Clarification outcome, and a line saying a DEV merges by hand until Phase 4. It quotes no Contract text, only IDs, counts and hashes.
 
+## Export: `continuum export docx`
+
+`continuum export docx <feature> [v<N>] [--json]` writes a published Contract Version as a Word document at `.continuum/.work/export/<feature>-v<N>.docx` (REV-07). With no version it exports the latest; `draft` is not a version. It reads the repo and writes only that file; it runs no process and makes no network call. The folder is the work folder, so git ignores it.
+
+- **Content.** A cover (feature, version, content hash, `publishedAt`, the recorded Readiness Gate result), a table of contents, each Requirement with its story, Fields as a table and acceptance criteria in the `language` of `config.yaml`, then the Messages, Open Questions, the Decisions the version published, the Supporting material, and a Sign-off table with one row per Required Reviewer (name, ID, Role) and blank Signature and Date columns for paper. Item IDs are written as stored. The table of contents is a Word field: Word asks to update it on opening.
+- **Same bytes every time.** The `docx` library writes the clock into `docProps/core.xml` and into every zip entry. The export freezes the clock at the version's `publishedAt` while it builds the file, so two exports of one version are byte-identical.
+- **Safe paths.** `.continuum/.work/`, its `export/` folder and the target file are never symlinks and stay inside the repo; anything else is `export/unsafe-path` (exit 3) and nothing is written. An older export of the same name is replaced.
+
 ## Rule codes
 
 Every finding and every command error carries a stable rule code `<group>/<name>`. Findings of kind `invalid` mean the files are malformed or inconsistent, and `check` exits 2. Findings of kind `gate` mean the files are valid but the Readiness Gate fails, and `check` exits 1. Usage and internal errors have no kind. `test/docs/formats.test.ts` fails when a rule code used in `src/` is missing here.
@@ -764,8 +773,8 @@ These are errors about the command, not findings in files. They carry no kind, f
 | `usage/no-repo` | 3 | No `.continuum/` folder here or in any parent folder inside the git repository | Run `continuum init`, or run from inside the repo |
 | `usage/continuum-not-a-directory` | 3 | `.continuum` exists but is not a folder | Remove or rename it |
 | `usage/unknown-feature` | 3 | No folder `.continuum/features/<feature>/` | Check the feature ID |
-| `usage/unknown-version` | 3 | `diff` was given a version with no `versions/` file | Name a published version or `draft` |
-| `usage/no-version` | 3 | `diff` with no `from` on a feature with no published version | Run `publish` first, or name both sides |
+| `usage/unknown-version` | 3 | `diff` or `export docx` was given a version with no `versions/` file | Name a published version or `draft` |
+| `usage/no-version` | 3 | `diff` with no `from`, or `export docx`, on a feature with no published version | Run `publish` first, or name both sides |
 | `usage/unsafe-path` | 3 | `publish` or `install` would write through a symlink or outside the repo | Replace the symlink with a real folder |
 | `install/user-content` | 3 | `install` would replace a skill file you changed or that has no manifest entry, or `AGENTS.md` has malformed Continuum markers; nothing was written | Move or restore the listed files, or fix the markers, then run `install` again |
 | `step/illegal-transition` | 3 | `step` or `publish` would move the BA Step along a move the table does not allow; the message lists the legal targets | Move through the listed Steps first |
@@ -775,6 +784,7 @@ These are errors about the command, not findings in files. They carry no kind, f
 | `step/no-state` | 3 | `step` on a feature with no `state/ba.yaml` | Run `continuum start <feature>` |
 | `decision/id-conflict` | 3 | `decision add` drew 8 Decision IDs in a row that already exist | Run the command again |
 | `usage/unsafe-out` | 3 | `schema export --out` is outside the current folder or goes through a symlink | Choose a folder inside the current folder |
+| `export/unsafe-path` | 3 | `export docx` would write through a symlink or outside the repo: `.continuum/.work/` or `.continuum/.work/export/` is a symlink or not a folder, or the target `<feature>-v<N>.docx` is not a plain file; nothing was written | Replace the symlink with a real folder or plain file |
 | `internal/error` | 4 | A bug in continuum, not in your files | Report it with the command and its output |
 
 `init` has no `--json`. It writes its refusals (an existing file, an invalid feature ID, a symlink) as text on stderr and exits 3.
@@ -823,6 +833,7 @@ These are errors about the command, not findings in files. They carry no kind, f
   - `diff`: `{ items: [{ itemId, change, aspects, outcome, decidedBy? }], overall }`. `change` is `added`, `removed` or `modified`; `outcome` is `change` or `clarification`; `overall` is `none`, `change` or `clarification`.
   - `decision add`: `{ feature, id, file, createdAt }`. `createdAt` has second precision, on the UTC day of `id`.
   - `slots`: `{ slots: [{ slot, skill, source }, …] }` in the order `elicit`, `decompose`, `resolve-review`. `source` is `team` (bound in `config.yaml`) or `base` (the Base Skill: `continuum-elicit`, `continuum-decompose`, `continuum-resolve-review`). Exit 2 when `config.yaml` is invalid.
+  - `export docx`: `{ feature, version, file, bytes }`, with `file` repo-relative. Exit 2 when a file is invalid; exit 3 with `usage/unknown-feature`, `usage/unknown-version`, `usage/no-version` or `export/unsafe-path`.
   - `install claude-code`: `{ written: [<path>, …], unchanged: [<path>, …] }`, repo-relative and sorted; `written` is empty on a repeat run. Exit 2 when `config.yaml` is invalid; exit 3 with `install/user-content` or `usage/unsafe-path`.
 - `schema export` without `--out` always writes the schemas object itself, keyed by format name, with or without `--json`, so the output can be compared byte for byte. With `--out <dir>` and `--json` it writes `{ ok, data: { written: [<path>, …] }, errors }`.
 - The envelope is pretty-printed with two spaces, ends with a newline, and escapes control and bidi characters.
