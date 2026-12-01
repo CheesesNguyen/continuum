@@ -140,14 +140,14 @@ Phase 1 có 9 định dạng file, đều có schema; Phase 4 đến 6 thêm 7 �
 
 - **Là gì:** mỗi lần `publish`, kết quả Gate được thêm vào `state/ba.yaml` (Role, Step, version, đạt hay không, số finding, thời điểm). Lệnh `publish` chạy lại khi nội dung không đổi thì thoát mã 0 và không ghi thêm.
 - **Vì sao quan trọng:** BA đổi máy hay đổi agent (Host Switch) mà không mất tiến độ, vì trạng thái là file trong repo, không nằm trong phiên của agent.
-- **Bằng chứng (SC4):** xoá sạch HOME, XDG và TMP rồi chạy lại cho `check` và `status` đầu ra giống hệt; cũng chạy trên binary native trong CI.
+- **Bằng chứng (SC4):** xoá sạch HOME, XDG và TMP rồi chạy lại cho `check` và `status` đầu ra giống hệt. Bước kiểm trên binary native đã có trong cấu hình CI nhưng CI chưa từng chạy; mới chạy một lần trên binary `bun-darwin-arm64` cục bộ.
 - **Ví dụ:** sau 2 lần publish, `ba.yaml` có 2 mục: v1 `failed` 10 findings, v2 `failed` 13 findings.
 
 ### 3.12 `continuum schema export`
 
 - **Là gì:** xuất JSON Schema (Draft 2020-12) cho cả 16 định dạng, `--out <thư mục>` ghi mỗi định dạng một file.
 - **Vì sao quan trọng:** DEV lead và CI có thể kiểm file Continuum bằng validator có sẵn, và editor cho gợi ý khi gõ, mà không cần cài CLI.
-- **Bằng chứng (SC5):** Ajv (chế độ strict) và Zod đồng ý trên mọi fixture cùng các ca sai có chủ đích. Trong CI, binary Bun và Node cho đầu ra giống nhau từng byte.
+- **Bằng chứng (SC5):** Ajv (chế độ strict) và Zod đồng ý trên mọi fixture cùng các ca sai có chủ đích. Phép so binary Bun với Node từng byte đã có trong cấu hình CI nhưng CI chưa từng chạy; mới so một lần trên binary `bun-darwin-arm64` cục bộ.
 - **Ví dụ (mục 4):** `schema export --out schemas` ra 16 file `*.schema.json`.
 
 ### 3.13 `--help` và tài liệu đặc tả
@@ -192,7 +192,7 @@ Mỗi lệnh đều tất định, không gọi mạng, không chạy tiến tr�
 - Khung Eval dùng chung chạy hai phiên headless cô lập: phiên của skill, và một "BA giả" chỉ trả lời dựa trên một tài liệu thật. Có phép dò cô lập (probe) và kiểm tra rò rỉ; bắt đúng 8/8 mẫu tấn công thử.
 - Mỗi bộ kèm các mẫu "đối kháng" cố tình phải bị chấm trượt. Số mẫu cho kết quả như mong đợi: Elicit 12/12, Decompose 18/18, Resolve Review 7/7.
 - Phần chạy nằm trong thư mục riêng tư; tài liệu quy trình công khai là `docs/validation/eval-*.md`.
-- **Giới hạn:** đây là công cụ đo, đang chờ founder ký duyệt. Chưa có lần Eval nào chạy trên skill thật.
+- **Giới hạn:** đây là công cụ đo; founder đã ký phần khoá đáp án ngày 2026-12-01 (xem 3.17). Chưa có lần Eval nào chạy trên skill thật.
 
 ### 3.16 Các skill BA: BA trải nghiệm gì
 
@@ -561,7 +561,7 @@ continuum publish dat-phong   # published v1 (sha256:02b58b0e…, readiness: 1 f
 continuum publish dat-phong   # nothing to publish: draft equals v1                    mã 0
 # sửa title trong contract.yaml (hash v2 tuỳ thuộc nội dung sửa)
 continuum publish dat-phong   # published v2 (sha256:…, readiness: 1 finding)          mã 0
-# sửa tay một dòng trong versions/v1.yaml
+# sửa tay title trong versions/v1.yaml (không sửa dòng contentHash)
 continuum check dat-phong     # mã 2
 ```
 
@@ -779,7 +779,7 @@ Không. Với Ready: `status` tính lại Gate từ snapshot chứ không đọc
 - 2026-12-01 — Phase 4 code xong và đã gộp: `review publish|record|pull|edits|map`, `ready` (Contract Ready từ bằng chứng REST thô, Sign-off không giả được từ host của BA), `handoff plan`, `jira record`, `export docx` (byte ổn định), mẫu CI chưa bật; khoảng 3.068 test, phủ dòng 99%. Rà soát Opus và rà soát bảo mật từng commit đã sửa hết. Chưa chạy trên Confluence, Jira, Word thật: SC1, SC2, SC5, SC6 chờ kiểm tay; SC3, SC4 có test. Giới hạn đã chấp nhận ghi ở mục 3.19.
 - 2026-12-01 — Phase 5 W1 xong phần nền (chưa có lệnh nào cho DEV): định dạng DevPlan, GateFindings, Decision `answers`, DEV Steps và Config `dev`; lõi thuần có test cho plan coverage (AC không nằm trong phase nào bị báo), định tuyến Phase Gate (lệch nghiêm trọng sinh Escalation gửi BA, test của Tester trượt thì Gate trượt không có Escalation), kiểm tra đường dẫn thư mục test của Tester (chưa gắn hook), truy vết (chưa có lệnh `trace`) và git plan cho DEV. Mọi điều DEV sẽ thấy đều chưa chứng minh; chi tiết ở mục 3.20.
 - 2026-12-01 — Phase 5 W2 xong phần lệnh CLI (chưa rà soát độc lập): `dev start|plan|resume`, `gate brief|record`, `escalation answer`, `trace`, `hook pre-edit` và `verify` với 10 mã luật (phiên bản chưa handoff, phiên bản mới là Change, Escalation còn mở, kế hoạch bỏ sót AC, Gate thiếu, config bị nới lỏng, sửa test của Tester, sửa file CI, PR của BA chạm code, code ngoài nhánh `dev/<feature>`). Test cho thấy mỗi cách bỏ qua giao thức bị bắt đúng mã và nhánh đầu không làm luật tin cậy qua được. Khi CI tắt, người gộp tự chạy `verify` từ một worktree base trước khi gộp. 3.634 test pass, 1 bỏ qua, phủ dòng 98,45%; registry có 14 định dạng. Chưa có skill DEV, Adapter hay mẫu CI (W3); hook, Gate với reviewer thật, Escalation hai host và `verify` trong CI thật đều chưa chứng minh.
-- 2026-12-01 — Phase 5 W3 xong phần code và tài liệu (chưa rà soát cuối P5-21): skill `continuum-dev` với `continuum-plan` và `continuum-implement`; `continuum-ba` biết trả lời Escalation (Làm rõ hay Thay đổi); `install claude-code --role dev` thêm subagent reviewer chỉ đọc và hook chặn sửa test của Tester; mẫu CI `continuum-verify.yml` chưa bật; tài liệu, ADR-0009, fixture demo `booking-cancel` với hai lỗi cài sẵn, và kịch bản chạy tay `docs/ba-test/kiem-tra-dev.md` (phần A đến E). Lần chạy đã kiểm gần nhất: 3.768 test pass, 1 bỏ qua; độ phủ dòng 98,44% (số này sẽ được P5-21 chạy lại). Chưa có agent thật nào chạy cả luồng: phần cần agent hay người thật của SC1 đến SC5 ghi "chưa chứng minh" trong bảng ở mục 3.20; `planApproval` và `extraChecks` tắt mặc định và chưa ghi lại được.
+- 2026-12-01 — Phase 5 W3 xong phần code và tài liệu (chưa rà soát cuối P5-21): skill `continuum-dev` với `continuum-plan` và `continuum-implement`; `continuum-ba` biết trả lời Escalation (Clarification hay Change); `install claude-code --role dev` thêm subagent reviewer chỉ đọc và hook chặn sửa test của Tester; mẫu CI `continuum-verify.yml` chưa bật; tài liệu, ADR-0009, fixture demo `booking-cancel` với hai lỗi cài sẵn, và kịch bản chạy tay `docs/ba-test/kiem-tra-dev.md` (phần A đến E). Lần chạy đã kiểm gần nhất: 3.768 test pass, 1 bỏ qua; độ phủ dòng 98,44% (số này sẽ được P5-21 chạy lại). Chưa có agent thật nào chạy cả luồng: phần cần agent hay người thật của SC1 đến SC5 ghi "chưa chứng minh" trong bảng ở mục 3.20; `planApproval` và `extraChecks` tắt mặc định và chưa ghi lại được.
 - 2026-12-01 — Phase 5 rà soát cuối (P5-21) bằng Opus: không có phát hiện chặn; skill dùng đúng tên Gate CLI biết (`phase-review`, `plan-approval`), subagent reviewer đúng `tools: Read, Grep, Glob`, không skill nào bảo agent ghi vào `state/`, mẫu CI không đưa giá trị của PR vào `run:`. Chạy lại: 3.768 test pass, 1 bỏ qua; phủ dòng 98,44%, nhánh 93,79%; binary `bun-darwin-arm64` và tsx cho cùng kết quả trên fixture demo (`dev`, `gate`, `trace`, `verify`, `hook pre-edit`, `install --role dev`). Phase 5 code xong; phần chạy thật của SC1 đến SC4 vẫn **chưa chứng minh**, chờ kịch bản `docs/ba-test/kiem-tra-dev.md`.
 - 2026-12-01 — Phase 6 W1 (nền Tester, chưa có lệnh `tester`): định dạng TestRun và TestResultsInput, Tester Steps, Slots `test-design` và `automate`, nhánh `tester/<feature>`; lõi thuần có test cho Test Spec sẵn sàng, nối test case với test bằng token `TC-`, đánh dấu test case khi Contract Change (golden), quyết định kết quả và định tuyến Defect (DEV, BA, Tester), git plan cho Tester, đọc thư mục test an toàn. Chưa có lệnh, skill, hook hay luật `verify` cho Tester; mọi điều Tester sẽ thấy đều **chưa chứng minh**; CLI không chứng minh được Tester không đọc code (mục 3.21).
 - 2026-12-01 — Phase 6 W2 xong phần lệnh CLI (chưa rà soát độc lập P6-13): `tester start|step|spec|status|results|escalate`, `hook pre-read` và `hook pre-edit` mở rộng sang Test Spec, TestRun, Defect; `verify` thêm `tester-scope`, `test-spec-not-ready`, `defect-open` và mở rộng `tester-test-edited`. Test cho thấy Defect đi đúng Role (`code-fault` về DEV và `dev resume` quay lại `implement`, `requirement-gap` thêm Escalation gửi BA, `wrong-test` ở lại Tester và không chặn DEV), SC3 golden (đúng các test case bị đánh dấu) và các cách vòng qua `verify` từ nhánh đầu đều trượt. Hook đọc không bắt được `Bash`; khi CI tắt, người gộp tự chạy `verify` và lệnh test của Tester. Chưa có skill, Adapter hay agent thật: mọi điều cần agent hoặc host thật **chưa chứng minh** (mục 3.21).
