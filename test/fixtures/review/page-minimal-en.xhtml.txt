@@ -1,0 +1,39 @@
+<h1>Password reset</h1>
+<p>Version: v2</p>
+<h2>Sign-off</h2>
+<p>To sign off this version, post the line below as a footer comment from your own account.</p>
+<p><code>continuum sign-off password-reset v2 sha256:0123456789abcdef</code></p>
+<h2>Requirements</h2>
+<h2><ac:structured-macro ac:name="anchor" ac:schema-version="1"><ac:parameter ac:name="">REQ-001</ac:parameter></ac:structured-macro>REQ-001 Request a reset link</h2>
+<p>a registered user / reset my password by email / regain access to my account</p>
+<p>Priority: P1</p>
+<p>Independent test: Request a reset for a known account and log in with the new password</p>
+<h3><ac:structured-macro ac:name="anchor" ac:schema-version="1"><ac:parameter ac:name="">REQ-001.FLD-01</ac:parameter></ac:structured-macro>REQ-001.FLD-01 Email</h3>
+<p>email; mandatory: true</p>
+<h3><ac:structured-macro ac:name="anchor" ac:schema-version="1"><ac:parameter ac:name="">REQ-001.AC-01</ac:parameter></ac:structured-macro>REQ-001.AC-01</h3>
+<p>When the user submits a known email address, the system shall send MSG-002 to that address. — MSG-002: "Reset your password"</p>
+<h3><ac:structured-macro ac:name="anchor" ac:schema-version="1"><ac:parameter ac:name="">REQ-001.AC-02</ac:parameter></ac:structured-macro>REQ-001.AC-02</h3>
+<p>If the email address matches no account, then the system shall show MSG-001 and send no email. — MSG-001: "We could not find an account with that email address."</p>
+<h2><ac:structured-macro ac:name="anchor" ac:schema-version="1"><ac:parameter ac:name="">REQ-002</ac:parameter></ac:structured-macro>REQ-002 Reset links expire <strong>[AI-inferred, please confirm]</strong></h2>
+<p>Priority: ‹missing: priority›</p>
+<p>Independent test: ‹missing: independentTest›</p>
+<h3><ac:structured-macro ac:name="anchor" ac:schema-version="1"><ac:parameter ac:name="">REQ-002.AC-01</ac:parameter></ac:structured-macro>REQ-002.AC-01 <strong>[AI-inferred, please confirm]</strong></h3>
+<p>The system shall reject a reset link older than 30 minutes.</p>
+<h2>Messages</h2>
+<h3><ac:structured-macro ac:name="anchor" ac:schema-version="1"><ac:parameter ac:name="">MSG-001</ac:parameter></ac:structured-macro>MSG-001 error</h3>
+<p>We could not find an account with that email address.</p>
+<h3><ac:structured-macro ac:name="anchor" ac:schema-version="1"><ac:parameter ac:name="">MSG-002</ac:parameter></ac:structured-macro>MSG-002 email</h3>
+<p>Reset your password
+Use the link below within 30 minutes to choose a new password.
+the account's email address</p>
+<h2>Open Questions</h2>
+<h3><ac:structured-macro ac:name="anchor" ac:schema-version="1"><ac:parameter ac:name="">OQ-001</ac:parameter></ac:structured-macro>OQ-001 question</h3>
+<p>Should a used reset link stay valid until it expires? (unresolved)</p>
+<h2>Supporting material</h2>
+<h3><ac:structured-macro ac:name="anchor" ac:schema-version="1"><ac:parameter ac:name="">SUP-001</ac:parameter></ac:structured-macro>SUP-001 Reset screen mockups</h3>
+<p>https://example.com/mockups/password-reset</p>
+<h2>Carried-forward comments</h2>
+<ul>
+<li>C1 (from v1 on REQ-001.AC-02) Reviewer One: Should the message say &lt;which&gt; field?</li>
+<li>C2 (from v1) Reviewer Two: Out of scope?</li>
+</ul>
