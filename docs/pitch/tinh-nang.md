@@ -458,7 +458,7 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 | Chỉ số | Giá trị | Nguồn |
 |---|---|---|
 | Số test | 3.635 test pass, 1 bỏ qua có chủ đích (sau W2 của Phase 5, đã qua rà soát P5-14) | `vitest run --coverage` |
-| Độ phủ | 98,45% dòng, 93,84% nhánh (sau W2 của Phase 5, đã qua rà soát P5-14) | `vitest run --coverage` |
+| Độ phủ | 98,43% dòng, 93,75% nhánh (sau W2 của Phase 5, đã qua rà soát P5-14) | `vitest run --coverage` |
 | Skill BA | 4 (1 Workflow Skill và 3 Base Skill), nhúng trong binary | `skills/`, `NOTICE` |
 | Bộ Eval Base Skill (đã dựng, chưa chạy trên skill thật) | Elicit 12/12, Decompose 18/18, Resolve Review 7/7 mẫu cho kết quả như mong đợi | `docs/validation/eval-*.md` |
 | Độ dài hàm | Không hàm nào quá 50 dòng | Kiểm toán đóng Phase 1, `.planning/phases/01-protocol-cli-core/PLAN.md` |
