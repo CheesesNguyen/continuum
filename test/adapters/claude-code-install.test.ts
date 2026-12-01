@@ -26,6 +26,7 @@ function planFor(language: "vi" | "en") {
 const BA_FILES = [
   "SKILL.md",
   "references/answering-from-code.md",
+  "references/escalations.md",
   "references/git-plans.md",
   "references/language.md",
   "references/review-plans.md",
@@ -48,6 +49,7 @@ describe("planInstall", () => {
     expect(plan.skills[0]?.files.map((f) => f.path)).toEqual([
       ".claude/skills/continuum-ba/SKILL.md",
       ".claude/skills/continuum-ba/references/answering-from-code.md",
+      ".claude/skills/continuum-ba/references/escalations.md",
       ".claude/skills/continuum-ba/references/git-plans.md",
       ".claude/skills/continuum-ba/references/language.md",
       ".claude/skills/continuum-ba/references/review-plans.md",

@@ -130,6 +130,7 @@ describe("collectSkillFiles", () => {
     expect(files).toEqual([
       "continuum-ba/SKILL.md",
       "continuum-ba/references/answering-from-code.md",
+      "continuum-ba/references/escalations.md",
       "continuum-ba/references/git-plans.md",
       "continuum-ba/references/language.md",
       "continuum-ba/references/review-plans.md",

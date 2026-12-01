@@ -51,6 +51,7 @@ describe("continuum install claude-code", () => {
       "wrote .claude/skills/continuum-ba/.continuum-manifest.json",
       "wrote .claude/skills/continuum-ba/SKILL.md",
       "wrote .claude/skills/continuum-ba/references/answering-from-code.md",
+      "wrote .claude/skills/continuum-ba/references/escalations.md",
       "wrote .claude/skills/continuum-ba/references/git-plans.md",
       "wrote .claude/skills/continuum-ba/references/host.md",
       "wrote .claude/skills/continuum-ba/references/language.md",
@@ -96,6 +97,7 @@ describe("continuum install claude-code", () => {
     expect(Object.keys(manifest.files)).toEqual([
       "SKILL.md",
       "references/answering-from-code.md",
+      "references/escalations.md",
       "references/git-plans.md",
       "references/host.md",
       "references/language.md",

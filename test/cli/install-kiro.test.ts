@@ -49,6 +49,7 @@ describe("continuum install kiro", () => {
       "wrote .kiro/skills/continuum-ba/.continuum-manifest.json",
       "wrote .kiro/skills/continuum-ba/SKILL.md",
       "wrote .kiro/skills/continuum-ba/references/answering-from-code.md",
+      "wrote .kiro/skills/continuum-ba/references/escalations.md",
       "wrote .kiro/skills/continuum-ba/references/git-plans.md",
       "wrote .kiro/skills/continuum-ba/references/host.md",
       "wrote .kiro/skills/continuum-ba/references/language.md",
