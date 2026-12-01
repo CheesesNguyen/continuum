@@ -6,10 +6,12 @@ import { renderContract } from "../../render/contract.ts";
 import { plural } from "../../render/plural.ts";
 import type { Language, Role } from "../../schemas/common.ts";
 import { ROLES } from "../../schemas/common.ts";
+import type { RequiredReviewer } from "../../schemas/config.ts";
 import type { Contract } from "../../schemas/contract.ts";
 import type { ContractVersion, ReadinessSummary } from "../../schemas/contract-version.ts";
 import { latestVersion, publishedDecisions, versionHash } from "../../version/publish.ts";
 import type { CliContext } from "../context.ts";
+import { tieBreakerOf } from "./check.ts";
 import { EXIT_OK } from "../exit-codes.ts";
 import { loadRepoFor, refuseInvalid } from "../load-feature.ts";
 import { escapeControls, jsonEnvelope } from "../output.ts";
@@ -97,7 +99,11 @@ function stepsOf(feature: LoadedFeature): FeatureStatus["steps"] {
 
 function featureStatus(
   feature: LoadedFeature,
-  settings: { readonly language: Language; readonly reviewerIds: readonly string[] },
+  settings: {
+    readonly language: Language;
+    readonly reviewerIds: readonly string[];
+    readonly tieBreaker: RequiredReviewer | undefined;
+  },
   isContract: boolean,
 ) {
   const entry = readinessByVersion({
@@ -105,9 +111,10 @@ function featureStatus(
     decisions: feature.decisions,
     signoffs: [],
     requiredReviewers: settings.reviewerIds,
+    tieBreaker: settings.tieBreaker,
   }).at(-1);
   const latest = latestVersion(feature.versions.map((source) => source.value));
-  const draftFindings = checkReadiness(feature).length;
+  const draftFindings = checkReadiness({ ...feature, tieBreaker: settings.tieBreaker }).length;
   const status: FeatureStatus = {
     feature: feature.id,
     latestVersion: latest?.version ?? null,
@@ -197,9 +204,13 @@ export async function runStatus(
   const refused = refuseInvalid(repo, isJson, context, UNAVAILABLE);
   if (refused !== undefined) return refused;
   // No invalid finding, so config.yaml loaded.
-  const { language, requiredReviewers = [] } = (repo.config as NonNullable<LoadedRepo["config"]>)
-    .value;
-  const settings = { language, reviewerIds: requiredReviewers.map((reviewer) => reviewer.id) };
+  const config = (repo.config as NonNullable<LoadedRepo["config"]>).value;
+  const { language, requiredReviewers = [] } = config;
+  const settings = {
+    language,
+    reviewerIds: requiredReviewers.map((reviewer) => reviewer.id),
+    tieBreaker: tieBreakerOf(config),
+  };
   const isContract = options.contract === true;
   const statuses = repo.features.map((feature) => featureStatus(feature, settings, isContract));
   const data = { language, features: statuses };

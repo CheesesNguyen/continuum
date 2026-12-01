@@ -36,12 +36,17 @@ export const ReviewConfig = z.strictObject({
   parentPageId: NonEmptyText.optional(),
 });
 
+/** A Confluence username: visible characters with no whitespace, so it can match an author. */
+const ConfluenceUser = z
+  .string()
+  .regex(/^\S+$/, { error: "must be a Confluence username with no spaces" });
+
 /** One Required Reviewer: `confluenceUser` is the Confluence username a Sign-off is checked against. */
 export const RequiredReviewer = z.strictObject({
   id: ReviewerId,
   name: NonEmptyText,
   role: Role.optional(),
-  confluenceUser: NonEmptyText,
+  confluenceUser: ConfluenceUser,
 });
 export type RequiredReviewer = z.infer<typeof RequiredReviewer>;
 
@@ -73,6 +78,16 @@ export const Config = z
         input: id,
         path: ["requiredReviewers", index, "id"],
         message: `duplicate reviewer ID "${id}"`,
+      });
+    });
+    const users = requiredReviewers.map((reviewer) => reviewer.confluenceUser.toLowerCase());
+    users.forEach((user, index) => {
+      if (users.indexOf(user) === index) return;
+      context.issues.push({
+        code: "custom",
+        input: user,
+        path: ["requiredReviewers", index, "confluenceUser"],
+        message: `config/duplicate-confluence-user: "${user}" is already another reviewer's username`,
       });
     });
     if (tieBreaker !== undefined && !ids.includes(tieBreaker)) {

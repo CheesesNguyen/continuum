@@ -398,6 +398,41 @@ requiredReviewers:
   });
 });
 
+describe("continuum status with a tie-breaker", () => {
+  test("a reviewer-conflict decided by someone else fails the draft Gate", async () => {
+    // Arrange
+    const contract = PASSING_YAML.replace(
+      "openQuestions: []",
+      "openQuestions:\n  - id: OQ-001\n    kind: reviewer-conflict\n    question: Which limit applies?\n    resolvedBy: DEC-20261129-aaaa",
+    );
+    const decision = `schemaVersion: 1
+id: DEC-20261129-aaaa
+feature: alpha
+what: The first limit applies
+raisedBy: Elicit
+decidedBy: Product Owner
+why: It is the stricter one
+provenance: confirmed
+resolves: [OQ-001]
+createdAt: 2026-11-29T10:00:00Z
+`;
+    const config = `${CONFIG_YAML}requiredReviewers:
+  - { id: qa, name: Test Lead, role: Tester, confluenceUser: test.lead }
+tieBreaker: qa
+`;
+    const root = await alphaRepo(contract, {
+      [CONFIG]: config,
+      [`${ALPHA}/decisions/DEC-20261129-aaaa.yaml`]: decision,
+    });
+
+    // Act
+    const result = await jsonStatus(root, ["alpha"]);
+
+    // Assert
+    expect(result.features[0]?.gate).toMatchObject({ draft: { passed: false, findings: 1 } });
+  });
+});
+
 describe("continuum status --contract", () => {
   test("renders the latest version in the configured language", async () => {
     // Arrange

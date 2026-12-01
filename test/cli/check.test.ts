@@ -755,3 +755,63 @@ describe("the work folder is never read (D36)", () => {
     expect(diff.exitCode).toBe(0);
   });
 });
+
+describe("continuum check with a tie-breaker (REV-06)", () => {
+  const DECISION_ID = "DEC-20261129-aaaa";
+  const reviewers = (tieBreaker: string) => `${CONFIG_YAML}requiredReviewers:
+  - { id: qa, name: Test Lead, role: Tester, confluenceUser: test.lead }
+  - { id: po, name: Product Owner, confluenceUser: product.owner }
+tieBreaker: ${tieBreaker}
+`;
+  const conflictContract = () =>
+    readyContractYaml("alpha").replace(
+      "openQuestions: []",
+      [
+        "openQuestions:",
+        "  - id: OQ-001",
+        "    kind: reviewer-conflict",
+        "    question: Which limit applies?",
+        `    resolvedBy: ${DECISION_ID}`,
+      ].join("\n"),
+    );
+  const decision = `schemaVersion: 1
+id: ${DECISION_ID}
+feature: alpha
+what: The first limit applies
+raisedBy: Elicit
+decidedBy: Product Owner
+why: It is the stricter one
+provenance: confirmed
+resolves: [OQ-001]
+createdAt: 2026-11-29T10:00:00Z
+`;
+  const repo = (tieBreaker: string) =>
+    repos.create({
+      [CONFIG]: reviewers(tieBreaker),
+      [`${ALPHA}/contract.yaml`]: conflictContract(),
+      [`${ALPHA}/decisions/${DECISION_ID}.yaml`]: decision,
+    });
+
+  test("a reviewer-conflict not decided by the tie-breaker fails check", async () => {
+    // Arrange
+    const root = await repo("qa");
+
+    // Act
+    const result = await check(root, ["--json"]);
+
+    // Assert
+    const errors = (JSON.parse(result.stdout) as { errors: Finding[] }).errors;
+    expect(result.exitCode).toBe(1);
+    expect(errors.map((error) => [error.rule, error.itemId])).toEqual([
+      ["gate/tie-breaker", "OQ-001"],
+    ]);
+  });
+
+  test("the same conflict decided by the tie-breaker passes", async () => {
+    const root = await repo("po");
+
+    const result = await check(root);
+
+    expect(result.exitCode).toBe(0);
+  });
+});

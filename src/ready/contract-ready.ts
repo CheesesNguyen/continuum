@@ -3,6 +3,7 @@ import type { Classification } from "../diff/classify.ts";
 import type { LoadedFile } from "../gate/integrity.ts";
 import { checkReadiness } from "../gate/readiness.ts";
 import { plural } from "../render/plural.ts";
+import type { RequiredReviewer } from "../schemas/config.ts";
 import type { Contract } from "../schemas/contract.ts";
 import type { ContractVersion } from "../schemas/contract-version.ts";
 import type { Decision } from "../schemas/decision.ts";
@@ -95,6 +96,7 @@ function listedDecisions(
 export function snapshotGate(
   version: LoadedFile<ContractVersion>,
   decisions: readonly LoadedFile<Decision>[],
+  tieBreaker?: RequiredReviewer,
 ): SnapshotGate {
   const { usable, reasons } = listedDecisions(version.value, decisions);
   const contract: LoadedFile<Contract> = {
@@ -102,7 +104,7 @@ export function snapshotGate(
     value: version.value.contract,
     locate: (path, target) => version.locate(["contract", ...path], target),
   };
-  const findings = checkReadiness({ contract, decisions: usable }).length;
+  const findings = checkReadiness({ contract, decisions: usable, tieBreaker }).length;
   return { passed: findings === 0 && reasons.length === 0, findings, reasons };
 }
 
@@ -151,6 +153,8 @@ export interface ChainInput {
   readonly decisions: readonly LoadedFile<Decision>[];
   readonly signoffs: readonly VerifiedSignoff[];
   readonly requiredReviewers: readonly string[];
+  /** The configured tie-breaker; a reviewer-conflict must then be decided by them (REV-06). */
+  readonly tieBreaker?: RequiredReviewer | undefined;
 }
 
 export interface VersionReadiness {
@@ -194,7 +198,7 @@ export function readinessByVersion(
   );
   const steps = sorted.reduce<readonly Step[]>((done, file) => {
     const { version, contentHash } = file.value;
-    const gate = snapshotGate(file, input.decisions);
+    const gate = snapshotGate(file, input.decisions, input.tieBreaker);
     const ready = isContractReady({ ...input, version: { version, contentHash }, gate });
     const step = { value: file.value, entry: { version, contentHash, gate, ready } };
     const inherited = inherit(step, done.at(-1), decisions, classify);

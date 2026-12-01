@@ -168,4 +168,14 @@ describe("Config Review Surface keys (Phase 4)", () => {
   test("jira.readyTransition must not be blank", () => {
     expect(parse({ jira: { readyTransition: "  " } }).success).toBe(false);
   });
+
+  test("two reviewers sharing one confluenceUser fail, ignoring case", () => {
+    const result = parse({ requiredReviewers: [BA, { ...TESTER, confluenceUser: "LAN.Tran" }] });
+
+    expect(messages(result).join("\n")).toContain("config/duplicate-confluence-user");
+  });
+
+  test.each([" lan.tran", "lan.tran ", "lan tran"])("confluenceUser %j is refused", (user) => {
+    expect(parse({ requiredReviewers: [{ ...BA, confluenceUser: user }] }).success).toBe(false);
+  });
 });
