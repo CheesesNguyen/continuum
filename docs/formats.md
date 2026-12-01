@@ -674,6 +674,12 @@ The CLI writes every Step change but never runs git or `gh` (ADR-0007, D3). Wher
 
 `continuum review record <feature> --input <file|-> [--json]` records the result in `state/review.yaml`: `{ contractVersion, pageId, pageVersion?, publishedBy }` as YAML or JSON. The first result binds the page and the publisher. Later results append a publication; the same result twice changes nothing. Another page (`review/page-changed`), another publisher (`review/publisher-changed`) or a page version not above the last one (`review/page-version-regressed`) is refused with exit 2. A result with no `pageVersion` (a create result may carry none) records nothing and prints a `review-version` plan with one `page.version` step; the skill reads the version and records again. This is bookkeeping only: Sign-off is checked on a trusted fetch (`ready --evidence`), never on this file.
 
+### Pulling comments: `review pull`, `review edits` and `review map`
+
+- `continuum review pull <feature> --input <file|-> [--json]` merges the comments the agent fetched (`{ pageId, truncated?, comments: [{ id, location, author, username?, text, selection?, parentId?, resolved?, createdAt? }] }`, as YAML or JSON) into `review/comments.yaml` and prints the unresolved comments as the Slot Brief list. The input needs no username, comment version or UTC time, so mcp-atlassian output fits as is. It is refused with exit 2 when `truncated` is set (`review/comments-truncated`) or when `pageId` is not the page recorded in `state/review.yaml` (`review/page-changed`). A Sign-off line for a published version writes an **unverified** `signoffs/<reviewerId>--v<N>.yaml` when the author's username (or, failing that, name) matches a Required Reviewer, never over an existing file. The output says "author unconfirmed; to be confirmed at merge": a Sign-off seen here never makes a Contract Version Contract Ready. Pulling the same input again changes nothing.
+- `continuum review edits <feature> --base <file> --edited <file> --editor <name> --page-version <n> [--json]` diffs two page texts from the same converter and appends one `direct-edit` entry per changed hunk to the ledger, with the nearest item ID. The same suggestion twice changes nothing.
+- `continuum review map <feature> --input <file|-> [--json]` applies the comment map the resolve-review skill prints (`C1 → DEC-20261130-8c7f, intended class: clarification`, `C3 → OQ-003, open`; `->` also works) to the ledger's `resolution`. One bad line refuses the whole map and writes nothing.
+
 ## Export: `continuum export docx`
 
 `continuum export docx <feature> [v<N>] [--json]` writes a published Contract Version as a Word document at `.continuum/.work/export/<feature>-v<N>.docx` (REV-07). With no version it exports the latest; `draft` is not a version. It reads the repo and writes only that file; it runs no process and makes no network call. The folder is the work folder, so git ignores it.
@@ -727,6 +733,8 @@ Every finding and every command error carries a stable rule code `<group>/<name>
 | `review/page-changed` | invalid | `review record` was given another page than the feature's recorded `pageId` | Record the result of the feature's own page; a feature has one Review Surface page |
 | `review/publisher-changed` | invalid | `review record` was given another `publishedBy` than the recorded one | Publish as the recorded publisher (`review publish --as`) |
 | `review/page-version-regressed` | invalid | `review record` was given a page version not above the last recorded one, for another Contract Version or page version | Read the page's current version (`page.version`) and record that |
+| `review/comments-truncated` | invalid | `review pull` was given an input marked `truncated`: the tool capped the read, so the comment list is incomplete | Page through the comments, or paste them (the paste fallback), and pull again |
+| `review/comment-map-invalid` | invalid | `review map` was given a line that is not a comment map line, or names a comment ref, Decision or Open Question that does not exist; nothing was written | Correct the line, or print the map again with the resolve-review skill |
 | `state/unknown-step` | invalid | A BA state's `currentStep` is not one of `elicit`, `decompose`, `publish`, `resolve-review`, `update` | Set it with `continuum step`; never edit state by hand |
 | `publish/conflict` | none (exit 3) | Another `publish` wrote the same version number at the same moment | Run `publish` again |
 
@@ -798,6 +806,9 @@ These are errors about the command, not findings in files. They carry no kind, f
 | `step/no-state` | 3 | `step` on a feature with no `state/ba.yaml` | Run `continuum start <feature>` |
 | `decision/id-conflict` | 3 | `decision add` drew 8 Decision IDs in a row that already exist | Run the command again |
 | `usage/no-review-config` | 3 | `review publish` on a repo whose `config.yaml` has no `review` section | Add `review` (`edition`, `spaceKey`) to `config.yaml` |
+| `usage/no-review-state` | 3 | `review pull`, `edits` or `map` on a feature with no `state/review.yaml` | Publish for review and run `review record` first |
+| `usage/no-ledger` | 3 | `review map` on a feature with no `review/comments.yaml` | Run `review pull` first |
+| `usage/diff-too-large` | 3 | `review edits` was given two page texts that differ over too many lines to compare (2,000 lines each, after the common first and last lines are cut) | Compare the two page versions by hand in Confluence |
 | `usage/unsafe-out` | 3 | `schema export --out` is outside the current folder or goes through a symlink | Choose a folder inside the current folder |
 | `export/unsafe-path` | 3 | `export docx` would write through a symlink or outside the repo: `.continuum/.work/` or `.continuum/.work/export/` is a symlink or not a folder, or the target `<feature>-v<N>.docx` is not a plain file; nothing was written | Replace the symlink with a real folder or plain file |
 | `internal/error` | 4 | A bug in continuum, not in your files | Report it with the command and its output |
@@ -850,6 +861,9 @@ These are errors about the command, not findings in files. They carry no kind, f
   - `slots`: `{ slots: [{ slot, skill, source }, …] }` in the order `elicit`, `decompose`, `resolve-review`. `source` is `team` (bound in `config.yaml`) or `base` (the Base Skill: `continuum-elicit`, `continuum-decompose`, `continuum-resolve-review`). Exit 2 when `config.yaml` is invalid.
   - `review publish`: `{ feature, version, bodyFile, plan }`, with `bodyFile` absolute. Exit 3 with `usage/no-review-config`, `usage/no-version`, `plan/unsafe-argument` or `plan/unsafe-path`.
   - `review record`: `{ feature, version, recorded, file, pageVersion }`, or `{ feature, version, recorded: false, plan }` when the result has no page version. Exit 2 with `review/page-changed`, `review/publisher-changed` or `review/page-version-regressed`; exit 3 with `usage/unknown-version` or `plan/unsafe-path`.
+  - `review pull`: `{ feature, pageId, version, ledgerFile, comments, unresolved, signoffsSeen, signoffRecords }`. `unresolved` is the Slot Brief comment list, one `C1 (author, kind, on v1, REQ-001.AC-01): text` line each. Exit 2 with `review/page-changed` or `review/comments-truncated`; exit 3 with `usage/no-review-state` or `plan/unsafe-path`.
+  - `review edits`: `{ feature, pageVersion, suggestions, added, ledgerFile }`. Exit 3 with `usage/diff-too-large`, `usage/invalid-arguments` or `usage/no-review-state`.
+  - `review map`: `{ feature, changed, ledgerFile }`. Exit 2 with `review/comment-map-invalid`; exit 3 with `usage/no-ledger`.
   - `export docx`: `{ feature, version, file, bytes }`, with `file` repo-relative. Exit 2 when a file is invalid; exit 3 with `usage/unknown-feature`, `usage/unknown-version`, `usage/no-version` or `export/unsafe-path`.
   - `install claude-code`: `{ written: [<path>, …], unchanged: [<path>, …] }`, repo-relative and sorted; `written` is empty on a repeat run. Exit 2 when `config.yaml` is invalid; exit 3 with `install/user-content` or `usage/unsafe-path`.
 - `schema export` without `--out` always writes the schemas object itself, keyed by format name, with or without `--json`, so the output can be compared byte for byte. With `--out <dir>` and `--json` it writes `{ ok, data: { written: [<path>, …] }, errors }`.

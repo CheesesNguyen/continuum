@@ -535,6 +535,12 @@ Commands:
                                it to Confluence
   record [options] <feature>   Record the result of a review plan in
                                state/review.yaml
+  pull [options] <feature>     Merge the comments fetched from the Review
+                               Surface page into the comment ledger
+  edits [options] <feature>    Turn a direct edit of the page into suggestions
+                               in the comment ledger
+  map [options] <feature>      Apply the resolve-review comment map to the
+                               comment ledger
   help [command]               display help for command
 `;
 

@@ -1,11 +1,7 @@
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import type { Finding } from "../../../gate/report.ts";
 import { UnsafePathError } from "../../../io/atomic-write.ts";
-import { classify, fileError, unreadable } from "../../../io/listing.ts";
 import type { LoadedFeature } from "../../../io/repo.ts";
 import { writeReviewState } from "../../../io/review-write.ts";
-import { workInputProblem } from "../../../io/work-dir.ts";
 import { loadYaml } from "../../../io/yaml.ts";
 import { buildPageVersionPlan, reviewPlanText } from "../../../review/plan.ts";
 import type { ReviewResultInput } from "../../../schemas/review-plan.ts";
@@ -13,15 +9,11 @@ import { ReviewResultInput as ReviewResultSchema } from "../../../schemas/review
 import type { Publication, ReviewState } from "../../../schemas/review-state.ts";
 import { utcSeconds } from "../../../version/publish.ts";
 import type { CliContext } from "../../context.ts";
-import { EXIT_INVALID_FILES, EXIT_OK, EXIT_USAGE } from "../../exit-codes.ts";
+import { EXIT_OK, EXIT_USAGE } from "../../exit-codes.ts";
 import { loadFeature, refuseInvalid } from "../../load-feature.ts";
-import {
-  escapeControls,
-  formatFindingLine,
-  jsonEnvelope,
-  loadErrorToFinding,
-  writeUsageError,
-} from "../../output.ts";
+import type { Output } from "./input.ts";
+import { readInput, refuseFindings as refuseSharedFindings, refuseUnsafeInput } from "./input.ts";
+import { escapeControls, jsonEnvelope, loadErrorToFinding, writeUsageError } from "../../output.ts";
 
 // `continuum review record <feature> --input <file|-> [--json]` (P4-11): records the result of a
 // review publish plan in `state/review.yaml`: the bound page, the publisher and which page
@@ -37,40 +29,10 @@ export interface ReviewRecordOptions {
   readonly json?: boolean;
 }
 
-const STDIN_INPUT = "-";
-const STDIN_LABEL = "<stdin>";
 const NOT_RECORDED = "nothing recorded: fix the problems above first";
 
-type Output = { readonly context: CliContext; readonly isJson: boolean };
-type ReadResult =
-  | { readonly kind: "text"; readonly label: string; readonly text: string }
-  | { readonly kind: "failed"; readonly finding: Finding };
-
-async function readInput(input: string, context: CliContext): Promise<ReadResult> {
-  if (input === STDIN_INPUT) {
-    const text = await (context.readStdin?.() ?? Promise.resolve(""));
-    return { kind: "text", label: STDIN_LABEL, text };
-  }
-  const read = context.readText ?? ((path: string) => readFile(path, "utf8"));
-  try {
-    return { kind: "text", label: input, text: await read(resolve(context.cwd, input)) };
-  } catch (error) {
-    const failure =
-      classify(error) === "absent"
-        ? fileError(input, "file-missing", "file not found")
-        : unreadable(input, error);
-    return { kind: "failed", finding: loadErrorToFinding(failure) };
-  }
-}
-
-function refuseFindings(output: Output, findings: readonly Finding[]): number {
-  output.context.writeOut(
-    output.isJson
-      ? jsonEnvelope(false, null, findings)
-      : [...findings.map(formatFindingLine), NOT_RECORDED, ""].join("\n"),
-  );
-  return EXIT_INVALID_FILES;
-}
+const refuseFindings = (output: Output, findings: readonly Finding[]): number =>
+  refuseSharedFindings(output, findings, NOT_RECORDED);
 
 const finding = (file: string, rule: string, message: string): Finding => ({
   rule,
@@ -183,16 +145,6 @@ async function recordResult(
   return reportRecorded(output, { ...base, recorded: true, file, pageVersion }, text);
 }
 
-/** Exit 3 (`plan/unsafe-path`) for an `--input` link or unsafe work folder; else undefined. */
-async function refuseUnsafeInput(root: string, input: string, output: Output) {
-  if (input === STDIN_INPUT) return undefined;
-  const problem = await workInputProblem(root, resolve(output.context.cwd, input));
-  if (problem === undefined) return undefined;
-  const message = `${escapeControls(problem)}; nothing recorded`;
-  writeUsageError(output.context, output.isJson, "plan/unsafe-path", message);
-  return EXIT_USAGE;
-}
-
 export async function runReviewRecord(
   featureId: string,
   options: ReviewRecordOptions,
@@ -204,7 +156,7 @@ export async function runReviewRecord(
   const { repo, feature } = loaded;
   const refused = refuseInvalid(repo, output.isJson, context, NOT_RECORDED);
   if (refused !== undefined) return refused;
-  const unsafe = await refuseUnsafeInput(repo.root, options.input, output);
+  const unsafe = await refuseUnsafeInput(repo.root, options.input, output, "nothing recorded");
   if (unsafe !== undefined) return unsafe;
   const read = await readInput(options.input, context);
   if (read.kind === "failed") return refuseFindings(output, [read.finding]);
