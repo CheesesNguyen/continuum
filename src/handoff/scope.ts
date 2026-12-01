@@ -16,3 +16,17 @@ const isInside = (path: string): boolean =>
 export function outOfScope(paths: readonly string[]): string[] {
   return [...new Set(paths.filter((path) => !isInside(path)))].sort();
 }
+
+/**
+ * The changed paths in a `--changed-files` text. A plain line is one path (`git diff
+ * --no-renames --name-only`). A line with tabs is `git diff --name-status` output: the status,
+ * then one path, or two for a rename or copy. Both paths count, because rename detection would
+ * otherwise show only the new path and hide a file moved in from outside `.continuum/`.
+ */
+export function parseChangedPaths(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.replace(/\r$/, ""))
+    .filter((line) => line !== "")
+    .flatMap((line) => (line.includes("\t") ? line.split("\t").slice(1) : [line]));
+}

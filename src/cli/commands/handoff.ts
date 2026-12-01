@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 import type { MirrorRecord } from "../../handoff/plan.ts";
 import { buildHandoffPlan, defectOwner, handoffPlanText } from "../../handoff/plan.ts";
-import { outOfScope } from "../../handoff/scope.ts";
+import { outOfScope, parseChangedPaths } from "../../handoff/scope.ts";
 import { UnsafePathError } from "../../io/atomic-write.ts";
 import type { LoadedFeature } from "../../io/repo.ts";
 import { writeReviewState } from "../../io/review-write.ts";
@@ -54,10 +54,7 @@ async function changedPaths(
   if (input === undefined) return undefined;
   const read = await readInput(input, output.context);
   if (read.kind === "failed") return refuseFindings(output, [read.finding], NO_PLAN);
-  return read.text
-    .split("\n")
-    .map((line) => line.replace(/\r$/, ""))
-    .filter((line) => line !== "");
+  return parseChangedPaths(read.text);
 }
 
 const byId = (a: MirrorRecord, b: MirrorRecord): number => a.id.localeCompare(b.id);
@@ -175,6 +172,8 @@ type SetExitCode = (code: number) => void;
 const JSON_OPTION = "write a { ok, data, errors } envelope on stdout";
 
 const PLAN_HELP_AFTER = `
+--changed-files takes git diff --no-renames --name-only <base>...<head>, or the
+--name-status output (both paths of a rename or copy are checked).
 Decides Contract Ready as ready does, on the base branch's config, then prints
 the handoff plan: merge the pull request (gh pr merge --auto --merge), move the
 Jira story by transition name, and mirror open Escalations and Defects as Jira
@@ -207,7 +206,7 @@ export function registerHandoffCommands(
     )
     .option(
       "--changed-files <file>",
-      "the pull request's changed paths, one per line, or - for stdin",
+      "the changed paths: git diff --no-renames --name-only, or --name-status; - for stdin",
     )
     .option("--pr <number>", "the pull request to merge (default: the current branch's)")
     .option("--json", JSON_OPTION)

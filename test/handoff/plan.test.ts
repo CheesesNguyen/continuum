@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { buildHandoffPlan, defectOwner, handoffPlanText } from "../../src/handoff/plan.ts";
 import type { HandoffInput } from "../../src/handoff/plan.ts";
-import { outOfScope } from "../../src/handoff/scope.ts";
+import { outOfScope, parseChangedPaths } from "../../src/handoff/scope.ts";
 import { HandoffPlan } from "../../src/schemas/handoff-plan.ts";
 
 // The pure handoff plan builder and the PR scope check (P4-14, HND-01, HND-02).
@@ -137,5 +137,26 @@ describe("outOfScope", () => {
 
   test("lists each outside path once, sorted", () => {
     expect(outOfScope(["b.md", "a.md", "b.md", ".continuum/x.yaml"])).toEqual(["a.md", "b.md"]);
+  });
+});
+
+describe("parseChangedPaths", () => {
+  test("reads one path per plain line", () => {
+    expect(parseChangedPaths("a.md\r\n\n.continuum/b.yaml\n")).toEqual([
+      "a.md",
+      ".continuum/b.yaml",
+    ]);
+  });
+
+  test("reads both paths of a rename or copy in name-status output", () => {
+    // Arrange: a file moved in from outside .continuum/ shows only its new path without this
+    const text = "M\t.continuum/a.yaml\nR100\tsrc/secret.ts\t.continuum/moved.yaml\n";
+
+    // Act
+    const paths = parseChangedPaths(text);
+
+    // Assert
+    expect(paths).toEqual([".continuum/a.yaml", "src/secret.ts", ".continuum/moved.yaml"]);
+    expect(outOfScope(paths)).toEqual(["src/secret.ts"]);
   });
 });

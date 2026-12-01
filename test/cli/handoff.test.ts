@@ -206,6 +206,20 @@ describe("continuum handoff plan", () => {
     expect(text.stdout).not.toContain("git.merge-auto");
   });
 
+  test("a rename from outside .continuum/ in name-status output is out of scope", async () => {
+    // Arrange
+    const root = await readyRepo();
+    await writeFile(join(root, "changed.txt"), "R100\tsrc/app.ts\t.continuum/moved.yaml\n");
+
+    // Act
+    const text = await cli(root, [...PLAN, "--changed-files", "changed.txt"]);
+
+    // Assert
+    expect(text.exitCode).toBe(1);
+    expect(text.stdout).toContain("handoff/out-of-scope");
+    expect(text.stdout).toContain('"src/app.ts"');
+  });
+
   test("a PR number that is not a number is refused with plan/unsafe-argument", async () => {
     // Arrange
     const root = await readyRepo();
