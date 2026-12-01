@@ -1,7 +1,7 @@
 # Continuum: những gì đã làm được
 
 > Tài liệu sống để thuyết trình và pitch. Cập nhật sau mỗi đợt làm việc (xem mục 8).
-> Mốc hiện tại: 2026-12-01, **code CLI của Phase 4 (review, Sign-off, Contract Ready, Handoff, Jira, xuất docx) đã xong và đã gộp** (mục 3.19, khoảng 3.068 test, độ phủ dòng 99%); **chưa chạy gì trên Confluence, Jira hay Word thật**, nên SC1, SC2, SC5 và SC6 của Phase 4 chưa được chứng minh, chờ một người chạy kịch bản kiểm tay. Phase 3 (Kiro) code hoàn tất (mục 3.18), SC1 và SC2 của Phase 3 chờ kiểm tay trên Kiro. Phase 2 (BA Workflow): skill và bộ kit đã xong, **chưa có kết quả Eval tính điểm**; founder đã dừng các lần chạy BA mô phỏng và sẽ cho BA thật thử skill. Repo có remote GitHub riêng tư nhưng Actions đang tắt nên CI chưa từng chạy. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
+> Mốc hiện tại: 2026-12-01, **code của Phase 5 (Workflow của DEV, Gate theo phase, `verify`, skill, Adapter Claude Code, mẫu CI chưa bật) đã xong** (mục 3.20); SC5, SC6 và SC7 đã được chứng minh bằng test; phần chạy thật của SC1 đến SC4 **chưa chứng minh**, chờ một người chạy `docs/ba-test/kiem-tra-dev.md`. Code Phase 4 (review, Sign-off, Contract Ready, Handoff, Jira, xuất docx) đã xong và đã gộp (mục 3.19), nhưng **chưa chạy gì trên Confluence, Jira hay Word thật**, nên SC1, SC2, SC5 và SC6 của Phase 4 chưa được chứng minh. Phase 3 (Kiro) code hoàn tất (mục 3.18), SC1 và SC2 của Phase 3 chờ kiểm tay trên Kiro. Phase 2 (BA Workflow): skill và bộ kit đã xong, **chưa có kết quả Eval tính điểm**; founder đã dừng các lần chạy BA mô phỏng và sẽ cho BA thật thử skill. Repo có remote GitHub riêng tư nhưng Actions đang tắt nên CI chưa từng chạy. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
 
 ## 1. Một câu
 
@@ -321,7 +321,7 @@ Bảng ghi kết quả chạy tay là `docs/validation/phase5-manual-check.md`; 
 
 **Lệnh của người gộp PR:** `verify` (chỉ đọc, không chạy git, không chạy test) nhận cây base (`--base-dir`), config tin cậy (`--trusted-config`), danh sách file đổi (`--changed-files`), tên nhánh và tác giả PR. Chỉ **base** là đáng tin; mọi thứ trong nhánh đầu chỉ làm một luật trượt thêm, không bao giờ làm một luật tin cậy qua.
 
-**Khi CI tắt (hiện Actions đang tắt), người gộp tự chạy `verify`:** tạo một worktree từ commit base (`git worktree add --detach`), lấy danh sách file đổi bằng `git diff --no-renames --name-status`, rồi chạy `continuum verify` với đúng các đầu vào trên trước khi bấm gộp, giống cách Phase 4 xử lý Sign-off. Mẫu CI tự động ở W3, chưa có. Nghĩa là khi CI tắt, an toàn chỉ bằng người gộp có chạy hay không; điều này đã ghi trong giới hạn của kế hoạch.
+**Khi CI tắt (hiện Actions đang tắt), người gộp tự chạy `verify`:** tạo một worktree từ commit base (`git worktree add --detach`), lấy danh sách file đổi bằng `git diff --no-renames --name-status`, rồi chạy `continuum verify` với đúng các đầu vào trên trước khi bấm gộp, giống cách Phase 4 xử lý Sign-off. Mẫu CI `continuum-verify.yml` đã có nhưng chưa bật (Actions tắt). Nghĩa là khi CI tắt, an toàn chỉ bằng người gộp có chạy hay không; điều này đã ghi trong giới hạn của kế hoạch.
 
 **`verify` từ chối những gì (10 mã luật, nói đơn giản):**
 1. `verify/no-feature`: PR có sửa code nhưng nhánh không phải `dev/<feature>` của một feature có thật (trừ đường dẫn được miễn trong config tin cậy).
