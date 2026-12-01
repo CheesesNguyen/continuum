@@ -11,8 +11,8 @@ is the same on every host.
 `continuum hook pre-read --host claude-code`. The hook refuses (the tool call is blocked and you
 see `hook/read-outside`):
 
-- a read of a path outside `.continuum/`, the Tester tests folder and the files at the top of
-  the repo;
+- a read of a path outside `.continuum/`, the Tester tests folder, the installed skills in
+  `.claude/skills/` and the files at the top of the repo;
 - a top-level folder (for example `src`): only top-level files are allowed;
 - a Grep or Glob with no path, because it searches the whole repo;
 - a path that reaches the source through a symlink or `..`.

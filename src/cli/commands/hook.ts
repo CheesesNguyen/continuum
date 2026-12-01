@@ -2,6 +2,7 @@ import type { Command } from "commander";
 import { Option } from "commander";
 import { lstat, readFile, realpath, stat } from "node:fs/promises";
 import { parseHookInput, READ_TOOLS } from "../../adapters/claude-code/hook-input.ts";
+import { SKILLS_ROOT } from "../../adapters/claude-code/install-plan.ts";
 import {
   checkTesterPath,
   isTesterOwnedPath,
@@ -41,9 +42,9 @@ not seen.`;
 const PRE_READ_HELP_AFTER = `
 Reads the host's hook JSON on stdin (at most 1 MiB) and exits 2 with a message
 when the Tester's agent is about to read outside its allowlist (.continuum/,
-the Tester tests folder and top-level files), or searches without a path, a
-symlink at any level counting as outside; else 0. Unparseable input exits 0 with
-a warning on stderr. Shell reads are not seen.`;
+the Tester tests folder, the host's installed skills and top-level files), or
+searches without a path, a symlink at any level counting as outside; else 0.
+Unparseable input exits 0 with a warning on stderr. Shell reads are not seen.`;
 
 /** The exit code that makes a Host Agent block the tool call. */
 const EXIT_BLOCK = 2;
@@ -192,11 +193,13 @@ export async function runHookPreEdit(
 const HOOK_READ_OUTSIDE = "hook/read-outside";
 
 const readOutsideMessage = (path: string, dir: string): string =>
-  `${HOOK_READ_OUTSIDE}: ${path} is outside .continuum/, ${dir} and the top-level files. A Tester designs from the Contract and does not read the code; read only those, or ask DEV by Escalation.`;
+  `${HOOK_READ_OUTSIDE}: ${path} is outside .continuum/, ${dir}, the installed skills and the top-level files. A Tester designs from the Contract and does not read the code; read only those, or ask DEV by Escalation.`;
 
 /** True when the repo-relative `path` (links and `..` resolved) is one a Tester may read. */
 async function isReadAllowed(path: string, target: string, dir: string): Promise<boolean> {
-  if (isTesterTestPath(path, dir) || isTesterTestPath(path, ".continuum")) return true;
+  // The agent reads its own installed skill files (the host's skills folder).
+  const allowed = [dir, ".continuum", SKILLS_ROOT];
+  if (allowed.some((folder) => isTesterTestPath(path, folder))) return true;
   if (path.includes("/") || path === "") return false;
   // A top-level name is allowed only when it is a file: a folder (or the repo root) holds code.
   try {

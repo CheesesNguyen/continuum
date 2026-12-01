@@ -66,6 +66,22 @@ describe("hook pre-read", () => {
     }
   });
 
+  test("the installed skill files under .claude/skills/ exit 0, the rest of .claude/ exits 2", async () => {
+    const root = await repo();
+    await mkdir(join(root, ".claude/skills/continuum-tester/references"), { recursive: true });
+    await writeFile(join(root, ".claude/skills/continuum-tester/references/steps.md"), "# s\n");
+    await symlink(join(root, "src"), join(root, ".claude/skills/lk"));
+
+    const ok = await hook(
+      root,
+      input("Read", { file_path: ".claude/skills/continuum-tester/references/steps.md" }, root),
+    );
+    const outside = await hook(root, input("Read", { file_path: ".claude/agents/x.md" }, root));
+    const linked = await hook(root, input("Read", { file_path: ".claude/skills/lk/x.ts" }, root));
+
+    expect([ok.exitCode, outside.exitCode, linked.exitCode]).toEqual([0, 2, 2]);
+  });
+
   test("a relative path is resolved against the session cwd", async () => {
     const root = await repo();
 

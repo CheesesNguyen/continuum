@@ -14,7 +14,7 @@
 - [ ] **Phase 3: Kiro Adapter & Host Switch** - Second host proves the shared core is host-agnostic before more is built on it
 - [ ] **Phase 4: Review, Sign-off & Handoff** - Confluence review loop, verified Sign-off, Contract Ready and Handoff with Jira mirror
 - [ ] **Phase 5: DEV Workflow & Gates** - Autonomous DEV Workflow with Gates, Escalations and the CI backstop — *code complete; SC5–SC7 shown by tests, live SC1–SC4 waiting on the manual check*
-- [ ] **Phase 6: Tester Workflows** - Independent Test Design and Verify with Defect routing
+- [ ] **Phase 6: Tester Workflows** - Independent Test Design and Verify with Defect routing — *code complete and merged to master; SC3 and the routing part of SC4 shown by tests, live SC1, SC2, SC4 waiting on the manual check; SC5 eval clause not attempted*
 - [ ] **Phase 7: Codex, Antigravity & End-to-End** - Remaining Adapters and the V1 end-to-end scenario across host combinations
 
 ## Phase Details
@@ -137,4 +137,4 @@
 
 ---
 *Roadmap created: 2026-05-29*
-*Last updated: 2026-12-01 — Phase 5 code complete (P5-21)*
+*Last updated: 2026-12-01 — Phase 6 code complete and merged (P6-18)*

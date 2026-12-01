@@ -1036,7 +1036,7 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 
 Accepted by the founder on 2026-12-01 for the first release. Each is a limit of what Phase 6 checks, not a bug to be fixed in Phase 6. Nothing here is proven live until `docs/validation/phase6-manual-check.md` is filled.
 
-- **The CLI cannot prove the Tester worked blind.** It does not know what the agent read. The skill asks; the Claude Code read hook helps (`Read`, `Grep`, `Glob`, `NotebookRead`) and fails open; `Bash` reads are not caught; Kiro gets the text only. A Test Spec copied from code looks the same as one designed blind. The hook also blocks a DEV's source reads in the same checkout, so the Tester works in a separate clone (`hosts/claude-code/continuum-tester/references/host.md`).
+- **The CLI cannot prove the Tester worked blind.** It does not know what the agent read. The skill asks; the Claude Code read hook helps (`Read`, `Grep`, `Glob`, `NotebookRead`) and fails open; `Bash` reads are not caught; paths outside the repo are allowed, and so are the installed skills under `.claude/skills/`; Kiro gets the text only. A Test Spec copied from code looks the same as one designed blind. The hook also blocks a DEV's source reads in the same checkout, so the Tester works in a separate clone (`hosts/claude-code/continuum-tester/references/host.md`).
 - **The model-judged check is a heuristic.** `test-spec/model-judged` sees only imports of the listed LLM SDKs. A test that calls a model over HTTP is not caught.
 - **The case link is a text token.** A `TC-NNN` token in a comment still links the case. A file can name a case without testing it.
 - **An AC moved between Requirements is not flagged.** `tester status` compares AC rows, and the row does not hold its parent, so a move under the same ID shows no change.
@@ -1244,7 +1244,7 @@ See [`continuum verify` inputs](#continuum-verify-inputs). `verify` exits 0 only
 | Code | Exit | Meaning | Fix |
 |---|---|---|---|
 | `hook/tester-test-protected` | 2 | An edit tool's path is inside the protected Tester tests folder (`dev.testerTests.dir`, default `tests/continuum/`) or a feature's `test-spec.yaml`, `test-runs/` or `defects/` | Leave Tester tests and artifacts to the Tester; raise a `test-dispute` |
-| `hook/read-outside` | 2 | On a Tester's machine, a `Read`, `Grep`, `Glob` or `NotebookRead` path is outside `.continuum/`, the Tester folder and top-level repo files, or a `Grep`/`Glob` has no path | Read only the Contract and the Tester's own files; ask DEV by Escalation |
+| `hook/read-outside` | 2 | On a Tester's machine, a `Read`, `Grep`, `Glob` or `NotebookRead` path is outside `.continuum/`, the Tester folder, `.claude/skills/` (the installed skills) and top-level repo files, or a `Grep`/`Glob` has no path | Read only the Contract and the Tester's own files; ask DEV by Escalation |
 
 ### Trace (Phase 5)
 

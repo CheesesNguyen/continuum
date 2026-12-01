@@ -804,9 +804,9 @@ Options:
 
 Reads the host's hook JSON on stdin (at most 1 MiB) and exits 2 with a message
 when the Tester's agent is about to read outside its allowlist (.continuum/,
-the Tester tests folder and top-level files), or searches without a path, a
-symlink at any level counting as outside; else 0. Unparseable input exits 0 with
-a warning on stderr. Shell reads are not seen.
+the Tester tests folder, the host's installed skills and top-level files), or
+searches without a path, a symlink at any level counting as outside; else 0.
+Unparseable input exits 0 with a warning on stderr. Shell reads are not seen.
 `;
 
 const WIDE_TERMINAL_COLUMNS = 200;

@@ -13,7 +13,7 @@ Use **your own clone** of the repo, never a checkout where a DEV works: the read
 continuum install claude-code --role tester
 ```
 
-It writes the Tester skills (`continuum-tester`, `continuum-test-design`, `continuum-test-automate`) with the BA and DEV ones, and one PreToolUse hook in **`.claude/settings.local.json`**: matcher `Read|Grep|Glob|NotebookRead`, command `continuum hook pre-read --host claude-code`. The hook refuses a read outside `.continuum/`, the Tester tests folder and the files at the top of the repo. It never adds the DEV edit hook. Other entries stay, a second run changes nothing, and a file that is not valid JSON, or is a symlink, is refused. `.claude/settings.json` is never touched.
+It writes the Tester skills (`continuum-tester`, `continuum-test-design`, `continuum-test-automate`) with the BA and DEV ones, and one PreToolUse hook in **`.claude/settings.local.json`**: matcher `Read|Grep|Glob|NotebookRead`, command `continuum hook pre-read --host claude-code`. The hook refuses a read outside `.continuum/`, the Tester tests folder, the installed skills in `.claude/skills/` and the files at the top of the repo. It never adds the DEV edit hook. Other entries stay, a second run changes nothing, and a file that is not valid JSON, or is a symlink, is refused. `.claude/settings.json` is never touched.
 
 **The hook is early feedback only.** It does not see `Bash`, it fails open on input it cannot read, and the CLI cannot prove what the agent read. Keep to the rule: never open the source.
 
