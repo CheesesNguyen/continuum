@@ -1027,9 +1027,9 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 
 **Tester-owned paths.** The Tester folder (`dev.testerTests.dir`, default `tests/continuum/`) and, in each feature folder, `test-spec.yaml`, `test-runs/` and `defects/`. Only a pull request authored by a trusted Tester may change them (`verify/tester-test-edited`, widened in Phase 6); a pull request from `tester/<feature>` may change only these paths of that feature, its `state/tester.yaml` and Tester-raised Escalations (`verify/tester-scope`), the same set the Tester PR plan stages.
 
-**Tester-raised Escalations.** No schema change: `raisedBy: Tester`, `origin.gate: locator` (a missing locator, `ownerRole: DEV`) or `test-run` (the companion of a `requirement-gap` Defect, `ownerRole: BA`).
+**Tester-raised Escalations.** No schema change: `raisedBy: Tester`, `origin.gate: locator` (a missing locator, `ownerRole: DEV`) or `test-run` (the companion of a `requirement-gap` Defect, `ownerRole: BA`). The `tester escalate --input` draft holds only `question` (at most 4000 characters) and `relatesTo` (1 to 50 AC IDs of the Tester's Contract Version), strict; the command sets every other field. `tester escalate --close` closes only an open Tester-raised Escalation.
 
-**Defect routing.** By classification, through `defectOwner`: `code-fault` to DEV, `requirement-gap` to BA (with a companion Escalation answered through the Phase 5 path), `wrong-test` to Tester. Only a later passing run closes a Defect.
+**Defect routing.** By classification, through `defectOwner`: `code-fault` to DEV, `requirement-gap` to BA (with a companion Escalation answered through the Phase 5 path), `wrong-test` to Tester. Only a later passing run closes a Defect. Known limits: a passing case closes an open Defect of its case whatever Contract Version the Defect was filed on; `verify/defect-open` counts a Defect against the DEV's Contract Version by its AC (a Defect on an AC that version has counts, whatever version it was filed on), and a head with no DEV state, or one naming a version not on the base, sees every open blocking Defect; `verify` on a `tester/` pull request checks the head Test Spec against the base copy of its own Contract Version, not the latest one (`tester results` refuses a stale spec locally, `results/stale-spec`).
 
 ## `continuum verify` inputs
 

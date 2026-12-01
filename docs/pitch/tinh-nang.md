@@ -574,8 +574,8 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 
 | Chỉ số | Giá trị | Nguồn |
 |---|---|---|
-| Số test | 4.058 test pass, 1 bỏ qua có chủ đích (Phase 6 W1 xong, đã qua rà soát P6-06) | `vitest run --coverage` |
-| Độ phủ | 98,49% dòng, 93,78% nhánh (Phase 6 W1 xong, đã qua rà soát P6-06) | `vitest run --coverage` |
+| Số test | 4.306 test pass, 1 bỏ qua có chủ đích (Phase 6 W2 xong, đã qua rà soát P6-13) | `vitest run --coverage` |
+| Độ phủ | 98,04% dòng, 92,44% nhánh (Phase 6 W2 xong, đã qua rà soát P6-13) | `vitest run --coverage` |
 | Skill BA | 4 (1 Workflow Skill và 3 Base Skill), nhúng trong binary | `skills/`, `NOTICE` |
 | Skill DEV | 3 (`continuum-dev` và 2 Base Skill `continuum-plan`, `continuum-implement`), nhúng trong binary; chưa có Eval (founder bỏ Eval ở Phase 5) | `skills/` |
 | Phase 5: tiêu chí đã chứng minh bằng test | SC5, SC6, SC7 (và phần cơ chế của SC1 đến SC4); phần cần agent hay người thật của SC1 đến SC4 **chưa chứng minh**, chờ `docs/ba-test/kiem-tra-dev.md` | `test/criteria/sc5-verify.test.ts`, `test/cli/escalation-trace.test.ts`, `test/cli/dev-workflow.test.ts`, `test/gate/rules/plan-coverage.test.ts` |
@@ -586,7 +586,7 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 | Tài liệu BA thật đã phân tích | 6 | Mục 2 |
 | Fixture dựng từ tài liệu thật (đã ẩn danh) | 2 (một tính năng đầy đủ; một cặp hai phiên bản liên tiếp) | `test/fixtures/features/` |
 | Dependency lúc chạy | 3 | `package.json` |
-| Lệnh CLI | 22 lệnh cấp đầu (`init`, `start`, `step`, `check`, `publish`, `review`, `ready`, `handoff`, `jira`, `status`, `diff`, `decision`, `slots`, `install`, `export`, `schema`, và của Phase 5: `dev`, `gate`, `escalation`, `verify`, `trace`, `hook`) | `continuum --help`, `src/cli/main.ts` |
+| Lệnh CLI | 23 lệnh cấp đầu (`init`, `start`, `step`, `check`, `publish`, `review`, `ready`, `handoff`, `jira`, `status`, `diff`, `decision`, `slots`, `install`, `export`, `schema`, của Phase 5: `dev`, `gate`, `escalation`, `verify`, `trace`, `hook`, và của Phase 6: `tester`) | `continuum --help`, `src/cli/main.ts` |
 | Tiêu chí đã chứng minh bằng test | SC2, SC3, SC4, SC5; SC6 khớp 30/30 mục và phần đã đổi, kết quả khớp bản nháp | `test/criteria/`, `test/gate/readiness.test.ts` |
 | SC1 (kiểm với agent thật) | Đạt: 3/3 lần tính điểm, 8/8 chỗ lệch mỗi lần, đúng ID Contract | `docs/validation/criterion-1.md` |
 

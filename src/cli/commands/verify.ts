@@ -56,7 +56,8 @@ read as data only. Trusted inputs come only from the options: --base-dir, its
 config.yaml as --trusted-config, the changed paths as --changed-files (git diff
 --no-renames --name-status <base>...<head>; - for stdin), and from the forge
 --branch and --pr-author. Exits 0 only with no finding, 1 when a rule fails, 2
-when a file is invalid, 3 on a usage error.`;
+when a file is invalid, 3 on a usage error. A tester/<feature> branch runs the
+Tester rules (tester-scope, test-spec-not-ready) instead of the DEV ones.`;
 
 const failed = (exit: number): Read<never> => ({ ok: false, exit });
 
@@ -204,7 +205,7 @@ export function registerVerify(
   program
     .command("verify")
     .description(
-      "Check a DEV pull request against the base branch's trusted config and the forge's facts; read-only",
+      "Check a DEV or Tester pull request against the base branch's trusted config and the forge's facts; read-only",
     )
     .requiredOption("--base-dir <dir>", "a checkout of the base branch (git worktree add --detach)")
     .requiredOption(
@@ -215,7 +216,7 @@ export function registerVerify(
       "--changed-files <file>",
       "the changed paths: git diff --no-renames --name-status <base>...<head>; - for stdin",
     )
-    .option("--branch <name>", "the pull request's head branch, such as dev/<feature>")
+    .option("--branch <name>", "the pull request's head branch: dev/<feature> or tester/<feature>")
     .option("--pr-author <login>", "the pull request author's login on the forge")
     .option("--json", JSON_OPTION)
     .addHelpText("after", VERIFY_HELP_AFTER)

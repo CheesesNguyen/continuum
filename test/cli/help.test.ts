@@ -56,9 +56,9 @@ Commands:
   gate                                  Run the Phase Gate of the DEV Workflow
   tester                                Run the Tester Workflow on a feature
   escalation                            Answer an Escalation raised by a Gate
-  verify [options]                      Check a DEV pull request against the
-                                        base branch's trusted config and the
-                                        forge's facts; read-only
+  verify [options]                      Check a DEV or Tester pull request
+                                        against the base branch's trusted config
+                                        and the forge's facts; read-only
   trace [options] <feature> [id]        Trace requirements to acceptance
                                         criteria, test cases, phases and files;
                                         read-only
@@ -563,8 +563,8 @@ the draft or a file is invalid; 3 on a usage error.
 
 const VERIFY_HELP = `Usage: continuum verify [options]
 
-Check a DEV pull request against the base branch's trusted config and the
-forge's facts; read-only
+Check a DEV or Tester pull request against the base branch's trusted config and
+the forge's facts; read-only
 
 Options:
   --base-dir <dir>         a checkout of the base branch (git worktree add
@@ -573,7 +573,8 @@ Options:
                            <base-dir>/.continuum/config.yaml
   --changed-files <file>   the changed paths: git diff --no-renames
                            --name-status <base>...<head>; - for stdin
-  --branch <name>          the pull request's head branch, such as dev/<feature>
+  --branch <name>          the pull request's head branch: dev/<feature> or
+                           tester/<feature>
   --pr-author <login>      the pull request author's login on the forge
   --json                   write a { ok, data, errors } envelope on stdout
   -h, --help               display help for command
@@ -583,7 +584,8 @@ read as data only. Trusted inputs come only from the options: --base-dir, its
 config.yaml as --trusted-config, the changed paths as --changed-files (git diff
 --no-renames --name-status <base>...<head>; - for stdin), and from the forge
 --branch and --pr-author. Exits 0 only with no finding, 1 when a rule fails, 2
-when a file is invalid, 3 on a usage error.
+when a file is invalid, 3 on a usage error. A tester/<feature> branch runs the
+Tester rules (tester-scope, test-spec-not-ready) instead of the DEV ones.
 `;
 
 const TRACE_HELP = `Usage: continuum trace [options] <feature> [id]
