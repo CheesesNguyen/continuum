@@ -45,6 +45,7 @@ No option makes an in-host Sign-off check forgery-proof against a dishonest agen
 > **Consequences.**
 > - CLI-03 is reworded: "The CLI plans and checks every Confluence and Jira interaction; calls are made with the user's own token by the Host Agent's MCP server or by CI. No Continuum server."
 > - The lint boundary stays exactly as it is.
+> - The trusted check reads the Required Reviewers and the review config from the base branch, never from the PR branch the agent wrote; a PR that changes them together with a Contract Version is refused.
 > - A repo Sign-off record never counts. Contract Ready computed in the BA's host is advisory; the Ready that merges is computed where the evidence was fetched independently.
 > - Without an MCP server the BA Workflow still works: comments are pasted (Phase 2 behaviour) and the Sign-off is confirmed by the DEV's fetch. MCP is a convenience, never required for correctness.
 > - Adapters stay wiring only: the abstract operation → MCP tool mapping lives in one skill reference file.
@@ -89,6 +90,12 @@ Why this signal:
 5. The comment was created after the page version that carries the Contract Version (the page version recorded for `v<N>`).
 
 A comment that passes all five becomes a `VerifiedSignoff` through the one factory `src/review/signoff-verify.ts`. The existing guard test (`test/ready/verified-signoff-guard.test.ts`) changes its allowlist from one file to two, and still fails on any cast. A new version changes the line, so earlier Sign-offs stop matching (REV-05). A reviewer withdraws by deleting the comment.
+
+**A direct edit makes earlier Sign-offs stale, and the reviewers sign again (decided 2026-12-01, review M5).** Check 5 measures a comment against the **latest** recorded page version of that Contract Version. A direct edit makes the plan re-publish the page, which creates a new page version, even though the Contract Version and its hash do not change. So every Sign-off posted before the re-publish fails with `ready/evidence-stale`, and each Required Reviewer posts the line again.
+
+This is deliberate. A reviewer must have seen the page as it now stands, not a version someone else edited in between. Measuring against the first publication of the version was rejected.
+
+Two documents carry the rule: the `docs/formats.md` Sign-off section, and the reviewer note in the setup doc (P4-18). The re-publish tells the BA which reviewers must sign again.
 
 **Where the evidence comes from decides whether the result is trusted:**
 
@@ -381,7 +388,12 @@ Size: **S** < ½ day · **M** 1–2 days · **L** ≥ 3 days. Every task writes 
   - Clarification-only inheritance still works with verified Sign-offs;
   - `status` shows "Sign-off seen (to be confirmed at merge)" and never Ready from the ledger;
   - `ready --evidence` refuses MCP-shaped JSON (no `history.createdBy.username`) with `ready/evidence-invalid` (W0-1);
-  - each failure lists its rule code per reviewer.
+  - each failure lists its rule code per reviewer;
+  - **trusted inputs come from the base branch (review M1).** The BA's agent writes the PR branch, so the trusted check must not trust it. `ready --evidence` takes `--trusted-config <file>`: the `config.yaml` of the base branch, which the CI job or the DEV reads with `git show <base>:.continuum/config.yaml`.
+    - `requiredReviewers`, `tieBreaker` and `review` come only from that file, never from the PR head.
+    - When the PR head's values for those keys differ from the trusted file, the command fails with `ready/config-changed` and names each changed key.
+    - Without `--trusted-config`, the result is advisory and says so: exit 0 is never printed as "Ready to merge".
+    - Test input: a PR head that repoints `requiredReviewers[0].confluenceUser` at a second account, with honest evidence from that account, is refused.
 
 **P4-14 `handoff plan` and the Jira mirror plan** (M, Sonnet). Deps: P4-13. HND-01, HND-02, SC5.
 - Files: `src/schemas/handoff-plan.ts`, `src/handoff/plan.ts`, `src/handoff/scope.ts`, `src/cli/commands/handoff.ts`, `jira record` (in `handoff.ts`), tests.
@@ -415,8 +427,15 @@ Size: **S** < ½ day · **M** 1–2 days · **L** ≥ 3 days. Every task writes 
   - secrets only from `secrets.*`, never echoed, and `set -euo pipefail`;
   - the `curl` uses `--fail` and a Bearer header from an env var;
   - every `continuum` command in it exists in `--help`;
-  - the PR job requires the only-`.continuum/` scope.
+  - the PR job requires the only-`.continuum/` scope;
+  - **the base branch is the trust source (review M1):**
+    - the PR job checks out the PR head only as data;
+    - it reads `config.yaml` from `${{ github.event.pull_request.base.sha }}` and passes it as `--trusted-config`;
+    - it refuses (`ready/config-changed`) a PR that changes `requiredReviewers`, `tieBreaker` or `review` together with a Contract Version. A reviewer-list change goes through its own PR, merged by a DEV first;
+    - it runs `pull_request` (not `pull_request_target`) so PR code never sees the secrets' write scope;
+    - the template test asserts the base SHA in the `git show` line and the `--trusted-config` flag. ADR-0008's consequences say the same.
 - Not active in this repo.
+- **The DEV fallback has the same rule.** The manual `ready` line in P4-19 and in the setup doc reads `config.yaml` from the default branch, not from the BA's branch.
 
 ### W3 — Skill wiring and docs
 
@@ -449,6 +468,8 @@ Size: **S** < ½ day · **M** 1–2 days · **L** ≥ 3 days. Every task writes 
   - for SC5, the sandbox with Actions on (decision 5).
 - Then numbered steps per SC, each with its expected result and a box to tick. Every SC part in the "Manual" column stays **not shown** until a person runs it.
 - **SC3 author matching (W0-1).** The script verifies Sign-off authors only from the raw REST fetch: the DEV's `curl` line, or the CI job. It also checks that the in-host "Sign-off seen" line reads "author unconfirmed" and that `status` stays not-Ready. A display name seen through MCP is never ticked as a verified author.
+- **SC3 trusted config (review M1).** The DEV's `ready` line passes `--trusted-config` read from the default branch. A step shows that a BA branch which repoints a reviewer's `confluenceUser` is refused with `ready/config-changed`.
+- **SC2 and SC3 stale after a direct edit (review M5).** After a reviewer signs, a space admin edits the page and the plan re-publishes it. Expected: that Sign-off is now `ready/evidence-stale`, the BA is told who must sign again, and the reviewer posts the line again, after which it passes.
 - It covers the W0 gaps:
   - G1: does `create_page` return `page.version` on DC?
   - G2: do a footer comment's text and author survive `confluence_get_comments`, with `CONFLUENCE_SPACES_FILTER` unset and set?
