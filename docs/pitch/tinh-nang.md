@@ -1,7 +1,7 @@
 # Continuum: những gì đã làm được
 
 > Tài liệu sống để thuyết trình và pitch. Cập nhật sau mỗi đợt làm việc (xem mục 8).
-> Mốc hiện tại: 2026-12-01, Phase 3 (Kiro) đã lên kế hoạch (GATE 1 duyệt 2026-12-01), W1 (nền chung), W2 (lệnh `install kiro`, `export kiro-spec`) và W3 (test chuyển host, kịch bản chạy tay, mục 3.18) đã xong, code hoàn tất; **chưa chạy gì trong Kiro, và SC1 và SC2 của Phase 3 chưa được chứng minh** cho tới khi có người chạy kịch bản. Phase 2 (BA Workflow) vẫn đang làm: W0 (4 spike), W1 (các lệnh CLI mới, mục 3.15) và W2 (4 skill BA, mục 3.16) đã xong; W3 (các bộ kit đánh giá Eval) đã dựng xong, một reviewer độc lập đã rà, việc rà soát kit đã đóng sau 4 vòng sửa và founder đã ký (mục 3.17); W4 (chạy Eval tính điểm trên skill thật) đang chạy từ 2026-12-01; **chưa Eval nào được tính điểm có kết quả trên skill thật, và SC1 đến SC6 của Phase 2 chưa được chứng minh** (mục 6). SC1 đã đạt (mục 3.14); repo có remote GitHub riêng tư, nhưng Actions đang tắt nên CI vẫn chưa từng chạy. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
+> Mốc hiện tại: 2026-12-01, **code CLI của Phase 4 (review, Sign-off, Contract Ready, Handoff, Jira, xuất docx) đã xong và đã gộp** (mục 3.19, khoảng 3.068 test, độ phủ dòng 99%); **chưa chạy gì trên Confluence, Jira hay Word thật**, nên SC1, SC2, SC5 và SC6 của Phase 4 chưa được chứng minh, chờ một người chạy kịch bản kiểm tay. Phase 3 (Kiro) code hoàn tất (mục 3.18), SC1 và SC2 của Phase 3 chờ kiểm tay trên Kiro. Phase 2 (BA Workflow): skill và bộ kit đã xong, **chưa có kết quả Eval tính điểm**; founder đã dừng các lần chạy BA mô phỏng và sẽ cho BA thật thử skill. Repo có remote GitHub riêng tư nhưng Actions đang tắt nên CI chưa từng chạy. Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
 
 ## 1. Một câu
 
@@ -238,6 +238,32 @@ Kế hoạch Phase 3 (Kiro Adapter và chuyển host) đã được founder duy�
 - **Cần chạy trong Kiro mới có:** BA thật chạy workflow trong Kiro (SC1) và chuyển host giữa chừng mà không phải giải thích lại (SC2). **SC1 và SC2 của Phase 3 chưa được chứng minh** cho tới khi có người chạy kịch bản; Phase 3 chưa đóng.
 - **Giới hạn:** chưa chạy trong Kiro; chưa có Adapter Kiro hoàn chỉnh (hook, đăng ký skill) (hook để sau, Phase 7).
 
+### 3.19 Phase 4: review, Sign-off, Contract Ready và Handoff (code xong, chưa chạy trên hệ thống thật)
+
+Toàn bộ phần CLI của Phase 4 đã xong, đã gộp vào nhánh chính, có khoảng 3.068 test và độ phủ dòng 99%. Không việc nào của Phase 4 chạy trên dịch vụ trả phí. **Chưa có lần nào chạy trên Confluence, Jira hay Word thật** (xem "Chưa chứng minh" bên dưới).
+
+**Mỗi vai làm được gì:**
+- **BA:** xuất bản một Contract Version lên Confluence thành trang mà người khác chỉ được bình luận (`review publish`, `review record`); kéo góp ý của reviewer về một sổ ghi (`review pull`); đối chiếu mỗi góp ý với một mục trong Contract (`review map`). Nếu có người sửa thẳng trên trang, sửa đó thành một gợi ý cho BA, không đè lên Contract (`review edits`). Skill `continuum-ba` làm việc này qua máy chủ mcp-atlassian của chính người dùng; chữ lấy từ Confluence và Jira luôn là dữ liệu, không bao giờ là chỉ thị.
+- **Reviewer:** đọc và bình luận trên Confluence, không cần git. Sign-off là chính bình luận cuối trang của reviewer, chứa đúng một dòng `continuum sign-off <feature> vN sha256:…`.
+- **DEV:** `ready` quyết định Contract Ready từ bằng chứng REST thô của Confluence do CI hoặc chính DEV khi gộp lấy về; `handoff plan` lập kế hoạch tự gộp PR `.continuum/` và chuyển story Jira sang Ready for Dev; `jira record` ghi kết quả.
+- **Mọi người:** `export docx` xuất Contract Version ra Word, cùng đầu vào cho ra file giống từng byte.
+- **CI:** có mẫu trong `templates/ci/github/`; **chưa bật** vì Actions đang tắt.
+
+**Câu chuyện đầu-cuối:** BA publish Contract → trang Confluence chỉ-bình-luận → reviewer góp ý, BA xử lý từng góp ý thành Decision → mọi Required Reviewer ký bằng dòng Sign-off trên đúng version và hash → CI (hoặc DEV) lấy bằng chứng, `ready` xác nhận Contract Ready → PR `.continuum/` tự gộp → Jira chuyển Ready for Dev. Jira chỉ là bản sao thông báo một chiều.
+
+**Sign-off không giả được từ máy của BA:** chỉ bằng chứng do một bên mà agent của BA không điều khiển lấy về mới được tính. Bình luận của chính người xuất bản không bao giờ tính; ai đã lưu bất kỳ phiên bản trang nào đều bị coi là người xuất bản. Trong host của BA, Sign-off chỉ mang tính tham khảo ("đã thấy, chờ xác nhận khi gộp"). Chứng minh bằng test: Sign-off giả bị từ chối (SC3); hai góp ý reviewer mâu thuẫn thì Contract vẫn chưa Ready (SC4).
+
+**Rà soát:** reviewer độc lập (Opus) đọc từng wave, tìm ra các đường giả mạo và lỗi symlink thật; rà soát bảo mật tự động từng commit tìm thêm lỗ hổng kiểm lại trong CI và khe prompt-injection. Tất cả đã sửa. Các skill được nhận như hiện có, không qua Eval.
+
+**Giới hạn đã chấp nhận (nói thẳng khi pitch):**
+- Chưa có gì kiểm tra nội dung trang Confluence khớp với Contract Version mà reviewer ký (M2).
+- Một sửa trực tiếp trên trang làm các Sign-off trước đó hết hiệu lực; reviewer ký lại (M5).
+- Khi CI tắt, bảo vệ Sign-off dựa vào việc DEV lấy bằng chứng trước khi gộp.
+- Việc hạ một Change xuống Clarification từ Review Surface chưa làm.
+- Hiện chỉ hỗ trợ Confluence/Jira Data Center; Cloud làm sau.
+
+**Chưa chứng minh:** SC1 (publish và kéo góp ý), SC2 (sửa trực tiếp thành gợi ý), SC5 (tự gộp và chuyển Jira) và SC6 (docx chuyên nghiệp) chờ một người chạy `docs/ba-test/kiem-tra-review.md` trên Confluence, Jira và Word thật. SC3 và SC4 đã có test.
+
 ## 4. Demo được ngay
 
 Chạy trong một thư mục tạm (không chạy trong repo Continuum, vì `init` sẽ tạo `.continuum/` ở thư mục hiện tại). `REPO` là đường dẫn tới repo Continuum.
@@ -396,7 +422,7 @@ signoff-record.schema.json    test-spec.schema.json       workflow-state.schema.
 **Các phase sau (một dòng mỗi phase):**
 - Phase 2 (đang làm: W0 đến W2 xong; W3 kit đã dựng, rà soát đã đóng sau 4 vòng sửa, founder đã ký; W4 chạy Eval tính điểm đang chạy từ 2026-12-01, chưa có kết quả): BA Workflow trên Claude Code, BA đi từ yêu cầu mơ hồ đến Contract qua Readiness Gate mà không gõ lệnh git. Chi tiết ngay bên dưới.
 - Phase 3: Adapter cho Kiro và Host Switch giữa hai agent (đã lên kế hoạch 2026-12-01; W1 nền chung, W2 hai lệnh Kiro và W3 test chuyển host cùng kịch bản chạy tay xong, mục 3.18; code hoàn tất nhưng chưa chạy trong Kiro, SC1 và SC2 chưa được chứng minh, Phase 3 chưa đóng).
-- Phase 4: review và Sign-off trên Confluence, Contract Ready, Handoff, Jira mirror, xuất docx.
+- Phase 4: review và Sign-off trên Confluence, Contract Ready, Handoff, Jira mirror, xuất docx (code xong và đã gộp, mục 3.19; SC3 và SC4 có test, SC1, SC2, SC5, SC6 chờ kiểm tay trên Confluence, Jira, Word thật).
 - Phase 5: DEV Workflow với Gate, Escalation và `continuum verify` trong CI.
 - Phase 6 và 7: Tester thiết kế test độc lập từ Contract, Defect chuyển đúng Role; Codex, Antigravity và kịch bản end-to-end V1.
 
@@ -425,8 +451,8 @@ Kết quả 4 spike W0 (`SPIKES.md` trong kế hoạch Phase 2):
 - BA Workflow mới có trên Claude Code: 4 skill đã viết và cài được, nhưng chưa có BA thật nào dùng đầu-cuối; chưa có Kiro hay host khác.
 - Chưa chạy Eval nào được tính điểm trên skill thật; mới có khung đo, các bộ kit và các lần chạy thử không tính điểm; bộ chấm đã sửa xong theo rà soát độc lập và founder đã ký, W4 đang chạy nhưng chưa có kết quả. SC1 đến SC6 của Phase 2 chưa được chứng minh; chất lượng khai thác, tách yêu cầu và xử lý góp ý của skill chưa có số đo.
 - Chưa có DEV Workflow, Tester Workflow và Adapter cho host nào.
-- Chưa có Confluence, Jira; chưa có Sign-off thật.
-- Chưa có version nào đạt Contract Ready (cần Required Reviewer và Sign-off xác minh ở Phase 4).
+- Chưa chạy trên Confluence, Jira hay Word thật (code Phase 4 đã có, mục 3.19); chưa có Sign-off thật.
+- Chưa có version nào đạt Contract Ready trong thực tế (lệnh `ready` đã có và có test, nhưng chưa có Required Reviewer thật ký trên Confluence).
 - Đáp án phân loại SC6 vẫn là bản nháp, chờ BA trả lời.
 - SC1 mới đạt trên một module và một Contract, với model Sonnet trong Claude Code; chưa thử trên host khác hay codebase thật của đội.
 
@@ -464,3 +490,4 @@ Không. Với Ready: `status` tính lại Gate từ snapshot chứ không đọc
 - 2026-12-01 — Phase 3 lên kế hoạch (GATE 1 duyệt) và W1 xong: cài đặt tách thành phần dùng chung và phần Claude Code (`install claude-code` cho kết quả giống hệt, có file mẫu và so trước/sau trên bản chạy thật); văn bản riêng của Claude Code trong skill `continuum-ba` chuyển nguyên văn sang `host.md` (có `host.md` cho Kiro, 2 điểm chưa kiểm chứng); thêm bộ dựng spec Kiro (`requirements.md` dẫn xuất từ Contract Version, một chiều, không bao giờ là nguồn). Rà soát Opus, mọi phát hiện đã sửa. 2416 test, độ phủ dòng khoảng 99,3%. Chưa chạy gì trong Kiro; SC1 và SC2 của Phase 3 chờ kịch bản chạy tay.
 - 2026-12-01 — Phase 3 W2 xong: `continuum install kiro` (skill vào `.kiro/skills/`, khối `AGENTS.md` dùng chung, không đụng file cấu hình Kiro) và `continuum export kiro-spec` (`requirements.md` dẫn xuất từ Contract Version đã publish, ghi đè và báo `edited: true` nếu bị sửa tay, từ chối symlink). Test SC3: sửa, xoá hay thêm file spec không đổi byte nào trong `.continuum/`. Binary và tsx cho kết quả giống hệt. Rà soát Opus, mọi phát hiện đã sửa. Khoảng 2.484 test, độ phủ dòng khoảng 99,3%. Chưa chạy gì trong Kiro.
 - 2026-12-01 — Phase 3 W3 xong, code hoàn tất: test Host Switch trên repo git thật (cùng Step, Gate, Open Question và hash `.continuum/` ở cả hai thứ tự chuyển; không ghi ra ngoài `.continuum/` và `.git/continuum/`; xoá cài đặt host không đổi đầu ra; test chặn tên host trong lõi dùng chung), kịch bản chạy tay tiếng Việt cho Kiro (`docs/ba-test/kiem-tra-kiro.md`, khoảng 45 phút) kèm bản ghi kết quả, `--contract-version vN` thay `--version`. Rà soát cuối bằng Opus, mọi phát hiện đã sửa; thay đổi lõi dùng chung nhẹ. Khoảng 2.509 test, độ phủ dòng 99,36%. **SC1 và SC2 của Phase 3 chưa được chứng minh** cho tới khi có người chạy kịch bản; Phase 3 chưa đóng.
+- 2026-12-01 — Phase 4 code xong và đã gộp: `review publish|record|pull|edits|map`, `ready` (Contract Ready từ bằng chứng REST thô, Sign-off không giả được từ host của BA), `handoff plan`, `jira record`, `export docx` (byte ổn định), mẫu CI chưa bật; khoảng 3.068 test, phủ dòng 99%. Rà soát Opus và rà soát bảo mật từng commit đã sửa hết. Chưa chạy trên Confluence, Jira, Word thật: SC1, SC2, SC5, SC6 chờ kiểm tay; SC3, SC4 có test. Giới hạn đã chấp nhận ghi ở mục 3.19.
