@@ -43,7 +43,10 @@ describe("planInstall", () => {
     expect(plan.skills.map((s) => s.dir)).toEqual([
       ".claude/skills/continuum-ba",
       ".claude/skills/continuum-decompose",
+      ".claude/skills/continuum-dev",
       ".claude/skills/continuum-elicit",
+      ".claude/skills/continuum-implement",
+      ".claude/skills/continuum-plan",
       ".claude/skills/continuum-resolve-review",
     ]);
     expect(plan.skills[0]?.files.map((f) => f.path)).toEqual([

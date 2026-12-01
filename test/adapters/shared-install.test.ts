@@ -23,7 +23,10 @@ describe("planSkills (shared by every host)", () => {
     expect(skills.map((s) => s.dir)).toEqual([
       `${ROOT}/continuum-ba`,
       `${ROOT}/continuum-decompose`,
+      `${ROOT}/continuum-dev`,
       `${ROOT}/continuum-elicit`,
+      `${ROOT}/continuum-implement`,
+      `${ROOT}/continuum-plan`,
       `${ROOT}/continuum-resolve-review`,
     ]);
     expect(skills[0]?.manifest.path).toBe(`${ROOT}/continuum-ba/${MANIFEST_FILE}`);
