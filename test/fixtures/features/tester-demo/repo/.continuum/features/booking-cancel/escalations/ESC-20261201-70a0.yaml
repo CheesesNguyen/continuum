@@ -1,0 +1,17 @@
+schemaVersion: 1
+id: ESC-20261201-70a0
+feature: booking-cancel
+raisedBy: Tester
+ownerRole: BA
+question: |-
+  [fixture-only] The Contract does not say what happens at a start time between 24 and 25 hours away.
+
+  Defect: DEF-20261201-8ca7
+origin:
+  step: verify
+  gate: test-run
+relatesTo:
+  - REQ-001.AC-02
+contractVersion: v1
+status: open
+createdAt: 2026-12-01T16:42:26Z

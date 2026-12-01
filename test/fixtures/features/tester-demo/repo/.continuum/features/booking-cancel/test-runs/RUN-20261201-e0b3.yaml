@@ -1,0 +1,22 @@
+schemaVersion: 1
+id: RUN-20261201-e0b3
+feature: booking-cancel
+contractVersion: v1
+testSpecVersion: v1
+target:
+  branch: dev/booking-cancel
+  commit: "1111111111111111111111111111111111111111"
+ranAt: 2026-12-01T16:42:26Z
+results:
+  - case: TC-001
+    outcome: failed
+    how: automated
+    defect: DEF-20261201-513b
+  - case: TC-002
+    outcome: failed
+    how: manual
+    defect: DEF-20261201-8ca7
+  - case: TC-003
+    outcome: failed
+    how: automated
+    defect: DEF-20261201-e87f

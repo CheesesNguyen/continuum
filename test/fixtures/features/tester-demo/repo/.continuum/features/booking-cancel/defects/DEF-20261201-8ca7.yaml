@@ -1,0 +1,12 @@
+schemaVersion: 1
+id: DEF-20261201-8ca7
+feature: booking-cancel
+contractVersion: v1
+acId: REQ-001.AC-02
+testCaseId: TC-002
+classification: requirement-gap
+summary: "[fixture-only] The Contract does not say what happens at a start time between 24 and 25 hours away."
+observed: A booking 24 hours and 30 minutes away was refused with MSG-001; AC-01 says more than 24 hours.
+expected: The Contract states how the boundary counts.
+status: open
+createdAt: 2026-12-01T16:42:26Z

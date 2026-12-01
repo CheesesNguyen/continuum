@@ -1,0 +1,12 @@
+schemaVersion: 1
+id: DEF-20261201-513b
+feature: booking-cancel
+contractVersion: v1
+acId: REQ-001.AC-01
+testCaseId: TC-001
+classification: code-fault
+summary: "[fixture-only] Refund uses the list price instead of the amount paid."
+observed: TC-001 returned a refund of 100.
+expected: TC-001 returns a refund of 90, what the customer paid (DEC-20261201-02cb).
+status: open
+createdAt: 2026-12-01T16:42:26Z

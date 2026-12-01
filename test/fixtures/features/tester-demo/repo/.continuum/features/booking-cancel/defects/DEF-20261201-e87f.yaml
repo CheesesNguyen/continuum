@@ -1,0 +1,12 @@
+schemaVersion: 1
+id: DEF-20261201-e87f
+feature: booking-cancel
+contractVersion: v1
+acId: REQ-002.AC-01
+testCaseId: TC-003
+classification: wrong-test
+summary: "[fixture-only] The test asserted a currency sign that MSG-002 does not hold."
+observed: The test looked for a dollar sign in the email body.
+expected: The test checks the amount placeholder text of MSG-002 only.
+status: open
+createdAt: 2026-12-01T16:42:26Z

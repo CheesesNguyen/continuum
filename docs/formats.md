@@ -29,6 +29,7 @@ Every example below is synthetic and generic. It comes from `test/fixtures/synth
 - [DEV Workflow](#dev-workflow)
 - [Known limits of the DEV Workflow](#known-limits-of-the-dev-workflow)
 - [Tester Workflow](#tester-workflow)
+- [Known limits of the Tester Workflow](#known-limits-of-the-tester-workflow)
 - [`continuum verify` inputs](#continuum-verify-inputs)
 - [Rule codes](#rule-codes)
 - [Exit codes and the `--json` envelope](#exit-codes-and-the---json-envelope)
@@ -998,7 +999,7 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 
 ## Tester Workflow
 
-**Status: Phase 6, formats only.** The formats below are decided (P6-01); the commands, skills and wiring are built by later Phase 6 tasks, and nothing here is proven live until `docs/validation/phase6-manual-check.md` is filled.
+**Status: Phase 6.** The commands (`continuum tester ...`, `hook pre-read`), the Tester skills and the Claude Code wiring exist. Nothing here is proven live until `docs/validation/phase6-manual-check.md` is filled. Decision: [ADR-0010](adr/0010-the-tester-designs-from-the-contract-alone.md). Setup: [setup/tester.md](setup/tester.md).
 
 **Branch.** Tester work for a feature is done on the branch `tester/<feature>`, in its own pull request. `verify` keys on that name. `dev/<feature>` and `ba/<feature>` are unchanged.
 
@@ -1030,6 +1031,25 @@ Accepted by the founder on 2026-12-01 for the first release. Each one is a limit
 **Tester-raised Escalations.** No schema change: `raisedBy: Tester`, `origin.gate: locator` (a missing locator, `ownerRole: DEV`) or `test-run` (the companion of a `requirement-gap` Defect, `ownerRole: BA`). The `tester escalate --input` draft holds only `question` (at most 4000 characters) and `relatesTo` (1 to 50 AC IDs of the Tester's Contract Version), strict; the command sets every other field. `tester escalate --close` closes only an open Tester-raised Escalation.
 
 **Defect routing.** By classification, through `defectOwner`: `code-fault` to DEV, `requirement-gap` to BA (with a companion Escalation answered through the Phase 5 path), `wrong-test` to Tester. Only a later passing run closes a Defect. Known limits: a passing case closes an open Defect of its case whatever Contract Version the Defect was filed on; `verify/defect-open` counts a Defect against the DEV's Contract Version by its AC (a Defect on an AC that version has counts, whatever version it was filed on), and a head with no DEV state, or one naming a version not on the base, sees every open blocking Defect; `verify` on a `tester/` pull request checks the head Test Spec against the base copy of its own Contract Version, not the latest one (`tester results` refuses a stale spec locally, `results/stale-spec`).
+
+## Known limits of the Tester Workflow
+
+Accepted by the founder on 2026-12-01 for the first release. Each is a limit of what Phase 6 checks, not a bug to be fixed in Phase 6. Nothing here is proven live until `docs/validation/phase6-manual-check.md` is filled.
+
+- **The CLI cannot prove the Tester worked blind.** It does not know what the agent read. The skill asks; the Claude Code read hook helps (`Read`, `Grep`, `Glob`, `NotebookRead`) and fails open; `Bash` reads are not caught; Kiro gets the text only. A Test Spec copied from code looks the same as one designed blind. The hook also blocks a DEV's source reads in the same checkout, so the Tester works in a separate clone (`hosts/claude-code/continuum-tester/references/host.md`).
+- **The model-judged check is a heuristic.** `test-spec/model-judged` sees only imports of the listed LLM SDKs. A test that calls a model over HTTP is not caught.
+- **The case link is a text token.** A `TC-NNN` token in a comment still links the case. A file can name a case without testing it.
+- **An AC moved between Requirements is not flagged.** `tester status` compares AC rows, and the row does not hold its parent, so a move under the same ID shows no change.
+- **Defects and closure.** A passing case closes an open Defect of its case whatever Contract Version it was filed on. `verify/defect-open` counts a Defect against the DEV's version by its AC, and a head with no DEV state sees every open blocking Defect. A Tester pull request may merge a Test Spec on an older Contract Version (`tester results` refuses it locally). A Tester pull request may close a BA-owned companion Escalation of a requirement gap. `tester results` can leave Defect files behind if an ID clash stops the run (exit 3; a rerun is safe).
+- **Results are Tester-reported.** The CLI parses no runner output. Outcomes and classifications come from the Tester's agent and the person; they route work and never pass a DEV rule. A wrong classification lands a Defect with the wrong Role until a person moves it. A case with several ACs files its Defect against the first one.
+- **Black-box needs a public surface.** When none exists the skill asks for one by Escalation to DEV; what counts as public is the Tester's judgment.
+- **Git timing.** The DEV skill merges `origin/HEAD` before each Phase Gate with phase code uncommitted, and stops if git refuses. The Tester learns the DEV has finished from an `OPEN` pull request on `dev/<feature>`. A requirement-gap Escalation is read from `origin/tester/<feature>` until the Tester pull request is merged. Tester tests reach the DEV only on that sync.
+- **`verify` runs no tests,** and no passing Tester run is required to merge a DEV pull request; only open `code-fault` and `requirement-gap` Defects block it. With CI off, the merger runs the Tester tests by hand ([setup/tester.md](setup/tester.md)).
+- **The pull request author is the Role check** (as in Phase 5).
+- **No Evals.** `continuum-tester`, `continuum-test-design`, `continuum-test-automate` and the classification guide have no Eval; "pass their eval" is not attempted.
+- **The Kiro Tester host text was not run live.** It has no hook.
+- **Jira mirroring is optional** and runs in the host through mcp-atlassian.
+- **Phase 5 known limits still apply.**
 
 ## `continuum verify` inputs
 
