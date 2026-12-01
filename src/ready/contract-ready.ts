@@ -13,19 +13,24 @@ import { decisionHash, versionName, versionNumber } from "../version/publish.ts"
 //
 // - The Gate is recomputed from the snapshot and the Decisions it lists, never read from the
 //   stored `readiness` summary (an agent can write that file).
-// - A Sign-off counts only as a `VerifiedSignoff`, a branded type src/ never constructs: it will
-//   come from the Review Surface in Phase 4. A repo Sign-off record can never make anything Ready.
+// - A Sign-off counts only as a `VerifiedSignoff`, a branded type that only the factory in
+//   src/review/signoff-verify.ts constructs, from raw Review Surface evidence fetched by CI or the
+//   DEV. A repo Sign-off record can never make anything Ready.
 // - A version that is not Ready on its own inherits Contract Ready from v(N-1) when v(N-1) is
 //   Ready, its own Gate passes and every difference is a Clarification (GATE 1 decision 1).
 
-declare const VERIFIED: unique symbol;
+/**
+ * The brand of a `VerifiedSignoff`. Only src/review/signoff-verify.ts may import it, and nothing
+ * may cast to the type: test/ready/verified-signoff-guard.test.ts fails otherwise.
+ */
+export const VERIFIED_SIGNOFF: unique symbol = Symbol("VerifiedSignoff");
 
-/** A Sign-off confirmed on the Review Surface. No factory exists in src/ until Phase 4. */
+/** A Sign-off confirmed on the Review Surface, made only by `verifySignoffs`. */
 export interface VerifiedSignoff {
   readonly reviewerId: string;
   readonly contractVersion: string;
   readonly contentHash: string;
-  readonly [VERIFIED]: true;
+  readonly [VERIFIED_SIGNOFF]: true;
 }
 
 /** The Readiness Gate recomputed on one published snapshot. */

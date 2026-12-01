@@ -3,18 +3,21 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 
-// Guards the one property that keeps Contract Ready unforgeable in Phase 1: src/ never constructs
-// a `VerifiedSignoff`. The type may be named only where it is defined; nothing in src/ may cast a
-// value to it. A future factory, import elsewhere or cast fails this test.
+// Guards the property that keeps Contract Ready unforgeable: only one factory constructs a
+// `VerifiedSignoff`, from raw Review Surface evidence (src/review/signoff-verify.ts). The type and
+// its brand symbol may be named only where they are defined and in that factory; nothing in src/
+// may cast a value to the type. A second factory, an import elsewhere or a cast fails this test.
 
 const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
 const TYPE_NAME = "VerifiedSignoff";
+const BRAND_NAME = "VERIFIED_SIGNOFF";
 const DEFINITION = "src/ready/contract-ready.ts";
+const FACTORY = "src/review/signoff-verify.ts";
 
-/** Files under src/ (with `/` separators) that may name the type. */
-const ALLOWED: ReadonlySet<string> = new Set([DEFINITION]);
+/** Files under src/ (with `/` separators) that may name the type or its brand. */
+const ALLOWED: ReadonlySet<string> = new Set([DEFINITION, FACTORY]);
 
-const NAMED = new RegExp(String.raw`\b${TYPE_NAME}\b`);
+const NAMED = new RegExp(String.raw`\b(?:${TYPE_NAME}|${BRAND_NAME})\b`);
 /** `as VerifiedSignoff`, `as readonly VerifiedSignoff[]`, `<VerifiedSignoff>value`. */
 const CAST = new RegExp(
   String.raw`\bas\s+(?:readonly\s+)?${TYPE_NAME}\b|<\s*${TYPE_NAME}\s*>\s*[\w({[]`,
@@ -25,7 +28,7 @@ interface SourceFile {
   readonly text: string;
 }
 
-/** Every problem in `files`: the type named outside the allowlist, or a cast to it anywhere. */
+/** Every problem in `files`: the type or brand named outside the allowlist, or a cast anywhere. */
 function violations(files: readonly SourceFile[]): string[] {
   return files.flatMap(({ file, text }) => [
     ...(NAMED.test(text) && !ALLOWED.has(file) ? [`${file}: names ${TYPE_NAME}`] : []),
@@ -55,21 +58,32 @@ describe("VerifiedSignoff guard — src/ never constructs a verified Sign-off", 
     expect(found).toEqual([]);
   });
 
-  test("the scan sees nested files and the definition, so it is not vacuous", () => {
+  test("the scan sees nested files, the definition and the factory, so it is not vacuous", () => {
     // Arrange
     const files = sourceFiles();
 
     // Act
-    const definition = files.find((f) => f.file === DEFINITION);
+    const allowed = files.filter((f) => ALLOWED.has(f.file));
 
     // Assert
     expect(files.some((f) => f.file === "src/cli/commands/status.ts")).toBe(true);
-    expect(NAMED.test(definition?.text ?? "")).toBe(true);
+    expect(allowed.map((f) => f.file)).toEqual([DEFINITION, FACTORY]);
+    expect(allowed.every((f) => NAMED.test(f.text))).toBe(true);
+  });
+
+  test("the allowlist holds exactly the definition and the one factory", () => {
+    expect([...ALLOWED].sort()).toEqual([DEFINITION, FACTORY]);
   });
 
   test.each([
     ["src/io/x.ts", "import type { VerifiedSignoff } from '../ready/contract-ready.ts';"],
     ["src/cli/commands/status.ts", "const s: VerifiedSignoff[] = [];"],
+    ["src/review/signoff-verify-2.ts", "export function mint(): VerifiedSignoff {"],
+    [
+      "src/review/evidence/dc-rest.ts",
+      "import { VERIFIED_SIGNOFF } from '../../ready/contract-ready.ts';",
+    ],
+    ["src/review/ledger.ts", "const fake = { [VERIFIED_SIGNOFF]: true };"],
   ])("flags %s naming the type outside the allowlist", (file, text) => {
     // Act
     const found = violations([{ file, text }]);
@@ -84,12 +98,18 @@ describe("VerifiedSignoff guard — src/ never constructs a verified Sign-off", 
     "const all = records as VerifiedSignoff[];",
     "const one = <VerifiedSignoff>record;",
     "const one = record as  VerifiedSignoff;",
-  ])("flags a cast even in the defining file: %s", (text) => {
+  ])("flags a cast even in the defining file and the factory: %s", (text) => {
     // Act
-    const found = violations([{ file: DEFINITION, text }]);
+    const found = violations([
+      { file: DEFINITION, text },
+      { file: FACTORY, text },
+    ]);
 
     // Assert
-    expect(found).toEqual([`${DEFINITION}: casts to ${TYPE_NAME}`]);
+    expect(found).toEqual([
+      `${DEFINITION}: casts to ${TYPE_NAME}`,
+      `${FACTORY}: casts to ${TYPE_NAME}`,
+    ]);
   });
 
   test("does not flag the type used as a parameter, field or array type where it is defined", () => {

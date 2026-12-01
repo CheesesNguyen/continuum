@@ -736,6 +736,20 @@ The Readiness Gate checks form, not meaning. It runs only on a feature whose fil
 | `gate/provenance` | gate | A Requirement, Field, AC or Message is still `ai-inferred` | Have the BA confirm it (`provenance: confirmed`) |
 | `gate/tie-breaker` | gate | `tieBreaker` is set in the Config and a `reviewer-conflict` is resolved by a Decision whose `decidedBy` is not that reviewer (ID or name) | Have the tie-breaker record the Decision |
 
+### Ready: Sign-off evidence
+
+`continuum ready <feature> --evidence` checks each Required Reviewer's Sign-off on the raw Confluence Data Center REST responses fetched by CI or by the DEV (never by the BA's agent): the page (`GET /rest/api/content/{pageId}?expand=version`) and its comments (`GET /rest/api/content/{pageId}/child/comment?expand=body.storage,version,history,…`). A Sign-off is verified only when a live, top-level footer comment on the bound page holds exactly the Sign-off line for that version and hash, is by the reviewer's `confluenceUser`, is not by the publisher, and was created after the page version that holds the Contract Version. These are reasons a version is not Contract Ready, not findings in repo files. MCP output is never evidence: it drops the author's username.
+
+| Code | Kind | Meaning | Fix |
+|---|---|---|---|
+| `ready/evidence-invalid` | none | The evidence is not raw DC REST JSON (for example mcp-atlassian output with no `history.createdBy.username`), is paged, lists a comment twice, or does not fit `state/review.yaml` (another feature, a version never recorded as published, another page version) | Fetch both responses again with `curl`, in one page; publish the version again if the page was edited |
+| `ready/evidence-wrong-page` | none | The page response, or a top-level comment, is for another page than the feature's `pageId` | Fetch the page bound to the feature |
+| `ready/evidence-no-line` | none | No live top-level footer comment holds the exact Sign-off line for this version and hash (a line for another version or hash, an inline comment, a reply, or a line edited away) | The reviewer posts the line shown on the page as a new footer comment |
+| `ready/evidence-wrong-author` | none | The line is in a comment by, or last saved by, someone other than the reviewer's `confluenceUser` | The reviewer posts the line from their own account |
+| `ready/evidence-publisher` | none | The line was posted by the account that published the page | Another Required Reviewer signs off; a publisher cannot sign off their own version |
+| `ready/evidence-stale` | none | The reviewer's comment is older than the page version that holds the Contract Version | The reviewer signs off again on the current page |
+| `ready/evidence-deleted` | none | The reviewer's comment holding the line is deleted or trashed: the Sign-off was withdrawn | The reviewer posts the line again if they still sign off |
+
 ### Usage and internal errors
 
 These are errors about the command, not findings in files. They carry no kind, file or position.
