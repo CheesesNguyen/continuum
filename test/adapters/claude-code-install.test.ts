@@ -48,6 +48,9 @@ describe("planInstall", () => {
       ".claude/skills/continuum-implement",
       ".claude/skills/continuum-plan",
       ".claude/skills/continuum-resolve-review",
+      ".claude/skills/continuum-test-automate",
+      ".claude/skills/continuum-test-design",
+      ".claude/skills/continuum-tester",
     ]);
     expect(plan.skills[0]?.files.map((f) => f.path)).toEqual([
       ".claude/skills/continuum-ba/SKILL.md",

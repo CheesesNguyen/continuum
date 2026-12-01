@@ -154,6 +154,12 @@ describe("collectSkillFiles", () => {
       "continuum-resolve-review/SKILL.md",
       "continuum-resolve-review/references/comment-to-decision.md",
       "continuum-resolve-review/references/decision-format.md",
+      "continuum-test-automate/SKILL.md",
+      "continuum-test-design/SKILL.md",
+      "continuum-tester/SKILL.md",
+      "continuum-tester/references/classify.md",
+      "continuum-tester/references/steps.md",
+      "continuum-tester/references/verify.md",
     ]);
   });
 

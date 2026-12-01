@@ -83,6 +83,15 @@ describe("continuum install claude-code", () => {
       "wrote .claude/skills/continuum-resolve-review/SKILL.md",
       "wrote .claude/skills/continuum-resolve-review/references/comment-to-decision.md",
       "wrote .claude/skills/continuum-resolve-review/references/decision-format.md",
+      "wrote .claude/skills/continuum-test-automate/.continuum-manifest.json",
+      "wrote .claude/skills/continuum-test-automate/SKILL.md",
+      "wrote .claude/skills/continuum-test-design/.continuum-manifest.json",
+      "wrote .claude/skills/continuum-test-design/SKILL.md",
+      "wrote .claude/skills/continuum-tester/.continuum-manifest.json",
+      "wrote .claude/skills/continuum-tester/SKILL.md",
+      "wrote .claude/skills/continuum-tester/references/classify.md",
+      "wrote .claude/skills/continuum-tester/references/steps.md",
+      "wrote .claude/skills/continuum-tester/references/verify.md",
       "wrote AGENTS.md",
     ]);
     const plan = planInstall({

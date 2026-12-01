@@ -28,6 +28,9 @@ describe("planSkills (shared by every host)", () => {
       `${ROOT}/continuum-implement`,
       `${ROOT}/continuum-plan`,
       `${ROOT}/continuum-resolve-review`,
+      `${ROOT}/continuum-test-automate`,
+      `${ROOT}/continuum-test-design`,
+      `${ROOT}/continuum-tester`,
     ]);
     expect(skills[0]?.manifest.path).toBe(`${ROOT}/continuum-ba/${MANIFEST_FILE}`);
   });

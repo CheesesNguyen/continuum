@@ -81,6 +81,15 @@ describe("continuum install kiro", () => {
       "wrote .kiro/skills/continuum-resolve-review/SKILL.md",
       "wrote .kiro/skills/continuum-resolve-review/references/comment-to-decision.md",
       "wrote .kiro/skills/continuum-resolve-review/references/decision-format.md",
+      "wrote .kiro/skills/continuum-test-automate/.continuum-manifest.json",
+      "wrote .kiro/skills/continuum-test-automate/SKILL.md",
+      "wrote .kiro/skills/continuum-test-design/.continuum-manifest.json",
+      "wrote .kiro/skills/continuum-test-design/SKILL.md",
+      "wrote .kiro/skills/continuum-tester/.continuum-manifest.json",
+      "wrote .kiro/skills/continuum-tester/SKILL.md",
+      "wrote .kiro/skills/continuum-tester/references/classify.md",
+      "wrote .kiro/skills/continuum-tester/references/steps.md",
+      "wrote .kiro/skills/continuum-tester/references/verify.md",
       "wrote AGENTS.md",
     ]);
     expect(await read(root, BA_SKILL)).toBe(fixtureSkills()["continuum-ba/SKILL.md"]);
