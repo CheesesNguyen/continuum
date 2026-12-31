@@ -147,3 +147,15 @@ describe("buildTrace", () => {
     expect(TRACE_UNKNOWN_ID).toBe("trace/unknown-id");
   });
 });
+
+describe("buildTrace with no DEV state", () => {
+  test("lists no `no code` gap but keeps the test-case gaps", () => {
+    const result = buildTrace({ contract, testSpec });
+
+    expect(result).toMatchObject({
+      ok: true,
+      gaps: [{ ac: "REQ-002.AC-01", gap: "no test case" }],
+    });
+    expect(result.ok && result.entries.every((e) => e.files.length === 0)).toBe(true);
+  });
+});

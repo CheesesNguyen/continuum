@@ -193,7 +193,8 @@ pushes and opens the pull request. During a merge, `start` and `step … update`
    output's `state` is `OPEN`; the new commits are then on that open pull request. Any other
    state (`CLOSED`, `MERGED`) means the pull request could not be opened: stop, explain it in
    business terms, and never present an old pull request as the current one. A DEV merges it
-   by hand.
+   by hand. Tell the BA that the DEV and the Tester start only once this pull request is merged
+   to the base branch.
 
 **When a plan step fails** (any plan: sync, publish, merge-finish, merge-abort):
 

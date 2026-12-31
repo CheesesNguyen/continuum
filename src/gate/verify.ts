@@ -7,9 +7,11 @@ import type { HeadFeature, VerifyFeature } from "./verify-rules/dev-rules.ts";
 import {
   defectOpen,
   escalationOpen,
+  featureNotOnBase,
   gateMissing,
   notHandedOff,
   planUncovered,
+  readinessFailed,
   staleContract,
 } from "./verify-rules/dev-rules.ts";
 import { unquoteGitPath } from "./verify-rules/paths.ts";
@@ -67,6 +69,7 @@ function devRules(input: VerifyInput): Finding[] {
   return [
     ...notHandedOff(base, head),
     ...staleContract(base, head.devState?.contractVersion),
+    ...readinessFailed(base, head.devState?.contractVersion, input.trustedConfig),
     ...escalationOpen(base, head),
     ...defectOpen(base, head.devState?.contractVersion),
     ...planUncovered(base, head),
@@ -100,6 +103,7 @@ export function verify(input: VerifyInput): Finding[] {
     ...ciChanged(paths),
     ...testerTestEdited(paths, input.trustedConfig, input.prAuthor),
     ...gateLoosened(code.length > 0, input.trustedConfig, input.headConfig),
+    ...(named !== undefined && onBase === undefined ? featureNotOnBase(paths, named) : []),
     ...(onBase === undefined ? [] : devRules(input)),
   ]);
 }

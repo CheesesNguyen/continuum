@@ -15,6 +15,7 @@
 - [ ] **Phase 4: Review, Sign-off & Handoff** - Confluence review loop, verified Sign-off, Contract Ready and Handoff with Jira mirror
 - [ ] **Phase 5: DEV Workflow & Gates** - Autonomous DEV Workflow with Gates, Escalations and the CI backstop — *code complete; SC5–SC7 shown by tests, live SC1–SC4 waiting on the manual check*
 - [ ] **Phase 6: Tester Workflows** - Independent Test Design and Verify with Defect routing — *code complete and merged to master; SC3 and the routing part of SC4 shown by tests, live SC1, SC2, SC4 waiting on the manual check; SC5 eval clause not attempted*
+- [x] **Phase 6.1: Trial Fixes** (inserted) - Fix what the first trial on a real repo and the sample flow found — *done on branch `phase6.1-trial-fixes`, not merged; CLI fixes shown by tests, skill changes not shown with a live agent*
 - [ ] **Phase 7: Codex, Antigravity & End-to-End** - Remaining Adapters and the V1 end-to-end scenario across host combinations
 
 ## Phase Details
@@ -95,6 +96,15 @@
 4. Verify records results; a failed case becomes a Defect linked to its AC and lands with DEV, BA or Tester according to its classification
 5. Tester Base Skills pass their eval; no gating test contains a model-judged assertion
 
+### Phase 6.1: Trial Fixes (inserted)
+**Goal:** Fix what the first trial on a real repo and the sample flow found, and nothing else
+**Mode:** mvp
+**Depends on:** Phase 6
+**Plan:** `phases/06.1-trial-fixes/PLAN.md` (verdict table, founder decisions, known limits)
+**Shown by tests:** the CLI fixes (B1, B6a, B7, N1, S1 to S6)
+**Not shown:** the skill changes (B2, B5, and the skill parts of S1, S4 and N1) with a live agent; CI has never run
+**Accepted limits:** GitHub only (B3); no .NET test project (B4)
+
 ### Phase 7: Codex, Antigravity & End-to-End
 **Goal:** All four hosts are supported, and the V1 end-to-end scenario passes across host combinations
 **Mode:** mvp
@@ -116,6 +126,7 @@
 | 4. Review, Sign-off & Handoff | 0/? | Code complete and merged (about 3,068 tests, 99% line coverage); SC3 and SC4 shown by tests; SC1, SC2, SC5 and SC6 not shown, waiting on the manual check against a real Confluence, Jira and Word (`docs/ba-test/kiem-tra-review.md`) | - |
 | 5. DEV Workflow & Gates | 21/21 tasks (on branch, not merged) | Code complete (3,768 tests, 98.44% line coverage); SC5, SC6 and SC7 shown by tests (SC7's eval clause not attempted, no Evals); live parts of SC1 to SC4 and SC5 by hand not shown, waiting on `docs/ba-test/kiem-tra-dev.md`; CI template inactive (Actions off) | - |
 | 6. Tester Workflows | 0/? | Not started | - |
+| 6.1. Trial Fixes | 8/8 tasks (on branch, not merged) | Done and reviewed (4,530 tests pass, 98.05% line coverage); skill changes not shown with a live agent; CI never run | 2026-12-31 |
 | 7. Codex, Antigravity & End-to-End | 0/? | Not started | - |
 
 ## Coverage
@@ -137,4 +148,4 @@
 
 ---
 *Roadmap created: 2026-05-29*
-*Last updated: 2026-12-01 — Phase 6 code complete and merged (P6-18)*
+*Last updated: 2026-12-31 — Phase 6.1 done on its branch, not merged (F-07)*

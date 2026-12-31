@@ -71,6 +71,9 @@ Quy tắc khi test: nói với trợ lý bằng lời của mình. Nếu trợ l
 **SC1.6 Mỗi cách giải quyết thành một Decision.** BA trả lời từng bình luận. _Mong đợi:_ mỗi câu trả lời thành một Decision (hoặc một Open Question nếu BA chưa chốt), Contract sửa theo, và có bản đồ bình luận: mỗi bình luận nối tới một Decision hoặc Open Question.
 - [ ] Mỗi bình luận có Decision hoặc Open Question tương ứng
 
+**SC1.7 Bản ghi review được commit (chưa chứng minh).** Sau SC1.1 (trợ lý đã chạy `continuum review record`), xem nhánh `ba/<tính năng>` đã đẩy lên. _Mong đợi:_ trợ lý tự chạy lại `continuum publish`, thực hiện kế hoạch git, và `state/review.yaml` (cùng `review/comments.yaml` khi đã lấy bình luận) nằm trong commit. Nếu lệnh đó bất ngờ tạo version mới, trợ lý phải nói cho BA.
+- [ ] Trợ lý của BA commit bản ghi review
+
 ## 4. SC2: Sửa trực tiếp trở thành gợi ý và bị ghi đè
 
 **SC2.1 Admin sửa trực tiếp.** Quản trị viên space sửa một câu trên trang (cách mà reviewer thường không làm được).

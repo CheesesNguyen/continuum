@@ -4,12 +4,13 @@
 
 ## Current Position
 
-**Phase:** 1 of 7 — Protocol & CLI Core
-**Plan:** `phases/01-protocol-cli-core/PLAN.md` (22 tasks, approved 2026-11-29)
-**Status:** Phase 1 close-out (P1-22). P1-01..P1-20 committed (`50757a4` … `509fe39`); P1-21 done: automated SC2 and manual SC1 (passed 2026-11-30). Phase 1 is closed except SC6 (waiting on BA answers) and CI.
-**Progress:** ██████████ 22 of 22 tasks done or in review; success criteria SC1–SC5 done, SC6 partial
-**Quality:** 1,683 tests (1 skipped), coverage 99.79% statements / 97.1% branches (threshold 80%); lint boundaries green; field reference in `docs/formats.md`
-**CI:** has never run. A private remote exists (`github.com/CheesesNguyen/continuum`, `master` pushed at `6665c2f`), but GitHub Actions is disabled on it by the founder's choice, so the binary matrix, the binary-vs-Node comparison and SC4 on the binary are unverified in CI. Local evidence only: the Node test suite, and one run of the three CI smoke steps on a local `bun-darwin-arm64` binary (Bun 1.3.11, 2026-11-30).
+**Phase:** 6.1 of 7 — Trial Fixes (inserted after Phase 6). Phases 1 to 6 have their code on master
+**Plan:** `phases/06.1-trial-fixes/PLAN.md` (8 tasks F-01 to F-08, GATE 1 passed 2026-12-31)
+**Status:** done and reviewed (F-07, 2026-12-31) on branch `phase6.1-trial-fixes`, **not merged**. It fixes what the first trial on a real repo and the sample flow found: a DEV pull request for a feature that is not on the base fails `verify`; the Readiness Gate is checked at `dev start`, `dev resume` and in `verify` (`dev/readiness-failed`, `verify/readiness-failed`); `dev resume` moves a DEV to a new Change from any Step; `publish` commits the review record; smaller fixes in `status`, `trace`, `dev start`, `tester start` and the help
+**Shown by tests:** every CLI fix above
+**Not shown:** the skill changes are text only, no live agent has run them (new lines in `docs/ba-test/kiem-tra-review.md`, `kiem-tra-dev.md`, `kiem-tra-tester.md`); the trial counts for no success criterion; the manual checks of Phases 3 to 6 are still open
+**Quality:** 4,531 tests (4,530 pass, 1 skipped), coverage 98.05% lines / 92.57% branches (threshold 80%); lint, typecheck and Prettier clean; field reference in `docs/formats.md`
+**CI:** has never run: GitHub Actions is disabled on the private remote by the founder's choice. Local evidence only: the Node suite, and a local `bun-darwin-arm64` binary that gave the same output as Node for `verify`, `trace`, `dev start` and `dev resume` (2026-12-31)
 
 ## Performance Metrics
 
@@ -97,4 +98,4 @@ None currently.
 
 ---
 *State initialized: 2026-05-29*
-*Last updated: 2026-12-01 (P6-18 final Phase 6 review)*
+*Last updated: 2026-12-31 (F-07 final Phase 6.1 review)*

@@ -243,3 +243,52 @@ describe("host specifics stay out of the shared text (Phase 3 guard)", () => {
     },
   );
 });
+
+describe("Phase 6.1: the DEV takes the Contract from the base branch only", () => {
+  const text = flat(skill);
+
+  test("never merges or branches from ba/<feature>", () => {
+    expect(text).toContain("Never merge `ba/<feature>` into your branch or branch from it");
+  });
+
+  test("with no version on the base, stops and waits", () => {
+    expect(text).toContain("wait until the BA's pull request is merged to the base branch");
+  });
+});
+
+describe("Phase 6.1: a new Contract Version mid-work (N1)", () => {
+  const text = flat(skill);
+
+  test("verify/stale-contract or a new version leads to dev resume, then plan", () => {
+    expect(text).toContain(
+      "When `continuum verify` reports `verify/stale-contract`, or a newer Contract Version arrives while you work, commit your work, run `continuum dev resume <feature> --json`",
+    );
+    expect(text).toContain("With `data.movedToVersion`, commit the state and go to `plan`");
+  });
+
+  test("steps.md covers data.movedToVersion in the resume after finish", () => {
+    expect(flat(steps)).toContain(
+      "Exit 0 with `data.movedToVersion`: a newer Contract Version is a Change, and the Workflow is at `plan` on it, also when `data.defects` names Defects (they stay open)",
+    );
+  });
+
+  test("dev/readiness-failed makes the DEV wait for the BA's passing version, and stops", () => {
+    expect(text).toMatch(
+      /`dev\/readiness-failed`[^.]*\. Tell the DEV to wait until the BA's passing version is merged to the base branch, and stop\./,
+    );
+  });
+});
+
+describe("Phase 6.1 final review: with no remote, dev resume is not repeated (L1)", () => {
+  const RULE = "With `data.syncSkipped` the first call has already applied it: do not repeat it";
+
+  test.each([
+    ["SKILL.md", "## A new Contract Version mid-work"],
+    ["references/steps.md", "## Defects after finish"],
+    ["references/escalation.md", "## Resuming"],
+  ])("%s says it", (path, heading) => {
+    const section = read(`${DEV}/${path}`).split(`${heading}\n`)[1]?.split("\n## ")[0] ?? "";
+
+    expect(flat(section)).toContain(RULE);
+  });
+});

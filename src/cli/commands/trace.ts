@@ -2,13 +2,14 @@ import type { Command } from "commander";
 import { buildTrace } from "../../diff/trace.ts";
 import type { TraceEntry, TraceGap } from "../../diff/trace.ts";
 import { loadRepo } from "../../io/repo.ts";
+import type { LoadedFeature } from "../../io/repo.ts";
 import { findRepoRoot } from "../../io/repo-root.ts";
 import { FeatureId } from "../../schemas/common.ts";
 import type { CliContext } from "../context.ts";
 import { EXIT_GATE_FAILED, EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
 import { refuseInvalid } from "../load-feature.ts";
 import { escapeControls, jsonEnvelope, repoProblem, writeUsageError } from "../output.ts";
-import { devStateOf } from "./dev/start.ts";
+import { devStateOf, latestVersionOf } from "./dev/start.ts";
 
 // `continuum trace <feature> [id]` (P5-12 fills the body).
 
@@ -25,7 +26,9 @@ Reads the DEV's Contract Version, test-spec.yaml when present, dev/plan.yaml and
 the Phase Gate results in state/dev.yaml. Per acceptance criterion: its
 Requirement, the test cases that list it, the phase that completes it and that
 phase's files, with gaps listed. The files are what the DEV's agent reported at
-each Gate. Exits 0; 2 when a file is invalid; 3 on a usage error.`;
+each Gate. With no DEV state, traces the Test Spec's version, or the latest when
+there is no Test Spec; phase and files are then empty. Exits 0; 2 when a file is
+invalid; 3 on a usage error.`;
 
 const NOT_TRACED = "nothing traced: fix the problems above first";
 const TRACE_ID = /^(REQ-\d{3}|REQ-\d{3}\.AC-\d{2})$/;
@@ -41,6 +44,17 @@ function text(testSpec: string, entries: readonly TraceEntry[], gaps: readonly T
   const head = testSpec === "none yet" ? "Test Spec: none yet\n" : "";
   const gapLines = gaps.map((g) => `gap: ${g.ac}: ${g.gap}\n`).join("");
   return `${head}${entries.map(line).join("")}${gapLines}`;
+}
+
+/** The version to trace: the DEV's; with no DEV state, the Test Spec's, else the latest. */
+function tracedVersion(feature: LoadedFeature) {
+  const state = devStateOf(feature);
+  const wanted =
+    state === undefined
+      ? (feature.testSpec?.value.contractVersion ?? latestVersionOf(feature))
+      : state.contractVersion;
+  const version = feature.versions.find((v) => v.value.version === wanted)?.value;
+  return { state, wanted, version };
 }
 
 export async function runTrace(
@@ -76,19 +90,31 @@ export async function runTrace(
   const loaded = repo.features[0];
   if (loaded === undefined)
     return usage("usage/unknown-feature", `no feature ${JSON.stringify(feature)}`);
-  const state = devStateOf(loaded);
-  const version = loaded.versions.find((v) => v.value.version === state?.contractVersion)?.value;
-  if (state === undefined || version === undefined) {
+  const { state, wanted, version } = tracedVersion(loaded);
+  if (version === undefined) {
+    const name = JSON.stringify(feature);
+    if (state !== undefined) {
+      return usage(
+        "dev/no-state",
+        `feature ${name} has no DEV state on a published Contract Version; run \`continuum dev start ${feature}\` first`,
+      );
+    }
+    if (wanted === undefined) {
+      return usage("usage/no-version", `feature ${name} has no published Contract Version`);
+    }
     return usage(
-      "dev/no-state",
-      `feature ${JSON.stringify(feature)} has no DEV state on a published Contract Version; run \`continuum dev start ${feature}\` first`,
+      "usage/unknown-version",
+      `the Test Spec of ${name} is on ${wanted}, which is not published`,
     );
   }
+  // After `dev resume` moves the DEV, the old version's plan and Gate results are only history.
+  const plan = loaded.devPlan?.value;
+  const isPlanCurrent = state !== undefined && plan?.contractVersion === version.version;
   const result = buildTrace({
     contract: version.contract,
     testSpec: loaded.testSpec?.value,
-    plan: loaded.devPlan?.value,
-    gateResults: state.gateResults,
+    plan: isPlanCurrent ? plan : undefined,
+    gateResults: state?.gateResults.filter((r) => r.contractVersion === version.version),
     query: id,
   });
   if (!result.ok) {
@@ -99,10 +125,14 @@ export async function runTrace(
     return EXIT_GATE_FAILED;
   }
   const { testSpec, entries, gaps } = result;
+  const noState =
+    state === undefined ? { devState: "none yet", contractVersion: version.version } : {};
+  const head =
+    state === undefined ? `DEV state: none yet; tracing Contract Version ${version.version}\n` : "";
   context.writeOut(
     isJson
-      ? jsonEnvelope(true, { feature, testSpec, entries, gaps }, [])
-      : text(testSpec, entries, gaps),
+      ? jsonEnvelope(true, { feature, testSpec, entries, gaps, ...noState }, [])
+      : `${head}${text(testSpec, entries, gaps)}`,
   );
   return EXIT_OK;
 }

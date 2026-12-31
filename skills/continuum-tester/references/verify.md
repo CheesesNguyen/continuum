@@ -99,7 +99,10 @@ Run `continuum tester results <feature> --input .continuum/.work/test-results.ya
   `ownerRole`), one companion Escalation to the BA per `requirement-gap`
   (`data.escalations`), and the Defects whose case passed are closed (`data.closedDefects`).
   Carry out `data.plan` (the Tester PR) and its Jira ops ([steps.md](steps.md), "Running a git
-  plan").
+  plan"). When a passing run closes a `requirement-gap` Defect, close its companion Escalation
+  with `continuum tester escalate <feature> --close <ESC-id>` and carry out the plan it prints.
+  Exit 3 with `usage/invalid-arguments` saying it is not an open Tester-raised Escalation means
+  a `dev resume` already marked it `answered`: nothing is left to close, so go on.
 - Exit 3 with a `results/*` code: nothing was written. Fix the file and record again:
   - `results/case-missing` or `results/case-unknown`: one result per case of the spec, no other.
   - `results/defect-mismatch`: a `defect` on `failed` results only, and on every one of them.

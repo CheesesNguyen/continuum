@@ -36,6 +36,7 @@ import { tieBreakerOf } from "./check.ts";
 import { EXIT_OK, EXIT_USAGE } from "../exit-codes.ts";
 import { loadFeature, refuseInvalid } from "../load-feature.ts";
 import { escapeControls, jsonEnvelope, writeUsageError } from "../output.ts";
+import { isAnsweredForTester } from "./status.ts";
 
 // `continuum publish <feature> [--json]`: turns the working draft (contract.yaml plus every
 // Decision) into the next immutable Contract Version, `versions/v<N>.yaml` (CTRT-03, SC3).
@@ -223,6 +224,9 @@ function planFiles(feature: LoadedFeature, extra: readonly string[]): string[] {
     ...feature.signoffs,
     ...feature.states,
     ...feature.versions,
+    // Written by `review record` and `review pull`, after the plan that published them.
+    feature.reviewState,
+    feature.commentLedger,
   ].flatMap((source) => (source === undefined ? [] : [source.file]));
   return [...new Set([CONFIG_FILE, ...loaded, ...extra])];
 }
@@ -246,7 +250,9 @@ async function planInput(
     previous: history.find((v) => v.version === versionName(number - 1)),
     decisions: feature.decisions.map((source) => source.value),
     open: {
-      escalations: feature.escalations.filter(isOpen).length,
+      escalations: feature.escalations.filter(
+        (source) => isOpen(source) && !isAnsweredForTester(feature, source.value),
+      ).length,
       defects: feature.defects.filter(isOpen).length,
     },
     files: planFiles(feature, extra),

@@ -177,7 +177,8 @@ That block is text for the Tester to pass on. You never run its redirect yoursel
 **Test Design Slot.** "Use the continuum-test-design skill with this brief: feature
 `<feature>`, Contract Version `<version>` (the file `<version>.yaml` in the feature's versions
 folder), Decisions in `.continuum/features/<feature>/decisions/`, the current Test Spec
-`<path or none>`. Write the draft to `.continuum/.work/test-spec.yaml`. <Only on a Contract
+`<path or none>`, and the top-level project manifest and README (read only to see which surfaces
+this repo holds; never open the source). Write the draft to `.continuum/.work/test-spec.yaml`. <Only on a Contract
 Change: flagged cases `<TC IDs>`, uncovered ACs `<AC IDs>`.> <Only on a retry: the CLI refused
 the last draft with these findings: …>"
 

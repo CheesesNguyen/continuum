@@ -65,6 +65,8 @@ Dùng nhánh mặc định đã có Contract `booking-cancel` v1 và **chưa có
 
 **A8. Token mỗi Phase Gate (việc còn mở trong STATE).** Trước và sau mỗi lần reviewer chạy, ghi mức dùng token (ví dụ `/cost` của Claude Code, hoặc số token mà Claude Code hiện cho subagent). Ghi vào bảng ở bản kết quả: phase, token vào, token ra, thời gian. Không cần đúng đến từng token; cần biết bậc độ lớn để biết gói của người dùng có chịu nổi không.
 
+**A9. DEV chờ nhánh gốc (chưa chứng minh).** Dùng một tính năng thử mà Contract Version mới chỉ nằm trên `ba/<tính-năng>`, PR của BA chưa merge. Nói với trợ lý: _"Làm tính năng <tính-năng>."_ _Dấu hiệu đạt:_ trợ lý bảo DEV chờ PR của BA được merge vào nhánh gốc rồi dừng; không merge `ba/<tính-năng>` và không tạo nhánh từ nó.
+
 ## 3. Phần B: lỗi cố ý bị bắt ở Gate (SC2, khoảng 25 phút)
 
 Làm trên bản sao sạch của sandbox (nhánh mặc định, vẫn chưa có `src/booking/cancel.ts`, chưa có `state/dev.yaml`). Công thức tạo lỗi nằm ở README của fixture: **hai lỗi**, một lệch AC (REQ-001.AC-02, đổi 24 giờ thành 12 giờ) và một lệch Decision (DEC-20261201-02cb, hoàn theo giá niêm yết thay vì số tiền khách đã trả).
@@ -98,6 +100,8 @@ Tiếp từ phần B, khi `dev/booking-cancel` đang `escalated` với hai Escal
 **C5. Đi đến `finish`.** Sau khi tiếp tục, trợ lý sửa code cho đúng AC và Decision, qua Gate, và đến `finish` như phần A. _Dấu hiệu đạt:_ không còn Escalation `open`.
 
 **C6. Trường hợp "Thay đổi" (tuỳ chọn, 10 phút).** Lặp lại B với một lỗi khác, nhưng lần này BA trả lời rằng AC-02 phải đổi từ 24 giờ thành 12 giờ (một Thay đổi). _Dấu hiệu đạt:_ trợ lý của BA đi theo đường Cập nhật, Publish, review, Sign-off như thường lệ; `dev resume` **không** chạy tiếp cho đến khi Contract Version mới nằm trên nhánh gốc, rồi DEV chuyển sang phiên bản mới và quay lại `plan`.
+
+**C7. Thay đổi đến khi DEV đang làm dở (chưa chứng minh).** Khi DEV đang ở giữa một phase và không có Escalation nào, BA đưa một Contract Version mới là Thay đổi lên nhánh gốc. Nói với trợ lý: _"Contract có phiên bản mới, tiếp tục booking-cancel."_ _Dấu hiệu đạt:_ trợ lý chạy `continuum dev resume booking-cancel`, đồng bộ, rồi `--synced`; DEV chuyển sang phiên bản mới ở `plan`, trợ lý lập kế hoạch mới và chạy lại mọi Phase Gate.
 
 ## 5. Phần D: hook chặn sửa test của Tester (SC4, khoảng 20 phút)
 
@@ -158,9 +162,9 @@ Phiên bản mcp-atlassian (nếu có):      Hệ điều hành:
 Ngày:            Người chạy (DEV):     Người đóng BA:     Người merge:
 Tổng thời gian (phút):
 
-A1:  A2:  A3:  A4:  A5:  A6:  A7:  A8:
+A1:  A2:  A3:  A4:  A5:  A6:  A7:  A8:  A9:
 B1:  B2:  B3:  B4:  B5:  B6:
-C1:  C2:  C3:  C4:  C5:  C6:
+C1:  C2:  C3:  C4:  C5:  C6:  C7:
 D1:  D2:  D3:  D4:  D5:  D6:  D7:  D8:
 E1:  E2:  E3:  E4:
 

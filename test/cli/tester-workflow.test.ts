@@ -788,3 +788,51 @@ describe("tester status", () => {
     expect(exitCode).toBe(3);
   });
 });
+
+describe("tester start work folder", () => {
+  const WORK_IGNORE = ".continuum/.work/.gitignore";
+
+  test("creates .continuum/.work/ with its .gitignore", async () => {
+    const root = await repos.create(await devRepoFiles());
+
+    await cli(root, ["tester", "start", FEATURE, "--synced"]);
+
+    expect(await read(root, WORK_IGNORE)).toBe("*\n");
+  });
+
+  test("creates it when the Tester state already exists (a fresh clone)", async () => {
+    const extra = { [TESTER_STATE]: testerState("automate") };
+    const root = await repos.create(await devRepoFiles({ extra }));
+
+    const { exitCode } = await cli(root, ["tester", "start", FEATURE]);
+
+    expect(exitCode).toBe(0);
+    expect(await read(root, WORK_IGNORE)).toBe("*\n");
+  });
+
+  test("a symlinked work folder is plan/unsafe-path and writes no state", async () => {
+    const root = await repos.create(await devRepoFiles());
+    const elsewhere = await repos.create();
+    await symlink(elsewhere, fileOf(root, ".continuum/.work"));
+    const before = await listAll(root);
+
+    const { exitCode, envelope } = await json(root, ["tester", "start", FEATURE, "--synced"]);
+
+    expect(exitCode).toBe(3);
+    expect(envelope.errors[0]?.rule).toBe("plan/unsafe-path");
+    expect(await listAll(root)).toEqual(before);
+    expect(await readdir(elsewhere)).toEqual([]);
+  });
+
+  test("a symlinked work folder is refused when the state exists too", async () => {
+    const extra = { [TESTER_STATE]: testerState("automate") };
+    const root = await repos.create(await devRepoFiles({ extra }));
+    const elsewhere = await repos.create();
+    await symlink(elsewhere, fileOf(root, ".continuum/.work"));
+
+    const { envelope } = await json(root, ["tester", "start", FEATURE]);
+
+    expect(envelope.errors[0]?.rule).toBe("plan/unsafe-path");
+    expect(await readdir(elsewhere)).toEqual([]);
+  });
+});

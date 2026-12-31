@@ -409,8 +409,8 @@ Commands:
                               Step
   plan [options] <feature>    Record the phase plan of a feature if it covers
                               every acceptance criterion
-  resume [options] <feature>  Resume a stopped DEV Workflow once its Escalations
-                              are answered
+  resume [options] <feature>  Resume the DEV Workflow after an answer, a Change
+                              or a Defect
   help [command]              display help for command
 `;
 
@@ -429,8 +429,9 @@ Options:
 Without a DEV state and without --synced, writes nothing and prints the sync
 plan to run first (merge the base branch into dev/<feature>); then repeat with
 --synced. With --synced, creates state/dev.yaml at plan on the latest Contract
-Version of the base branch. Exits 0; 2 when a file is invalid; 3 on a usage
-error or when the feature has no published version (dev/no-version).
+Version of the base branch. Exits 0; 1 when that version fails the Readiness
+Gate (dev/readiness-failed), writing nothing; 2 when a file is invalid; 3 on a
+usage error or when the feature has no published version (dev/no-version).
 `;
 
 const DEV_PLAN_HELP = `Usage: continuum dev plan [options] <feature>
@@ -445,32 +446,36 @@ Options:
   --json          write a { ok, data, errors } envelope on stdout
   -h, --help      display help for command
 
-The plan is YAML or JSON: phases, each with an id (P1, P2, ...), a title and the
-acceptance criteria it completes. Records dev/plan.yaml and moves to implement
-only when every AC of the Contract Version is in some phase, none is unknown and
-no phase is empty or duplicate. Exits 0 when recorded; 1 when the plan does not
-cover the Contract, writing nothing; 2 when a file is invalid; 3 on a usage
-error.
+The plan is YAML or JSON with four keys: schemaVersion (1), feature,
+contractVersion (such as v1) and phases. Each phase has an id (P1, P2, ...), a
+title and acs, the acceptance criteria it completes. Records dev/plan.yaml and
+moves to implement only when every AC of the Contract Version is in some phase,
+none is unknown and no phase is empty or duplicate. Exits 0 when recorded; 1
+when the plan does not cover the Contract, writing nothing; 2 when a file is
+invalid; 3 on a usage error.
 `;
 
 const DEV_RESUME_HELP = `Usage: continuum dev resume [options] <feature>
 
-Resume a stopped DEV Workflow once its Escalations are answered
+Resume the DEV Workflow after an answer, a Change or a Defect
 
 Arguments:
   feature     the feature to resume
 
 Options:
-  --synced    the sync plan has run; apply the answers
+  --synced    the sync plan has run; apply what it brought
   --json      write a { ok, data, errors } envelope on stdout
   -h, --help  display help for command
 
 Without --synced, writes nothing and prints the sync plan to run first. With
---synced, marks each open Escalation answered by a Decision of the tree and
-returns to the Step and phase it stopped at; a Change answer moves to the newer
-Contract Version and to plan. Exits 0; 1 when an Escalation has no answer
-(dev/escalation-unanswered), writing nothing; 2 when a file is invalid; 3 on a
-usage error.
+--synced, from any Step, a newer Contract Version that is a Change moves the DEV
+to it and to plan. When escalated, first marks each open Escalation answered by
+a Decision of the tree; with no Change, returns to the Step and phase it stopped
+at. At finish with no Change, an open code-fault Defect returns to implement.
+Exits 0; 1, writing nothing, when an Escalation has no answer
+(dev/escalation-unanswered) or the newer version fails the Readiness Gate
+(dev/readiness-failed); 2 when a file is invalid; 3 on a usage error or when
+there is nothing to resume (dev/wrong-step).
 `;
 
 const GATE_HELP = `Usage: continuum gate [options] [command]
@@ -608,7 +613,9 @@ Reads the DEV's Contract Version, test-spec.yaml when present, dev/plan.yaml and
 the Phase Gate results in state/dev.yaml. Per acceptance criterion: its
 Requirement, the test cases that list it, the phase that completes it and that
 phase's files, with gaps listed. The files are what the DEV's agent reported at
-each Gate. Exits 0; 2 when a file is invalid; 3 on a usage error.
+each Gate. With no DEV state, traces the Test Spec's version, or the latest when
+there is no Test Spec; phase and files are then empty. Exits 0; 2 when a file is
+invalid; 3 on a usage error.
 `;
 
 const HOOK_HELP = `Usage: continuum hook [options] [command]

@@ -186,12 +186,16 @@ When the DEV says a Defect came back, or "resume <feature>" while the Workflow i
 
 1. Run `continuum dev resume <feature> --json`. It writes nothing and `data.sync` is a sync plan:
    carry it out ("Running a git plan"). It brings the Tester's Defects from the base branch. With
-   `data.syncSkipped`, go to step 2 at once.
+   `data.syncSkipped` the first call has already applied it: do not repeat it, and read its
+   result as in step 2.
 2. Run `continuum dev resume <feature> --synced --json`.
-   - Exit 0 with `data.defects`: each is an open `code-fault` Defect of the DEV's Contract
-     Version. The Workflow is back at `implement`, on `data.currentPhase`, the first phase that
-     completes a Defect's AC. Commit the state: `git add -- .continuum/features/<feature>`, then
-     `git commit -m <feature>-resume`.
+   - Exit 0 with `data.movedToVersion`: a newer Contract Version is a Change, and the Workflow is
+     at `plan` on it, also when `data.defects` names Defects (they stay open). Commit the state as
+     below, read that version and go to `plan`; skip steps 3 and 4.
+   - Exit 0 with `data.defects` and no `data.movedToVersion`: each is an open `code-fault` Defect
+     of the DEV's Contract Version. The Workflow is back at `implement`, on `data.currentPhase`,
+     the first phase that completes a Defect's AC. Commit the state:
+     `git add -- .continuum/features/<feature>`, then `git commit -m <feature>-resume`.
    - Exit 3 with `dev/wrong-step`: no open `code-fault` Defect is on the base branch yet (the
      Tester pull request is not merged, or the Defects are owned by the BA or the Tester). Tell
      the DEV and stop.

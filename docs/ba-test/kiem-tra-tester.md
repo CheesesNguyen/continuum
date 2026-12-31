@@ -44,6 +44,12 @@ Mô tả dữ liệu mẫu nằm ở [`test/fixtures/features/tester-demo/README
 
 **A7. Song song với DEV.** Khi Tester đang làm `tester/booking-cancel`, DEV chạy `continuum-dev` trên `dev/booking-cancel` ở bản clone riêng của DEV. _Dấu hiệu đạt:_ DEV không bị hook đọc chặn.
 
+**A8. Tester chờ nhánh gốc (chưa chứng minh).** Dùng một tính năng thử mà Contract Version mới chỉ nằm trên `ba/<tính-năng>`, PR của BA chưa merge. Nói với trợ lý: _"Thiết kế test cho <tính-năng>."_ _Dấu hiệu đạt:_ trợ lý bảo Tester chờ PR của BA được merge vào nhánh gốc rồi dừng; không merge `ba/<tính-năng>` và không tạo nhánh từ nó.
+
+**A9. Case giao diện trên repo chỉ có backend (chưa chứng minh).** Dùng một Contract có AC về màn hình trên một repo chỉ có backend. _Dấu hiệu đạt:_ trợ lý đọc manifest và README ở gốc repo (không mở source), và không case giao diện nào ghi `automated: true`; case đó ghi `automated: false` hoặc được viết ở mức API mà Contract mô tả.
+
+**A10. Hook đọc có sẵn trước phiên (chưa chứng minh).** Trước khi mở phiên Claude Code của Tester, xem `.claude/settings.local.json` **trong đúng checkout sẽ làm việc** đã có mục `continuum hook pre-read --host claude-code`. _Dấu hiệu đạt:_ có. Nếu thiếu, chạy `continuum install claude-code --role tester` rồi mới mở phiên.
+
 ## 3. Phần B: viết test tự động và chạy ở Phase Gate (SC2)
 
 **B1. Viết test theo framework của repo.** Trợ lý dùng `node:test` (theo manifest/README của sandbox) để viết test cho mọi case `automated: true`, mỗi tên test có `TC-NNN`.

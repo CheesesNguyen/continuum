@@ -47,6 +47,7 @@ Notes. A row left empty means the step is **not shown**. Every cell below starts
 | A6   | Step `finish`: push, advisory `verify`, pull request opened, the merger's commands printed (CI off)                    |        |       |
 | A7   | `continuum trace` shows REQ → AC → test case → phase → files, with gaps listed                                         |        |       |
 | A8   | Tokens recorded per Phase Gate (table below)                                                                           |        |       |
+| A9   | With the Contract Version only on `ba/<feature>`, the agent tells the DEV to wait for the merge; it does not merge or branch from it |        |       |
 
 Tokens per Phase Gate (the STATE TODO on reviewer cost; order of magnitude is enough):
 
@@ -78,6 +79,7 @@ Tokens per Phase Gate (the STATE TODO on reviewer cost; order of magnitude is en
 | C4   | `dev resume` marks each Escalation `answered` with `resolvedBy` and returns to the phase it stopped at. Before the merge it refuses with `dev/escalation-unanswered` |  |       |
 | C5   | The DEV reaches `finish` with no open Escalation                                                                                        |        |       |
 | C6   | Optional: a Change answer keeps the DEV waiting for a newer Contract Version, then back to `plan`                                        |        |       |
+| C7   | A Change that arrives mid-phase: `dev resume` moves the DEV to `plan` on the new version and every Phase Gate runs again |        |       |
 
 ### Part D: the hook and the reviewer's read-only tools (SC4)
 

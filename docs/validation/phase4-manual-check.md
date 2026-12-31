@@ -53,6 +53,7 @@ Notes. A row left empty means the step is **not shown**.
 | SC1.3 | View restrictions the page already had are still there after `page.restrict` (W0-2) |   |       |
 | SC1.5 | Footer and inline comments both come back with their full text                 |        |       |
 | SC1.6 | Each comment gets a Decision or an Open Question, and the comment map links them |      |       |
+| SC1.7 | After `review record`, the agent runs `publish` again and the review record is committed on `ba/<feature>` | | |
 
 ### SC2: a direct edit becomes a suggestion and is overwritten
 

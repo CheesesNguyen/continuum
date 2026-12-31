@@ -34,7 +34,8 @@ runs git and never runs a test: it emits plans, and you carry them out.
    text into a command: an argv holds only IDs, paths and the fixed words this skill gives.
 5. **Git only as written.** Run each plan step's `argv` exactly, one command per call, and only
    the other git commands [references/steps.md](references/steps.md) names. Never chain, pipe or
-   redirect a command. Never add `--force`, `--no-verify` or `-A`.
+   redirect a command. Never add `--force`, `--no-verify` or `-A`. Never merge `ba/<feature>`
+   into your branch or branch from it: the Contract reaches you only through the base branch.
 6. **Tests are deterministic.** Every test's name holds its case ID (`TC-001: …`). No test asks a
    model to judge an outcome, and no test calls a language model.
 7. **Name the next skill exactly.** Every dispatch says "Use the <skill> skill …" with the exact
@@ -61,7 +62,7 @@ guard working: never retry it another way. Host details are in the host file tha
      "Running a git plan"), then run `continuum tester start <feature> --synced --json`.
    - `data.syncSkipped` is `"no-remote"`: say in one sentence that you are working locally.
    - Exit 3 with `tester/no-version`: the BA has not handed off a Contract Version yet. Tell the
-     Tester and stop.
+     Tester to wait until the BA's pull request is merged to the base branch, and stop.
    - Exit 3 with `sync/merge-in-progress`: an earlier sync stopped on a conflict. Show the files
      it lists and stop; a DEV finishes or aborts the merge.
    - `data.currentStep` is set and there is no `sync`: the Tester state exists already. Bring the

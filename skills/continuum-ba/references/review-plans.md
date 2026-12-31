@@ -70,7 +70,9 @@ file's text as `content` instead.
      `page.version` step, add `pageVersion` to the file, and record again.
    - `review/page-changed` or `review/publisher-changed`: stop; a DEV must look at the review
      set-up. Never record a different page or publisher.
-4. Give the BA the page link from the `upsert` result.
+4. Once it is recorded, run `continuum publish <feature> --json` again and carry out its plan,
+   so the review record is committed. If it unexpectedly reports a new version, tell the BA.
+5. Give the BA the page link from the `upsert` result.
 
 ## Pulling comments
 
@@ -94,6 +96,10 @@ file's text as `content` instead.
 6. `review/comments-truncated`: the page has too many comments for one read. Use the paste
    fallback.
 
+When Resolve Review ends with no Contract edit, run `continuum publish <feature> --json` and
+carry out its plan, so the pulled comments are committed. If it unexpectedly reports a new
+version, tell the BA.
+
 ## Direct edits
 
 1. Carry out `page.text` for the last recorded page version and for the current one. Write the
@@ -111,12 +117,16 @@ file's text as `content` instead.
 With CI on, CI moves the Jira story; you do nothing. With CI off, the DEV checks the Sign-offs
 on their own fetch and merges by hand. Then:
 
-1. If the feature has no Jira story yet, ask the BA for its key with a `[C<n>]` block and run
-   `continuum jira record <feature> --issue <key> --json`.
-2. Run the Update Step first, so the working copy holds the merged config. Ask the DEV for the
-   folder of evidence they fetched, then run
+1. Run the Update Step first, once: it merges the base branch, so the working copy holds what
+   was merged, config included.
+2. If the feature has no Jira story yet, ask the BA for its key with a `[C<n>]` block and run
+   `continuum jira record <feature> --issue <key> --json`. Then run
+   `continuum publish <feature> --json` again and carry out its plan. This opens a second, small
+   pull request, which has to be merged for the story key to reach the base branch: tell the BA,
+   and that a DEV merges it. If it unexpectedly reports a new version, tell the BA.
+3. Ask the DEV for the folder of evidence they fetched and run
    `continuum handoff plan <feature> --evidence <dir> --trusted-config .continuum/config.yaml --json`.
-3. Carry out its `jira.transition` step only. `handoff/not-ready` means no transition: explain
+4. Carry out its `jira.transition` step only. `handoff/not-ready` means no transition: explain
    the reasons in business terms. Jira only mirrors the work; it never decides it.
 
 ## When a step fails

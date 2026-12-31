@@ -4,13 +4,15 @@ import { fileURLToPath } from "node:url";
 import { loadYaml, stringifyYaml } from "../../src/io/yaml.ts";
 import { Contract } from "../../src/schemas/contract.ts";
 import type { ContractVersion } from "../../src/schemas/contract-version.ts";
+import type { Decision } from "../../src/schemas/decision.ts";
 import { buildVersion } from "../../src/version/publish.ts";
 import type { RepoFiles } from "./temp-repo.ts";
 import { CONFIG_YAML } from "./temp-repo.ts";
 
 // A DEV repo for the `dev start|plan|resume` tests: the synthetic Contract as v1 (and, on
 // request, v2 with a changed AC), an `origin` remote so commands emit sync plans, and the
-// optional DEV state, Escalations and answering Decisions.
+// optional DEV state, Escalations and answering Decisions. The shared synthetic Contract fails
+// the Readiness Gate, so DEV work is built on `passingContract`, which is derived from it.
 
 export const FEATURE = "password-reset";
 export const FEATURE_DIR = `.continuum/features/${FEATURE}`;
@@ -30,10 +32,30 @@ const SYNTHETIC = fileURLToPath(
 const PUBLISHED_AT = new Date("2026-11-29T15:00:00Z");
 const CHANGED_AC = "REQ-001.AC-02";
 
-async function baseContract(): Promise<Contract> {
+/** The shared synthetic Contract as it is: it fails the Readiness Gate with 4 findings. */
+export async function failingContract(): Promise<Contract> {
   const loaded = loadYaml(await readFile(SYNTHETIC, "utf8"), Contract, "minimal-valid.yaml");
   if (!loaded.ok) throw new Error("synthetic contract does not load");
   return loaded.value;
+}
+
+/** The synthetic Contract with those 4 findings settled and every AC, Field and Message as is. */
+export async function passingContract(): Promise<Contract> {
+  const contract = await failingContract();
+  return {
+    ...contract,
+    requirements: contract.requirements.map((requirement) => ({
+      priority: "P1",
+      independentTest: "Open an expired reset link and see it rejected",
+      ...requirement,
+      provenance: "confirmed",
+      acceptanceCriteria: requirement.acceptanceCriteria.map((ac) => ({
+        ...ac,
+        provenance: "confirmed",
+      })),
+    })),
+    openQuestions: [],
+  };
 }
 
 function withChangedAc(contract: Contract): Contract {
@@ -48,10 +70,14 @@ function withChangedAc(contract: Contract): Contract {
   };
 }
 
-function build(contract: Contract, history: ContractVersion[]): ContractVersion {
+export function build(
+  contract: Contract,
+  history: ContractVersion[],
+  decisions: Decision[] = [],
+): ContractVersion {
   const built = buildVersion({
     contract,
-    decisions: [],
+    decisions,
     history,
     readiness: { passed: true, findings: 0 },
     now: PUBLISHED_AT,
@@ -65,6 +91,8 @@ export interface DevFixtureOptions {
   readonly v2?: boolean;
   /** Publish no version at all. */
   readonly noVersion?: boolean;
+  /** v1 fails the Readiness Gate although it records a pass; v2, when published, passes. */
+  readonly failsReadiness?: boolean;
   readonly origin?: boolean;
   /** `state/dev.yaml` text. */
   readonly state?: string;
@@ -128,14 +156,14 @@ export function decisionYaml(answers: readonly string[] = [ESC_ID]): string {
 
 /** The files of a DEV repo; add `extra` for state, Escalations and Decisions. */
 export async function devRepoFiles(options: DevFixtureOptions = {}): Promise<RepoFiles> {
-  const contract = await baseContract();
+  const contract = await (options.failsReadiness === true ? failingContract() : passingContract());
   const versions: Record<string, string> = {};
   if (options.noVersion !== true) {
     const v1 = build(contract, []);
     versions[`${FEATURE_DIR}/versions/v1.yaml`] = stringifyYaml(v1);
     if (options.v2 === true) {
       versions[`${FEATURE_DIR}/versions/v2.yaml`] = stringifyYaml(
-        build(withChangedAc(contract), [v1]),
+        build(withChangedAc(await passingContract()), [v1]),
       );
     }
   }

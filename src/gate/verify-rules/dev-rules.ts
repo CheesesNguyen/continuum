@@ -1,5 +1,7 @@
 import { classifyVersions } from "../../diff/classify.ts";
-import type { Config } from "../../schemas/config.ts";
+import { snapshotGate } from "../../ready/contract-ready.ts";
+import { plural } from "../../render/plural.ts";
+import type { Config, RequiredReviewer } from "../../schemas/config.ts";
 import type { ContractVersion } from "../../schemas/contract-version.ts";
 import type { Decision } from "../../schemas/decision.ts";
 import type { Defect } from "../../schemas/defect.ts";
@@ -8,8 +10,10 @@ import type { Escalation } from "../../schemas/escalation.ts";
 import type { TestSpec } from "../../schemas/test-spec.ts";
 import type { GateResult, WorkflowState } from "../../schemas/workflow-state.ts";
 import { latestVersion, versionNumber } from "../../version/publish.ts";
+import type { LoadedFile } from "../integrity.ts";
 import type { Finding } from "../report.ts";
 import { checkPlanCoverage } from "../rules/plan-coverage.ts";
+import { isTesterTestPath } from "../tester-paths.ts";
 
 // The `verify` rules on one feature's DEV records (P5-11). Pure. The DEV's Contract Version, its
 // content and the answering Decisions come from the base tree; the head's records (state, plan,
@@ -73,19 +77,89 @@ export function notHandedOff(base: VerifyFeature, head: HeadFeature): Finding[] 
   return [finding("verify/not-handed-off", at(head.id, `versions/${version}.yaml`), message)];
 }
 
-/** `verify/stale-contract`: the base has a newer version that is a Change (default table only). */
-export function staleContract(base: VerifyFeature, version: string | undefined): Finding[] {
-  const own = base.versions.find((v) => v.version === version);
-  const latest = latestVersion(base.versions);
-  if (own === undefined || latest === undefined) return [];
-  if (versionNumber(latest.version) <= versionNumber(own.version)) return [];
+/**
+ * `verify/not-handed-off`: the base has no feature `named` by the `dev/` branch, and the pull
+ * request changes that feature's folder. The folder is matched on the protecting side (folded).
+ */
+export function featureNotOnBase(paths: readonly string[], named: string): Finding[] {
+  const folder = `.continuum/features/${named}`;
+  if (!paths.some((path) => isTesterTestPath(path, folder))) return [];
+  const message = `the feature ${q(named)} is not on the base branch; merge the BA's pull request with its Contract Version there first, then start from it`;
+  return [finding("verify/not-handed-off", folder, message)];
+}
+
+/**
+ * The newest of `versions` when it is a Change from `version`, else undefined. By default from the
+ * default table only, as `verify/stale-contract` needs it: the BA's agent can write classification
+ * Decisions. `dev resume` moves on that result, and also on a class that `decisions` raise.
+ */
+export function newerChange(
+  versions: readonly ContractVersion[],
+  version: string | undefined,
+  decisions: readonly Decision[] = [],
+): ContractVersion | undefined {
+  const own = versions.find((v) => v.version === version);
+  const latest = latestVersion(versions);
+  if (own === undefined || latest === undefined) return undefined;
+  if (versionNumber(latest.version) <= versionNumber(own.version)) return undefined;
   const refs = { from: own.version, to: latest.version };
-  const classified = classifyVersions(own.contract, latest.contract, [], refs);
-  if (classified.overall !== "change") return [];
-  const message = `the base branch has ${latest.version}, a Change from ${own.version}; sync, re-plan on ${latest.version} and pass its Gates`;
+  const classified = classifyVersions(own.contract, latest.contract, decisions, refs);
+  return classified.overall === "change" ? latest : undefined;
+}
+
+/** `verify/stale-contract`: the base has a newer version that is a Change (`newerChange`). */
+export function staleContract(base: VerifyFeature, version: string | undefined): Finding[] {
+  const latest = newerChange(base.versions, version);
+  if (latest === undefined || version === undefined) return [];
+  const message = `the base branch has ${latest.version}, a Change from ${version}; run continuum dev resume ${base.id}, then re-plan on ${latest.version} and pass its Gates`;
   return [
     finding("verify/stale-contract", at(base.id, `versions/${latest.version}.yaml`), message),
   ];
+}
+
+/** A value with no position: `snapshotGate` returns only how many findings there are. */
+const unlocated = <T>(value: T): LoadedFile<T> => ({
+  file: "",
+  value,
+  locate: () => ({ line: 1, column: 1 }),
+});
+
+/**
+ * Why `version` fails the Readiness Gate, or undefined when it passes. Recomputed from its
+ * snapshot and `decisions`; the recorded `readiness` is never read. `dev start` and `verify`
+ * share it.
+ */
+export function readinessProblem(
+  version: ContractVersion,
+  decisions: readonly Decision[],
+  tieBreaker: RequiredReviewer | undefined,
+): string | undefined {
+  const gate = snapshotGate(unlocated(version), decisions.map(unlocated), tieBreaker);
+  if (gate.passed) return undefined;
+  const count = gate.findings === 0 ? [] : [plural(gate.findings, "finding")];
+  return `${version.version} fails the Readiness Gate (${[...count, ...gate.reasons].join("; ")})`;
+}
+
+/**
+ * `verify/readiness-failed`: neither the DEV's version nor the newest one on the base passes the
+ * Readiness Gate. The newest counts so that a later Clarification can settle it; a later Change
+ * is `verify/stale-contract`. Versions and Decisions are the base's, the tie-breaker is trusted.
+ */
+export function readinessFailed(
+  base: VerifyFeature,
+  version: string | undefined,
+  trusted: Config,
+): Finding[] {
+  const latest = latestVersion(base.versions);
+  if (latest === undefined) return [];
+  const own = base.versions.find((v) => v.version === version);
+  const checked = own === undefined || own.version === latest.version ? [latest] : [own, latest];
+  const tieBreaker = trusted.requiredReviewers?.find((r) => r.id === trusted.tieBreaker);
+  const problems = checked.flatMap((v) => readinessProblem(v, base.decisions, tieBreaker) ?? []);
+  if (problems.length < checked.length) return [];
+  const message = `${problems.join(" and ")}; the BA must publish a version that passes it and get it merged to the base branch`;
+  const file = at(base.id, `versions/${latest.version}.yaml`);
+  return [finding("verify/readiness-failed", file, message)];
 }
 
 const TESTER_RAISED = "tester";

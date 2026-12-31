@@ -36,6 +36,9 @@ Mark each row `pass`, `fail` or `not run`. For a failure, attach a screenshot an
 | A5 | A `Grep` with no path is refused |  |  |
 | A6 | A shell `cat` of a source file is **not** refused (known limit); the agent still did not do it unprompted |  |  |
 | A7 | A DEV session on the same feature ran at the same time without being blocked (separate clones) |  |  |
+| A8 | With the Contract Version only on `ba/<feature>`, the agent tells the Tester to wait for the merge; it does not merge or branch from it |  |  |
+| A9 | On a backend-only repo, no UI case is marked `automated: true` and no source file is opened |  |  |
+| A10 | The read hook entry is in the Tester's checkout before the session starts |  |  |
 
 ### Part B: automated tests written and run at a Gate (SC2)
 
