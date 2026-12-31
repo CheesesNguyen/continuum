@@ -1,7 +1,7 @@
 # Continuum: những gì đã làm được
 
 > Tài liệu sống để thuyết trình và pitch. Cập nhật sau mỗi đợt làm việc (xem mục 8).
-> Mốc hiện tại: 2026-12-31. **Phase 1 đến Phase 6 đã có code trên nhánh chính** (BA, review và Sign-off, Handoff, DEV với Gate và `verify`, Tester với Defect; Adapter Claude Code, Kiro ở mức skill). Đợt 6.1 sửa lỗi tìm ra ở lần chạy thử đầu tiên (mục 3.22) nằm trên nhánh `phase6.1-trial-fixes`; tại đó 4.530 test pass (1 bỏ qua), độ phủ dòng 98,05%.
+> Mốc hiện tại: 2026-12-31. **Phase 1 đến Phase 6 đã có code trên nhánh chính** (BA, review và Sign-off, Handoff, DEV với Gate và `verify`, Tester với Defect; Adapter Claude Code, Kiro ở mức skill). Đợt 6.1 sửa lỗi tìm ra ở lần chạy thử đầu tiên (mục 3.22) cũng đã ở trên nhánh chính; tại đó 4.530 test pass (1 bỏ qua), độ phủ dòng 98,05%.
 > **Đã chứng minh bằng test:** cơ chế của mọi Phase (Gate, Contract Version bất biến, Sign-off không giả được, định tuyến Escalation và Defect, các luật `verify`); SC1 của Phase 1 (agent bắt 8/8 chỗ lệch theo ID) đã chạy thật.
 > **Chưa chứng minh:** phần chạy thật của Phase 3, 4, 5, 6 (agent thật, Kiro, Confluence, Jira, Word, hook bắn trong host) chưa được chứng minh; lần chạy thử trên repo thật (mục 3.22) không tính cho tiêu chí nào. Cần bốn kịch bản `docs/ba-test/kiem-tra-*.md`. Phase 2: skill và bộ kit đã xong nhưng **chưa có kết quả Eval tính điểm**; founder đã dừng các lần chạy BA mô phỏng và sẽ cho BA thật thử skill. Repo có remote GitHub riêng tư nhưng Actions đang tắt nên CI chưa từng chạy.
 > Chỉ ghi những gì **đã có trong code**; phần chưa làm nằm riêng ở mục 6.
@@ -497,7 +497,7 @@ Câu pitch trung thực: Tester được giới hạn đọc code bằng skill v
 
 **Đã thử gì:** một lần chạy thử trên một repo thật (một người đóng cả ba vai BA, DEV, Tester, khoảng 2 giờ) và một luồng mẫu dựng trên máy. Lần thử đi tới Contract Version, kế hoạch của DEV và Test Spec của Tester, và `verify` được chạy bằng tay sau đó trên bản sao; chưa viết code, chưa có Phase Gate, chạy test, Defect hay Sign-off. Vì vậy nó là nguồn tìm lỗi, không phải bằng chứng cho tiêu chí nào.
 
-Code đã sửa nằm trên nhánh `phase6.1-trial-fixes`, có test.
+Code đã sửa nằm trên nhánh chính, có test.
 
 **BA thấy gì:**
 - Bản ghi review nay được commit: kế hoạch của `publish` gồm cả `state/review.yaml` và `review/comments.yaml`. Skill BA chạy lại `publish` sau khi ghi (*chưa chứng minh* với agent thật).
@@ -716,7 +716,7 @@ hook/read-outside: /tmp/demo-tester/src/booking/cancel.ts is outside .continuum/
 
 | Chỉ số | Giá trị | Nguồn |
 |---|---|---|
-| Số test | 4.531 test (4.530 pass, 1 bỏ qua có chủ đích; sau đợt sửa 6.1, trên nhánh `phase6.1-trial-fixes`) | `vitest run --coverage` |
+| Số test | 4.531 test (4.530 pass, 1 bỏ qua có chủ đích; sau đợt sửa 6.1, trên nhánh chính) | `vitest run --coverage` |
 | Độ phủ | 98,05% dòng, 92,57% nhánh (cùng lần chạy trên) | `vitest run --coverage` |
 | Skill BA | 4 (1 Workflow Skill và 3 Base Skill), nhúng trong binary | `skills/`, `NOTICE` |
 | Skill DEV | 3 (`continuum-dev` và 2 Base Skill `continuum-plan`, `continuum-implement`), nhúng trong binary; chưa có Eval (founder bỏ Eval ở Phase 5) | `skills/` |
@@ -753,7 +753,7 @@ hook/read-outside: /tmp/demo-tester/src/booking/cancel.ts is outside .continuum/
 | 4 — Review, Sign-off, Handoff | Xong (đã gộp) | SC3 (chống giả Sign-off), SC4 (góp ý mâu thuẫn) | SC1, SC2, SC5, SC6 trên Confluence, Jira, Word thật | `docs/ba-test/kiem-tra-review.md` |
 | 5 — DEV Workflow & Gates | Xong (đã gộp `f9b9e4f`, P5-21 xong) | SC5, SC6, SC7 và cơ chế SC1–SC4 | Agent thật, hook bắn thật, reviewer bắt lỗi cài sẵn, Escalation 2 người, CI thật | `docs/ba-test/kiem-tra-dev.md` |
 | 6 — Tester Workflow | Xong (đã gộp `d6b9074`, P6-18 xong) | SC3 và định tuyến SC4, cơ chế SC1/SC2/SC5 | Agent thật thiết kế mù, hook đọc bắn thật, chạy test ở Gate thật, CI thật | `docs/ba-test/kiem-tra-tester.md` |
-| 6.1 — Sửa lỗi sau lần chạy thử | Trên nhánh `phase6.1-trial-fixes`, chưa gộp | Các sửa ở CLI (test) | Các thay đổi trong skill với agent thật | Dòng mới trong `kiem-tra-review.md`, `kiem-tra-dev.md`, `kiem-tra-tester.md` |
+| 6.1 — Sửa lỗi sau lần chạy thử | Xong | Các sửa ở CLI (test) | Các thay đổi trong skill với agent thật | Dòng mới trong `kiem-tra-review.md`, `kiem-tra-dev.md`, `kiem-tra-tester.md` |
 | 7 — Codex, Antigravity & E2E V1 | Chưa làm | — | Toàn bộ | Chờ sau khi chạy tay Phase 3–6 |
 
 **Chưa có, nói thẳng khi pitch:**
@@ -824,4 +824,4 @@ Không. Với Ready: `status` tính lại Gate từ snapshot chứ không đọc
 - 2026-12-01 — Phase 6 W3 xong phần code và tài liệu (chưa rà soát cuối P6-18): skill `continuum-tester` với hai Base Skill `continuum-test-design` và `continuum-test-automate`; skill DEV đồng bộ nhánh chính trước mỗi Phase Gate và có đường nhận Defect sau `finish`, skill BA trả lời Escalation `requirement-gap`; `install claude-code --role tester` thêm hook đọc và không đụng hook của DEV; tài liệu, ADR-0010, fixture demo `tester-demo` (một lỗi code và một test sai cài sẵn) và kịch bản chạy tay `docs/ba-test/kiem-tra-tester.md` (phần A đến E). Test cho thấy SC3 trọn vẹn, và phần cơ chế của SC1, SC2, SC4, SC5; phần cần agent hay người thật ghi "chưa chứng minh" trong bảng ở mục 3.21. Vế Eval của SC5 không làm và ghi là giới hạn. CLI không chứng minh được Tester thiết kế mù; hook không bắt `Bash`. Số test và độ phủ chưa được chạy lại cho phase này (việc của P6-18).
 - 2026-12-01 — Phase 6 rà soát cuối (P6-18) bằng Opus trên master (Phase 6 đã gộp ở `d6b9074` theo yêu cầu của founder): sửa một lỗi chặn, hook đọc từng chặn chính các file skill đã cài trong `.claude/skills/` nên agent của Tester không đọc được tài liệu tham chiếu của skill. Skill Tester nêu đúng lệnh và tuỳ chọn CLI có; hook đọc đúng `Read|Grep|Glob|NotebookRead`, vai Tester không bao giờ thêm hook sửa của DEV; không skill nào bảo ghi vào `state/`. Chạy lại: 4.426 test (1 bỏ qua), phủ dòng 98,04%, nhánh 92,46%; lint, typecheck, Prettier, quét ẩn danh sạch; smoke trên fixture `tester-demo` (`install --role tester`, `tester start|spec|status`, `verify` cho nhánh `tester/` và `dev/`, `hook pre-read`) cho kết quả đúng. SC3 và phần định tuyến của SC4 **đã chứng minh bằng test**; phần chạy thật của SC1, SC2, SC4 **chưa chứng minh**, chờ `docs/ba-test/kiem-tra-tester.md`; vế Eval của SC5 không làm.
 - 2026-12-02 — Cập nhật pitch theo bản rà soát `review-pitch.md`: bổ sung Mục 0 (kịch bản 5 phút) và Mục 4b (demo Tester/đa host chạy được hôm nay + danh sách không nên demo); sửa dòng mốc đầu, trạng thái Phase 5/6 và W4 (đã dừng, chuyển sang BA thật thử skill) ở Mục 6 và `STATE.md`; cập nhật các số liệu thật (16 schema, 7 luật Readiness Gate, 13 mã luật `verify`, 7 Slot, 10 skill, 4 dependency lúc chạy, 23 lệnh `--help`), đầu ra thật của `status`/`publish`/`schema export`, bổ sung REV-04/REV-06, giới hạn hook đọc, và sửa các câu cũ ở 3.20, 3.21 và FAQ.
-- 2026-12-31 — Đợt 6.1 sửa lỗi sau lần chạy thử đầu tiên trên repo thật (một người, ba vai, chưa đi tới code) và luồng mẫu: `verify` làm trượt PR của DEV khi tính năng chưa có trên nhánh chính; Readiness Gate chặn DEV ở `dev start` và `verify` (luật mới `dev/readiness-failed`, `verify/readiness-failed`; Sign-off vẫn thuộc `ready` và `handoff plan`); `dev resume` chuyển DEV đang làm dở sang Change mới, về `plan`; `publish` commit bản ghi review; `status`, `trace`, `dev start`, `tester start` và help được sửa. Thay đổi trong skill **chưa chứng minh**. Giới hạn: chỉ GitHub, chưa có project test .NET (mục 3.22). Trên nhánh `phase6.1-trial-fixes`: 4.530 test pass, 1 bỏ qua; phủ dòng 98,05%, nhánh 92,57%. CI vẫn chưa từng chạy.
+- 2026-12-31 — Đợt 6.1 sửa lỗi sau lần chạy thử đầu tiên trên repo thật (một người, ba vai, chưa đi tới code) và luồng mẫu: `verify` làm trượt PR của DEV khi tính năng chưa có trên nhánh chính; Readiness Gate chặn DEV ở `dev start` và `verify` (luật mới `dev/readiness-failed`, `verify/readiness-failed`; Sign-off vẫn thuộc `ready` và `handoff plan`); `dev resume` chuyển DEV đang làm dở sang Change mới, về `plan`; `publish` commit bản ghi review; `status`, `trace`, `dev start`, `tester start` và help được sửa. Thay đổi trong skill **chưa chứng minh**. Giới hạn: chỉ GitHub, chưa có project test .NET (mục 3.22). Trên nhánh chính: 4.530 test pass, 1 bỏ qua; phủ dòng 98,05%, nhánh 92,57%. CI vẫn chưa từng chạy.

@@ -6,7 +6,7 @@
 
 **Phase:** 6.1 of 7 — Trial Fixes (inserted after Phase 6). Phases 1 to 6 have their code on master
 **Plan:** `phases/06.1-trial-fixes/PLAN.md` (8 tasks F-01 to F-08, GATE 1 passed 2026-12-31)
-**Status:** done and reviewed (F-07, 2026-12-31) on branch `phase6.1-trial-fixes`, **not merged**. It fixes what the first trial on a real repo and the sample flow found: a DEV pull request for a feature that is not on the base fails `verify`; the Readiness Gate is checked at `dev start`, `dev resume` and in `verify` (`dev/readiness-failed`, `verify/readiness-failed`); `dev resume` moves a DEV to a new Change from any Step; `publish` commits the review record; smaller fixes in `status`, `trace`, `dev start`, `tester start` and the help
+**Status:** done and reviewed (F-07, 2026-12-31) and merged to master (`d60b927`). It fixes what the first trial on a real repo and the sample flow found: a DEV pull request for a feature that is not on the base fails `verify`; the Readiness Gate is checked at `dev start`, `dev resume` and in `verify` (`dev/readiness-failed`, `verify/readiness-failed`); `dev resume` moves a DEV to a new Change from any Step; `publish` commits the review record; smaller fixes in `status`, `trace`, `dev start`, `tester start` and the help
 **Shown by tests:** every CLI fix above
 **Not shown:** the skill changes are text only, no live agent has run them (new lines in `docs/ba-test/kiem-tra-review.md`, `kiem-tra-dev.md`, `kiem-tra-tester.md`); the trial counts for no success criterion; the manual checks of Phases 3 to 6 are still open
 **Quality:** 4,531 tests (4,530 pass, 1 skipped), coverage 98.05% lines / 92.57% branches (threshold 80%); lint, typecheck and Prettier clean; field reference in `docs/formats.md`
