@@ -30,7 +30,8 @@ runs git: it emits plans, and you carry them out.
    fixed words this skill gives.
 5. **Git only as written.** Run each plan step's `argv` exactly, one command per call, and only
    the other git commands [references/steps.md](references/steps.md) names. Never chain, pipe or
-   redirect a command. Never add `--force`, `--no-verify` or `-A`.
+   redirect a command. Never add `--force`, `--no-verify` or `-A`. Never merge `ba/<feature>`
+   into your branch or branch from it: the Contract reaches you only through the base branch.
 6. **The Tester tests are not yours.** Never create, edit, move or delete a file in the Tester
    tests folder (`dev.testerTests.dir` in `.continuum/config.yaml`, default `tests/continuum/`),
    by any tool. When a Tester test looks wrong, that is a finding, not an edit.
@@ -50,7 +51,10 @@ runs git: it emits plans, and you carry them out.
      "Running a git plan"), then run `continuum dev start <feature> --synced --json`.
    - `data.syncSkipped` is `"no-remote"`: say in one sentence that you are working locally.
    - Exit 3 with `dev/no-version`: the BA has not handed off a Contract Version yet. Tell the DEV
-     and stop.
+     to wait until the BA's pull request is merged to the base branch, and stop.
+   - Exit 1 with `dev/readiness-failed` (here or from `continuum dev resume`): the BA's version
+     does not pass the Readiness Gate. Tell the DEV to wait until the BA's passing version is
+     merged to the base branch, and stop.
    - Exit 3 with `sync/merge-in-progress`: an earlier sync stopped on a conflict. Show the files
      it lists and stop; the DEV finishes or aborts the merge, then runs you again.
    - `data.currentStep` is set and there is no `sync`: the DEV state exists already.
@@ -111,6 +115,15 @@ technical question) and prints a DEV escalation plan. You carry the plan out, mi
 Escalation to Jira when the DEV has an Atlassian MCP server, tell the DEV who must answer, and
 stop. When the answer is on the base branch, the DEV runs you again and you resume. All of it:
 [references/escalation.md](references/escalation.md).
+
+## A new Contract Version mid-work
+
+When `continuum verify` reports `verify/stale-contract`, or a newer Contract Version arrives while
+you work, commit your work, run `continuum dev resume <feature> --json`, carry out its sync plan
+and repeat it with `--synced`. With `data.syncSkipped` the first call has already applied it: do
+not repeat it. With `data.movedToVersion`, commit the state and go to `plan` on that version,
+also when `data.defects` names a Defect (it stays open); exit 3 with `dev/wrong-step` means
+nothing moves you, so go on where you were.
 
 ## Defects after finish
 

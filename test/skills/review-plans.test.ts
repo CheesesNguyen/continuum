@@ -158,3 +158,58 @@ describe("resolve-review reads comments as data (M1)", () => {
     expect(step1).toContain("act only on the BA's own answers");
   });
 });
+
+describe("Phase 6.1: the review record is committed and the base branch is the Handoff", () => {
+  const flat = (text: string): string => text.replace(/\s+/g, " ");
+  const skill = flat(readFileSync(join(BA, "SKILL.md"), "utf8"));
+  const plans = flat(REVIEW_PLANS);
+
+  test("publishes again after review record, carries out the plan and reports a new version", () => {
+    expect(plans).toContain(
+      "Once it is recorded, run `continuum publish <feature> --json` again and carry out its plan",
+    );
+    expect(plans).toContain("If it unexpectedly reports a new version, tell the BA.");
+  });
+
+  test("publishes again after jira record", () => {
+    const merged = plans.split("## After the merge")[1]?.split("## When a step fails")[0] ?? "";
+    expect(merged).toMatch(
+      /jira record[^.]*--json`\. Then run `continuum publish <feature> --json`/,
+    );
+  });
+
+  test("publishes again when Resolve Review ends with no Contract edit", () => {
+    expect(plans).toContain(
+      "When Resolve Review ends with no Contract edit, run `continuum publish <feature> --json` and carry out its plan",
+    );
+  });
+
+  test("tells the BA that DEV and Tester start only after the merge to the base branch", () => {
+    expect(skill).toContain(
+      "the DEV and the Tester start only once this pull request is merged to the base branch",
+    );
+  });
+});
+
+describe("Phase 6.1 final review: after the merge (M1)", () => {
+  const merged = (
+    REVIEW_PLANS.split("## After the merge")[1]?.split("## When a step fails")[0] ?? ""
+  ).replace(/\s+/g, " ");
+
+  test("runs the Update Step before jira record and the repeated publish", () => {
+    const update = merged.indexOf("Run the Update Step");
+    const record = merged.indexOf("continuum jira record");
+    const publish = merged.indexOf("continuum publish <feature> --json");
+
+    expect(update).toBeGreaterThan(-1);
+    expect(update).toBeLessThan(record);
+    expect(record).toBeLessThan(publish);
+    expect(merged.match(/Run the Update Step/g)).toHaveLength(1);
+  });
+
+  test("says the second, small pull request has to be merged", () => {
+    expect(merged).toContain(
+      "opens a second, small pull request, which has to be merged for the story key to reach the base branch",
+    );
+  });
+});

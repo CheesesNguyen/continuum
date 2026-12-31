@@ -1,29 +1,42 @@
-import { classifyVersions } from "../../../diff/classify.ts";
-import { openDefectsFor } from "../../../gate/verify-rules/dev-rules.ts";
+import { newerChange, openDefectsFor } from "../../../gate/verify-rules/dev-rules.ts";
 import { writeDevState, writeEscalation } from "../../../io/dev-write.ts";
 import type { LoadedFeature } from "../../../io/repo.ts";
 import type { DevSyncPlan } from "../../../plan/git-plan.ts";
 import { buildDevSyncPlan, planText } from "../../../plan/git-plan.ts";
+import type { ContractVersion } from "../../../schemas/contract-version.ts";
 import type { Decision } from "../../../schemas/decision.ts";
 import type { Defect } from "../../../schemas/defect.ts";
 import type { Escalation } from "../../../schemas/escalation.ts";
 import type { WorkflowState } from "../../../schemas/workflow-state.ts";
-import { versionNumber } from "../../../version/publish.ts";
 import type { CliContext } from "../../context.ts";
 import { EXIT_GATE_FAILED, EXIT_OK, EXIT_USAGE } from "../../exit-codes.ts";
 import { escapeControls, jsonEnvelope, writeUsageError } from "../../output.ts";
 import { isSyncSkipped, NO_REMOTE_TEXT, SYNC_SKIPPED_NO_REMOTE } from "../../sync-guard.ts";
 import { SYNC_FIRST } from "../start.ts";
-import type { DevOutput } from "./start.ts";
-import { devStateOf, locateDevFeature, refuseBadFeatureId, refuseUnsafeWrite } from "./start.ts";
+import type { DevFeature, DevOutput } from "./start.ts";
+import {
+  devStateOf,
+  locateDevFeature,
+  refuseBadFeatureId,
+  refuseFailedReadiness,
+  refuseUnsafeWrite,
+} from "./start.ts";
 
-// `continuum dev resume <feature> [--synced] [--json]` (DEV-03, SC3): leaves `escalated`. Without
-// `--synced` it writes nothing and returns the sync plan. With it, each open Escalation of the
-// feature must be named in `answers` by a Decision of the tree; then every such Escalation is
-// marked `answered` with `resolvedBy`, and the Workflow goes back to the Step and phase it
-// stopped at. When the tree holds a newer Contract Version whose difference from the DEV's is a
-// Change, the DEV moves to it and back to `plan`, because the plan must cover the new ACs. With an
-// unanswered Escalation: `dev/escalation-unanswered` (exit 1), nothing written.
+// `continuum dev resume <feature> [--synced] [--json]` (DEV-03, SC3): goes on after something on
+// the base branch changed. Without `--synced` it writes nothing and returns the sync plan, at
+// every Step, because what it needs is usually not in the tree yet. With it:
+// - At `escalated`, each open Escalation of the feature must be named in `answers` by a Decision
+//   of the tree (else `dev/escalation-unanswered`, exit 1, nothing written); then every such
+//   Escalation is marked `answered` with `resolvedBy`, and the Workflow goes back to the Step and
+//   phase it stopped at.
+// - At any Step, when the newest Contract Version of the tree is a Change from the DEV's, the DEV
+//   moves to it and to `plan`, because the plan must cover the new ACs. It must pass the Readiness
+//   Gate (else `dev/readiness-failed`, exit 1, nothing written). A classification Decision can
+//   raise a Clarification to a Change here, but never downgrade a Change: `verify/stale-contract`
+//   ignores the downgrade, so the DEV would be stuck. Old Gate results stay as history: each
+//   names its version, so none counts for the new one.
+// - At `finish` with no such Change, an open code-fault Defect takes it back to `implement`. With
+//   both, the Change wins and the Defect stays open: a fix on the old version would be stale.
 
 export interface DevResumeOptions {
   readonly synced?: boolean;
@@ -60,7 +73,10 @@ function report(output: DevOutput, data: ResumeData): number {
   }
   const skipped = data.syncSkipped === undefined ? "" : `${NO_REMOTE_TEXT}\n`;
   const answered = data.answered.map((id) => `answered ${escapeControls(id)}\n`).join("");
-  const defects = (data.defects ?? []).map((id) => `code-fault ${escapeControls(id)}\n`).join("");
+  const stays = data.movedToVersion === undefined ? "" : " stays open";
+  const defects = (data.defects ?? [])
+    .map((id) => `code-fault ${escapeControls(id)}${stays}\n`)
+    .join("");
   const phase = data.currentPhase === undefined ? "" : `, phase ${data.currentPhase}`;
   const moved = data.movedToVersion === undefined ? "" : ` (moved to ${data.movedToVersion})`;
   context.writeOut(
@@ -99,21 +115,6 @@ function stoppedStep(escalations: readonly Escalation[]): string {
   return newest?.origin.step === PLAN_STEP ? PLAN_STEP : IMPLEMENT_STEP;
 }
 
-/** A newer version of the tree that is a Change from the DEV's version, if there is one. */
-function newerChange(feature: LoadedFeature, state: WorkflowState): string | undefined {
-  const own = feature.versions.find((v) => v.value.version === state.contractVersion)?.value;
-  if (own === undefined) return undefined;
-  const decisions = feature.decisions.map((d) => d.value);
-  const latest = feature.versions
-    .map((v) => v.value)
-    .filter((v) => versionNumber(v.version) > versionNumber(own.version))
-    .sort((a, b) => versionNumber(b.version) - versionNumber(a.version))[0];
-  if (latest === undefined) return undefined;
-  const refs = { from: own.version, to: latest.version };
-  const outcome = classifyVersions(own.contract, latest.contract, decisions, refs).overall;
-  return outcome === "change" ? latest.version : undefined;
-}
-
 function nextState(
   state: WorkflowState,
   step: string,
@@ -136,22 +137,19 @@ function phaseForDefects(feature: LoadedFeature, defects: readonly Defect[]): st
   return (phases.find((p) => p.acs.some((ac) => acs.has(ac))) ?? phases[0])?.id;
 }
 
+/** What each way to resume reads, once any sync is done. */
+interface Resuming {
+  readonly located: DevFeature;
+  readonly feature: LoadedFeature;
+  readonly state: WorkflowState;
+  readonly output: DevOutput;
+  /** `syncSkipped` for the output when there is no remote; else empty. */
+  readonly skipped: Pick<ResumeData, "syncSkipped">;
+}
+
 /** `finish` → `implement` at the phase of the open code-fault Defects (SC4); nothing else. */
-async function resumeForDefects(
-  located: { readonly root: string; readonly feature: LoadedFeature },
-  state: WorkflowState,
-  defects: readonly Defect[],
-  synced: boolean,
-  output: DevOutput,
-): Promise<number> {
-  const { root, feature } = located;
-  const syncSkipped = !synced && (await isSyncSkipped(root));
-  const ids = defects.map((d) => d.id);
-  if (!synced && !syncSkipped) {
-    const sync = buildDevSyncPlan(feature.id);
-    const data = { feature: feature.id, currentStep: state.currentStep, contractVersion: null };
-    return report(output, { ...data, answered: [], defects: ids, sync });
-  }
+async function resumeForDefects(resuming: Resuming, defects: readonly Defect[]): Promise<number> {
+  const { located, feature, state, output, skipped } = resuming;
   const phase = phaseForDefects(feature, defects);
   const next: WorkflowState = {
     ...state,
@@ -159,7 +157,7 @@ async function resumeForDefects(
     ...(phase === undefined ? {} : { currentPhase: phase }),
   };
   try {
-    await writeDevState(root, feature.id, next);
+    await writeDevState(located.root, feature.id, next);
   } catch (error) {
     return refuseUnsafeWrite(error, "dev resume", output);
   }
@@ -169,8 +167,77 @@ async function resumeForDefects(
     ...(phase === undefined ? {} : { currentPhase: phase }),
     contractVersion: next.contractVersion ?? null,
     answered: [],
-    defects: ids,
-    ...(syncSkipped ? { syncSkipped: SYNC_SKIPPED_NO_REMOTE } : {}),
+    defects: defects.map((d) => d.id),
+    ...skipped,
+  });
+}
+
+/** Any Step but `escalated` → `plan` on `change`; `defects` stay open and are only named. */
+async function resumeOnChange(
+  resuming: Resuming,
+  change: ContractVersion,
+  defects: readonly Defect[],
+): Promise<number> {
+  const { located, feature, state, output, skipped } = resuming;
+  const notReady = refuseFailedReadiness(located, change, output);
+  if (notReady !== undefined) return notReady;
+  try {
+    await writeDevState(located.root, feature.id, nextState(state, PLAN_STEP, change.version));
+  } catch (error) {
+    return refuseUnsafeWrite(error, "dev resume", output);
+  }
+  return report(output, {
+    feature: feature.id,
+    currentStep: PLAN_STEP,
+    contractVersion: change.version,
+    answered: [],
+    ...(defects.length === 0 ? {} : { defects: defects.map((d) => d.id) }),
+    movedToVersion: change.version,
+    ...skipped,
+  });
+}
+
+/** Leaves `escalated` once every open Escalation has its Decision, on `change` if there is one. */
+async function resumeEscalated(
+  resuming: Resuming,
+  change: ContractVersion | undefined,
+): Promise<number> {
+  const { located, feature, state, output, skipped } = resuming;
+  const escalations = feature.escalations.map((e) => e.value);
+  const decisions = feature.decisions.map((d) => d.value);
+  const open = escalations.filter((e) => e.status === "open");
+  const answers = open.map((e) => ({ escalation: e, decision: answerOf(decisions, e.id) }));
+  const unanswered = answers.filter((a) => a.decision === undefined).map((a) => a.escalation);
+  if (unanswered.length > 0) return reportUnanswered(unanswered, output);
+  const notReady =
+    change === undefined ? undefined : refuseFailedReadiness(located, change, output);
+  if (notReady !== undefined) return notReady;
+  const next = nextState(state, stoppedStep(escalations), change?.version);
+  try {
+    for (const { escalation, decision } of answers) {
+      if (decision === undefined) continue;
+      const answered = {
+        ...escalation,
+        status: "answered" as const,
+        answer: decision.what,
+        resolvedBy: decision.id,
+      };
+      await writeEscalation(located.root, feature.id, answered);
+    }
+    await writeDevState(located.root, feature.id, next);
+  } catch (error) {
+    return refuseUnsafeWrite(error, "dev resume", output);
+  }
+  const phase = next.currentPhase === undefined ? {} : { currentPhase: next.currentPhase };
+  const moved = change === undefined ? {} : { movedToVersion: change.version };
+  return report(output, {
+    feature: feature.id,
+    currentStep: next.currentStep,
+    ...phase,
+    contractVersion: next.contractVersion ?? null,
+    answered: open.map((e) => e.id),
+    ...moved,
+    ...skipped,
   });
 }
 
@@ -183,69 +250,39 @@ function returningDefects(feature: LoadedFeature, state: WorkflowState): Defect[
 }
 
 export async function runDevResume(
-  feature: string,
+  featureId: string,
   options: DevResumeOptions,
   context: CliContext,
 ): Promise<number> {
   const output = { context, isJson: options.json === true };
-  const badId = refuseBadFeatureId(feature, output);
+  const badId = refuseBadFeatureId(featureId, output);
   if (badId !== undefined) return badId;
-  const located = await locateDevFeature(feature, output, NOT_RESUMED);
+  const located = await locateDevFeature(featureId, output, NOT_RESUMED);
   if (typeof located === "number") return located;
-  const state = devStateOf(located.feature);
-  if (located.feature === undefined || state === undefined) {
-    const message = `feature ${JSON.stringify(feature)} has no DEV state; run \`continuum dev start ${feature}\` first`;
+  const { feature } = located;
+  const state = devStateOf(feature);
+  if (feature === undefined || state === undefined) {
+    const message = `feature ${JSON.stringify(featureId)} has no DEV state; run \`continuum dev start ${featureId}\` first`;
     return refuseUsage(output, "dev/no-state", message);
   }
-  const defects = returningDefects(located.feature, state);
-  if (defects.length > 0) {
-    const target = { root: located.root, feature: located.feature };
-    return resumeForDefects(target, state, defects, options.synced === true, output);
+  const defects = returningDefects(feature, state);
+  const isSkipped = options.synced !== true && (await isSyncSkipped(located.root));
+  if (options.synced !== true && !isSkipped) {
+    const sync = buildDevSyncPlan(featureId);
+    const data = { feature: featureId, currentStep: state.currentStep, contractVersion: null };
+    const known = defects.length === 0 ? {} : { defects: defects.map((d) => d.id) };
+    return report(output, { ...data, answered: [], ...known, sync });
   }
-  if (state.currentStep !== ESCALATED) {
-    const message = `the DEV Workflow is at ${escapeControls(state.currentStep)}, not escalated, and has no open code-fault Defect; there is nothing to resume`;
-    return refuseUsage(output, "dev/wrong-step", message);
-  }
-  const syncSkipped = options.synced !== true && (await isSyncSkipped(located.root));
-  if (options.synced !== true && !syncSkipped) {
-    const sync = buildDevSyncPlan(feature);
-    const data = { feature, currentStep: state.currentStep, contractVersion: null, answered: [] };
-    return report(output, { ...data, sync });
-  }
-  const escalations = located.feature.escalations.map((e) => e.value);
-  const decisions = located.feature.decisions.map((d) => d.value);
-  const open = escalations.filter((e) => e.status === "open");
-  const answers = open.map((e) => ({ escalation: e, decision: answerOf(decisions, e.id) }));
-  const unanswered = answers.filter((a) => a.decision === undefined).map((a) => a.escalation);
-  if (unanswered.length > 0) return reportUnanswered(unanswered, output);
-  const step = stoppedStep(escalations);
-  const newVersion = newerChange(located.feature, state);
-  const next = nextState(state, step, newVersion);
-  try {
-    for (const { escalation, decision } of answers) {
-      if (decision === undefined) continue;
-      const answered = {
-        ...escalation,
-        status: "answered" as const,
-        answer: decision.what,
-        resolvedBy: decision.id,
-      };
-      await writeEscalation(located.root, feature, answered);
-    }
-    await writeDevState(located.root, feature, next);
-  } catch (error) {
-    return refuseUnsafeWrite(error, "dev resume", output);
-  }
-  const skipped = syncSkipped ? { syncSkipped: SYNC_SKIPPED_NO_REMOTE } : {};
-  const phase = next.currentPhase === undefined ? {} : { currentPhase: next.currentPhase };
-  const moved = newVersion === undefined ? {} : { movedToVersion: newVersion };
-  return report(output, {
-    feature,
-    currentStep: next.currentStep,
-    ...phase,
-    contractVersion: next.contractVersion ?? null,
-    answered: open.map((e) => e.id),
-    ...moved,
-    ...skipped,
-  });
+  const skipped = isSkipped ? { syncSkipped: SYNC_SKIPPED_NO_REMOTE } : {};
+  const resuming = { located, feature, state, output, skipped };
+  const versions = feature.versions.map((v) => v.value);
+  const decisions = feature.decisions.map((d) => d.value);
+  const change =
+    newerChange(versions, state.contractVersion) ??
+    newerChange(versions, state.contractVersion, decisions);
+  if (state.currentStep === ESCALATED) return resumeEscalated(resuming, change);
+  if (change !== undefined) return resumeOnChange(resuming, change, defects);
+  if (defects.length > 0) return resumeForDefects(resuming, defects);
+  const message = `there is nothing to resume: the DEV Workflow is at ${escapeControls(state.currentStep)}, not escalated, no newer Contract Version here is a Change from ${state.contractVersion ?? "its version"}, and no open code-fault Defect takes a finished DEV back`;
+  return refuseUsage(output, "dev/wrong-step", message);
 }

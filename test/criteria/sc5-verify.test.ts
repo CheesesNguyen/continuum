@@ -2,7 +2,9 @@ import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { run } from "../../src/cli/main.ts";
+import { stringifyYaml } from "../../src/io/yaml.ts";
 import { captureOutput } from "../helpers/capture.ts";
+import { failingContract, passingContract } from "../helpers/dev-fixture.ts";
 import { tempRepos } from "../helpers/temp-repo.ts";
 
 // Phase 5 SC5: `verify` fails a PR that skips Contract Ready, leaves an Escalation open, or
@@ -21,11 +23,9 @@ const V1 = `${DIR}/versions/v1.yaml`;
 const STATE_FILE = `${DIR}/state/dev.yaml`;
 const PLAN_FILE = `${DIR}/dev/plan.yaml`;
 const ESC_FILE = `${DIR}/escalations/ESC-20261130-a1b2.yaml`;
-const DEC_FILE = `${DIR}/decisions/DEC-20261130-c3d4.yaml`;
-const CONTRACT = await readFile(
-  new URL("../fixtures/synthetic/minimal-valid.yaml", import.meta.url),
-  "utf8",
-);
+const DEC_ID = "DEC-20261130-c3d4";
+const DEC_FILE = `${DIR}/decisions/${DEC_ID}.yaml`;
+const CONTRACT = stringifyYaml(await passingContract());
 const devConfig = (testers: string, rest: string) =>
   `schemaVersion: 1\nlanguage: en\ndev:\n  testerTests: { dir: tests/continuum/, testers: [${testers}] }\n${rest}`;
 const TRUSTED_REST =
@@ -86,6 +86,12 @@ provenance: confirmed
 answers: [ESC-20261130-a1b2]
 `;
 
+const OPEN_QUESTION = `openQuestions:
+  - id: OQ-001
+    kind: question
+    question: Is there a limit per day?
+    resolvedBy: null`;
+
 async function cli(cwd: string, args: readonly string[]) {
   const io = captureOutput(cwd);
   const exitCode = await run(args, { ...io.context, now: () => new Date("2026-11-30T10:00:00Z") });
@@ -98,6 +104,8 @@ type Edit = (base: string) => Promise<Files>;
 interface Case {
   /** Files written into the head after it copies the base. */
   readonly head?: Files | Edit;
+  /** The Contract published as v1; the passing one by default. */
+  readonly contract?: string;
   /** Runs on the base after v1 is published. */
   readonly base?: (base: string) => Promise<void>;
   readonly changed?: string;
@@ -111,10 +119,18 @@ async function write(root: string, files: Files) {
   }
 }
 
-async function publishedBase(): Promise<string> {
+/** Rewrites v1's recorded Gate result to a pass; `readiness` is outside the content hash. */
+async function forgeReadiness(base: string) {
+  const text = await readFile(join(base, V1), "utf8");
+  const forged = text.replace(/passed: false\n( +)findings: 4/, "passed: true\n$1findings: 0");
+  if (forged === text) throw new Error("v1 records no failed Gate to forge");
+  await writeFile(join(base, V1), forged);
+}
+
+async function publishedBase(contract = CONTRACT): Promise<string> {
   const base = await repos.create({
     ".continuum/config.yaml": BASE_CONFIG,
-    [`${DIR}/contract.yaml`]: CONTRACT,
+    [`${DIR}/contract.yaml`]: contract,
   });
   const published = await cli(base, ["publish", FEATURE]);
   if (published.exitCode !== 0) throw new Error(published.stdout);
@@ -123,7 +139,7 @@ async function publishedBase(): Promise<string> {
 
 /** Builds the trees and runs verify; returns the exit code and the distinct rule codes. */
 async function verifyCase(c: Case = {}) {
-  const base = await publishedBase();
+  const base = await publishedBase(c.contract);
   const head = await repos.create();
   await cp(join(base, ".continuum"), join(head, ".continuum"), { recursive: true });
   const headFiles = typeof c.head === "function" ? await c.head(base) : (c.head ?? {});
@@ -168,6 +184,33 @@ describe("SC5: verify fails a PR that skips the protocol", () => {
       }),
     });
     expect(out.rules).toContain("verify/not-handed-off");
+  });
+
+  test("skipping Contract Ready: v1 fails the Readiness Gate and claims it passed", async () => {
+    const out = await verifyCase({
+      contract: stringifyYaml(await failingContract()),
+      head: async (base) => {
+        await forgeReadiness(base);
+        return { [V1]: await readFile(join(base, V1), "utf8") };
+      },
+    });
+    expect(out).toEqual({ exitCode: 1, rules: ["verify/readiness-failed"] });
+  });
+
+  test("v1 fails the Readiness Gate, the base's v2 passes and is a Clarification", async () => {
+    const open = CONTRACT.replace("openQuestions: []", OPEN_QUESTION);
+    const out = await verifyCase({
+      contract: open,
+      base: async (base) => {
+        await write(base, {
+          [`${DIR}/contract.yaml`]: open.replace("resolvedBy: null", `resolvedBy: ${DEC_ID}`),
+          [DEC_FILE]: DECISION.replace("answers: [ESC-20261130-a1b2]", "resolves: [OQ-001]"),
+        });
+        const published = await cli(base, ["publish", FEATURE]);
+        if (published.exitCode !== 0) throw new Error(published.stdout);
+      },
+    });
+    expect(out).toEqual({ exitCode: 0, rules: [] });
   });
 
   test("a newer base version that is a Change", async () => {

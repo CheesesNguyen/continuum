@@ -29,6 +29,8 @@ In Claude Code, in your clone, say "design tests for `<feature>`" or type `/cont
 4. opens the **Tester pull request** from `tester/<feature>`;
 5. when the DEV pull request on `dev/<feature>` is `OPEN`, runs the cases against it, asks you for manual steps and for any classification it is unsure of, and records the run with `continuum tester results`. Failed cases become Defects: `code-fault` to the DEV, `requirement-gap` to the BA, `wrong-test` to you.
 
+Start once the BA's pull request is merged to the base branch: the skill takes the Contract Version from there, and `ba/<feature>` is never merged into your branch.
+
 ## 3. The merger's commands for a Tester pull request (CI is off)
 
 Without CI, nothing runs `continuum verify` by itself. On their own machine, in a checkout of the pull request head (`git switch --detach origin/tester/<feature>`), the merger runs:

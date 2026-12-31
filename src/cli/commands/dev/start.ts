@@ -1,3 +1,4 @@
+import { readinessProblem } from "../../../gate/verify-rules/dev-rules.ts";
 import { UnsafePathError } from "../../../io/atomic-write.ts";
 import { devStateFile, writeDevState } from "../../../io/dev-write.ts";
 import type { LoadedFeature } from "../../../io/repo.ts";
@@ -6,19 +7,23 @@ import { findRepoRoot } from "../../../io/repo-root.ts";
 import { buildDevSyncPlan, planText } from "../../../plan/git-plan.ts";
 import type { DevSyncPlan } from "../../../plan/git-plan.ts";
 import { FeatureId, SUPPORTED_SCHEMA_VERSION } from "../../../schemas/common.ts";
+import type { RequiredReviewer } from "../../../schemas/config.ts";
+import type { ContractVersion } from "../../../schemas/contract-version.ts";
 import type { WorkflowState } from "../../../schemas/workflow-state.ts";
 import { latestVersion } from "../../../version/publish.ts";
 import { DEV_START_STEP } from "../../../workflow/dev-steps.ts";
 import type { CliContext } from "../../context.ts";
-import { EXIT_OK, EXIT_USAGE } from "../../exit-codes.ts";
+import { EXIT_GATE_FAILED, EXIT_OK, EXIT_USAGE } from "../../exit-codes.ts";
 import { refuseInvalid } from "../../load-feature.ts";
 import { escapeControls, jsonEnvelope, repoProblem, writeUsageError } from "../../output.ts";
 import {
   isSyncSkipped,
   NO_REMOTE_TEXT,
   refuseMerge,
+  refuseUnsafeWorkDir,
   SYNC_SKIPPED_NO_REMOTE,
 } from "../../sync-guard.ts";
+import { tieBreakerOf } from "../check.ts";
 import { SYNC_FIRST } from "../start.ts";
 
 // `continuum dev start <feature> [--synced] [--json]` (DEV-01, SC1): the DEV Workflow's entry.
@@ -26,8 +31,9 @@ import { SYNC_FIRST } from "../start.ts";
 // the sync plan (merge `origin/HEAD` into `dev/<feature>`) and writes nothing; repeated with
 // `--synced` it writes `state/dev.yaml` at `plan` on the latest Contract Version of the tree,
 // which after the sync is the base branch's. A feature with no published version is
-// `dev/no-version` (exit 3). With no `origin` remote there is nothing to sync, so it writes at
-// once and says so (`syncSkipped`).
+// `dev/no-version` (exit 3), and a latest version that fails the Readiness Gate, recomputed, is
+// `dev/readiness-failed` (exit 1); neither writes anything. With no `origin` remote there is
+// nothing to sync, so it writes at once and says so (`syncSkipped`).
 
 export interface DevStartOptions {
   readonly synced?: boolean;
@@ -69,12 +75,41 @@ export function latestVersionOf(feature: LoadedFeature | undefined): string | un
   return latestVersion(feature?.versions.map((source) => source.value) ?? [])?.version;
 }
 
+/**
+ * Exit 1 (`dev/readiness-failed`) when `version` fails the Readiness Gate, recomputed from the
+ * tree; else undefined.
+ */
+export function refuseFailedReadiness(
+  located: DevFeature,
+  version: ContractVersion,
+  output: DevOutput,
+): number | undefined {
+  const decisions = located.feature?.decisions.map((source) => source.value) ?? [];
+  const problem = readinessProblem(version, decisions, located.tieBreaker);
+  if (problem === undefined) return undefined;
+  const rule = "dev/readiness-failed";
+  const message = `${problem}; wait until the BA publishes a version that passes it and it is merged to the base branch, then sync and run the command again`;
+  if (output.isJson) {
+    output.context.writeOut(jsonEnvelope(false, null, [{ rule, message }]));
+  } else {
+    output.context.writeOut(`${rule}: ${escapeControls(message)}\n`);
+  }
+  return EXIT_GATE_FAILED;
+}
+
 /** Exit 3 for a write that a symlink (or a path outside the repo) would redirect. */
 export function refuseUnsafeWrite(error: unknown, command: string, output: DevOutput): number {
   if (!(error instanceof UnsafePathError)) throw error;
   const message = `${escapeControls(error.message)}; ${command} never writes there`;
   writeUsageError(output.context, output.isJson, "usage/unsafe-path", message);
   return EXIT_USAGE;
+}
+
+/** What the DEV commands read: the repo root, the feature and the config's tie-breaker. */
+export interface DevFeature {
+  readonly root: string;
+  readonly feature: LoadedFeature | undefined;
+  readonly tieBreaker: RequiredReviewer | undefined;
 }
 
 /**
@@ -85,7 +120,7 @@ export async function locateDevFeature(
   feature: string,
   output: DevOutput,
   trailer: string,
-): Promise<{ readonly root: string; readonly feature: LoadedFeature | undefined } | number> {
+): Promise<DevFeature | number> {
   const { context, isJson } = output;
   const search = await findRepoRoot(context.cwd);
   if (search.kind !== "found") {
@@ -101,7 +136,8 @@ export async function locateDevFeature(
   const repo = await loadRepo(search.root, options);
   const refused = refuseInvalid(repo, isJson, context, trailer);
   if (refused !== undefined) return refused;
-  return { root: search.root, feature: repo.features[0] };
+  const tieBreaker = tieBreakerOf(repo.config?.value);
+  return { root: search.root, feature: repo.features[0], tieBreaker };
 }
 
 function report(output: DevOutput, data: StartData): number {
@@ -135,18 +171,23 @@ function newDevState(feature: string, version: string): WorkflowState {
 }
 
 async function create(
-  root: string,
-  feature: LoadedFeature | undefined,
+  located: DevFeature,
   featureId: string,
   syncSkipped: boolean,
   output: DevOutput,
 ): Promise<number> {
-  const version = latestVersionOf(feature);
-  if (version === undefined) {
+  const { root, feature } = located;
+  const latest = latestVersion(feature?.versions.map((source) => source.value) ?? []);
+  if (latest === undefined) {
     const message = `feature ${JSON.stringify(featureId)} has no published Contract Version on this branch; wait for the BA's handoff, then sync (dev/no-version)`;
     writeUsageError(output.context, output.isJson, "dev/no-version", message);
     return EXIT_USAGE;
   }
+  const notReady = refuseFailedReadiness(located, latest, output);
+  if (notReady !== undefined) return notReady;
+  const unsafe = await refuseUnsafeWorkDir(root, output, "started");
+  if (unsafe !== undefined) return unsafe;
+  const { version } = latest;
   let file: string;
   try {
     file = await writeDevState(root, featureId, newDevState(featureId, version));
@@ -175,6 +216,9 @@ export async function runDevStart(
   if (typeof located === "number") return located;
   const state = devStateOf(located.feature);
   if (state !== undefined) {
+    // A fresh clone has the state but not the ignored work folder.
+    const unsafe = await refuseUnsafeWorkDir(located.root, output, "started");
+    if (unsafe !== undefined) return unsafe;
     const contractVersion = state.contractVersion ?? null;
     return report(output, {
       feature,
@@ -188,5 +232,5 @@ export async function runDevStart(
     const sync = buildDevSyncPlan(feature);
     return report(output, { feature, currentStep: null, contractVersion: null, written: [], sync });
   }
-  return create(located.root, located.feature, feature, syncSkipped, output);
+  return create(located, feature, syncSkipped, output);
 }

@@ -318,3 +318,40 @@ describe("Phase 5 skill edits", () => {
     expect(text).toContain("Never edit the Defect");
   });
 });
+
+describe("Phase 6.1: trial fixes", () => {
+  test("continuum-tester never merges or branches from ba/<feature>", () => {
+    expect(flat(skill)).toContain("Never merge `ba/<feature>` into your branch or branch from it");
+  });
+
+  test("continuum-tester with no version on the base stops and waits", () => {
+    expect(flat(skill)).toContain("wait until the BA's pull request is merged to the base branch");
+  });
+
+  test("continuum-test-design reads the manifest and README for the repo's surfaces", () => {
+    expect(flat(design)).toContain("the top-level project manifest and README");
+    expect(flat(design)).toContain(
+      "A case whose surface this repo does not hold is `automated: false`, or is written at the API the Contract describes",
+    );
+  });
+
+  test("the Test Design Slot brief names the manifest and README", () => {
+    const brief = steps.split("**Test Design Slot.**")[1]?.split("**Automate Slot.**")[0] ?? "";
+
+    expect(flat(brief)).toContain("the top-level project manifest and README");
+  });
+
+  test("closes the Escalation once a passing run closes a requirement-gap Defect", () => {
+    expect(flat(verify)).toContain(
+      "When a passing run closes a `requirement-gap` Defect, close its companion Escalation with `continuum tester escalate <feature> --close <ESC-id>`",
+    );
+  });
+});
+
+describe("Phase 6.1 final review: an answered Escalation that is already closed off", () => {
+  test("says the refusal of --close means nothing is left to close", () => {
+    expect(flat(verify)).toContain(
+      "Exit 3 with `usage/invalid-arguments` saying it is not an open Tester-raised Escalation means a `dev resume` already marked it `answered`: nothing is left to close, so go on.",
+    );
+  });
+});

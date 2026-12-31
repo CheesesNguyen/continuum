@@ -1,12 +1,8 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { parse } from "yaml";
 import type { HeadFeature, VerifyFeature, VerifyInput } from "../../src/gate/verify.ts";
 import { verify } from "../../src/gate/verify.ts";
 import { isTesterOwnedPath, isTesterOwnedPathExact } from "../../src/gate/tester-paths.ts";
 import { Config } from "../../src/schemas/config.ts";
-import { Contract } from "../../src/schemas/contract.ts";
 import type { ContractVersion } from "../../src/schemas/contract-version.ts";
 import type { Decision } from "../../src/schemas/decision.ts";
 import type { Defect } from "../../src/schemas/defect.ts";
@@ -14,13 +10,13 @@ import type { Escalation } from "../../src/schemas/escalation.ts";
 import type { TestSpec } from "../../src/schemas/test-spec.ts";
 import type { WorkflowState } from "../../src/schemas/workflow-state.ts";
 import { buildVersion } from "../../src/version/publish.ts";
+import { passingContract } from "../helpers/dev-fixture.ts";
 
 // P6-10: the Tester rules of `verify` on loaded trees. Pure. For each rule a pass and a fail,
 // and the head-tree bypasses: a non-Tester author, a DEV PR editing Tester files, a Defect or a
 // closure only in the head, renames, case and unicode folds, `..` and backslashes.
 
-const FIXTURES = join(import.meta.dirname, "..", "fixtures", "synthetic");
-const CONTRACT = Contract.parse(parse(readFileSync(join(FIXTURES, "minimal-valid.yaml"), "utf8")));
+const CONTRACT = await passingContract();
 const FEATURE = "password-reset";
 const DIR = `.continuum/features/${FEATURE}`;
 const NOW = new Date("2026-11-30T10:00:00Z");

@@ -1,32 +1,34 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import { parse } from "yaml";
 import type { HeadFeature, VerifyFeature, VerifyInput } from "../../src/gate/verify.ts";
 import { verify } from "../../src/gate/verify.ts";
 import { unquoteGitPath } from "../../src/gate/verify-rules/paths.ts";
 import { Config } from "../../src/schemas/config.ts";
-import { Contract } from "../../src/schemas/contract.ts";
+import type { Contract } from "../../src/schemas/contract.ts";
 import type { ContractVersion } from "../../src/schemas/contract-version.ts";
 import type { Decision } from "../../src/schemas/decision.ts";
 import type { DevPlan } from "../../src/schemas/dev-plan.ts";
 import type { Escalation } from "../../src/schemas/escalation.ts";
 import type { GateResult, WorkflowState } from "../../src/schemas/workflow-state.ts";
 import { buildVersion } from "../../src/version/publish.ts";
+import { failingContract, passingContract } from "../helpers/dev-fixture.ts";
 
 // The `verify` rules on loaded trees (P5-11): pure, one passing and one failing case per rule.
 
-const FIXTURES = join(import.meta.dirname, "..", "fixtures", "synthetic");
-const CONTRACT = Contract.parse(parse(readFileSync(join(FIXTURES, "minimal-valid.yaml"), "utf8")));
+const CONTRACT = await passingContract();
+const FAILING_CONTRACT = await failingContract();
 const FEATURE = "password-reset";
 const NOW = new Date("2026-11-30T10:00:00Z");
 const ESC = "ESC-20261130-a1b2";
 const DEC = "DEC-20261130-c3d4";
 
-function publish(contract: Contract, history: ContractVersion[]): ContractVersion {
+function publish(
+  contract: Contract,
+  history: ContractVersion[],
+  decisions: Decision[] = [],
+): ContractVersion {
   const built = buildVersion({
     contract,
-    decisions: [],
+    decisions,
     history,
     readiness: { passed: true, findings: 0 },
     now: NOW,
@@ -413,6 +415,47 @@ describe("verify/not-handed-off", () => {
     delete (state as { contractVersion?: string }).contractVersion;
     expect(rules(input({ head: head({ devState: state }) }))).toContain("verify/not-handed-off");
   });
+
+  describe("when the base has no such feature", () => {
+    const DEV_STATE = `.continuum/features/${FEATURE}/state/dev.yaml`;
+    const notOnBase = (changedPaths: string[], branch = `dev/${FEATURE}`): VerifyInput =>
+      input({ branch, changedPaths, base: undefined, head: undefined });
+
+    test("dev/<feature> with only that feature's files fails once, naming the feature", () => {
+      const found = verify(notOnBase([DEV_STATE, `.continuum/features/${FEATURE}/dev/plan.yaml`]));
+      expect(found).toEqual([
+        expect.objectContaining({
+          rule: "verify/not-handed-off",
+          file: `.continuum/features/${FEATURE}`,
+          message: expect.stringContaining(`"${FEATURE}" is not on the base branch`) as string,
+        }),
+      ]);
+    });
+
+    test("a case variant of the feature folder fails too", () => {
+      const i = notOnBase([`.continuum/Features/${FEATURE}/state/dev.yaml`]);
+      expect(rules(i)).toEqual(["verify/not-handed-off"]);
+    });
+
+    test("code on that branch still fails verify/no-feature", () => {
+      expect(rules(notOnBase(["src/a.ts"]))).toEqual(["verify/no-feature"]);
+      expect(rules(notOnBase(["src/a.ts", DEV_STATE])).sort()).toEqual([
+        "verify/no-feature",
+        "verify/not-handed-off",
+      ]);
+    });
+
+    test("only exempt paths, or another feature's files, still pass", () => {
+      const trusted = configWith({ exemptPaths: ["docs/"] });
+      const paths = ["docs/readme.md", `.continuum/features/${FEATURE}-2/contract.yaml`];
+      const i = { ...notOnBase(paths), trustedConfig: trusted, headConfig: trusted };
+      expect(verify(i)).toEqual([]);
+    });
+
+    test.each([`ba/${FEATURE}`, "fix/typo"])("the feature's files from %s still pass", (branch) => {
+      expect(verify(notOnBase([DEV_STATE], branch))).toEqual([]);
+    });
+  });
 });
 
 describe("verify/stale-contract", () => {
@@ -429,8 +472,142 @@ describe("verify/stale-contract", () => {
     expect(rules(input({ base: withV2(V2_CHANGE) }))).toContain("verify/stale-contract");
   });
 
+  test("the message names the command that moves the DEV", () => {
+    const found = verify(input({ base: withV2(V2_CHANGE) }));
+    expect(found.find((f) => f.rule === "verify/stale-contract")?.message).toBe(
+      `the base branch has v2, a Change from v1; run continuum dev resume ${FEATURE}, then re-plan on v2 and pass its Gates`,
+    );
+  });
+
   test("a newer base version that is only a Clarification passes", () => {
     expect(verify(input({ base: withV2(V2_CLARIFICATION) }))).toEqual([]);
+  });
+});
+
+describe("verify/readiness-failed", () => {
+  // Published with `readiness: { passed: true }`, as an agent could write it.
+  const FAILING = publish(FAILING_CONTRACT, []);
+  const onBase = (
+    versions: readonly ContractVersion[],
+    decisions: readonly Decision[] = [],
+  ): VerifyFeature =>
+    base({
+      versions,
+      decisions,
+      versionBytes: new Map(versions.map((v) => [v.version, textOf(v)])),
+    });
+  /** An honest head: the base's copies, and a finished DEV on v1. */
+  const prOn = (b: VerifyFeature, overrides: Partial<HeadFeature> = {}): VerifyInput =>
+    input({ base: b, head: head({ ...b, ...overrides }) });
+
+  test("the only version fails the Gate, whatever its recorded readiness says", () => {
+    expect(FAILING.readiness.passed).toBe(true);
+    expect(verify(prOn(onBase([FAILING])))).toEqual([
+      expect.objectContaining({
+        rule: "verify/readiness-failed",
+        file: `.continuum/features/${FEATURE}/versions/v1.yaml`,
+        message:
+          "v1 fails the Readiness Gate (4 findings); the BA must publish a version that passes it and get it merged to the base branch",
+      }),
+    ]);
+  });
+
+  test("the DEV's version and the newest one both fail: one finding names both", () => {
+    const v2 = publish({ ...FAILING_CONTRACT, supportingMaterial: [] }, [FAILING]);
+    const found = verify(prOn(onBase([FAILING, v2])));
+    expect(found.map((f) => f.rule)).toEqual(["verify/readiness-failed"]);
+    expect(found[0]?.message).toContain("v1 fails the Readiness Gate (4 findings)");
+    expect(found[0]?.message).toContain("v2 fails the Readiness Gate (4 findings)");
+  });
+
+  test("still passes: the DEV's version fails, a later Clarification passes", () => {
+    const asked = (resolvedBy: string | null): Contract => ({
+      ...CONTRACT,
+      openQuestions: FAILING_CONTRACT.openQuestions.map((q) => ({ ...q, resolvedBy })),
+    });
+    const settles: Decision = { ...DECISION, answers: undefined, resolves: ["OQ-001"] };
+    const open = publish(asked(null), []);
+    const settled = publish(asked(DEC), [open], [settles]);
+    expect(rules(prOn(onBase([open])))).toEqual(["verify/readiness-failed"]);
+    expect(verify(prOn(onBase([open, settled], [settles])))).toEqual([]);
+  });
+
+  test("still passes: the DEV's version passes, the newest Clarification does not", () => {
+    const asked: Contract = {
+      ...CONTRACT,
+      openQuestions: [{ id: "OQ-001", kind: "question", question: "Is there a limit per day?" }],
+    };
+    expect(verify(prOn(onBase([V1, publish(asked, [V1])])))).toEqual([]);
+  });
+
+  test("a newer Change that passes is stale-contract alone", () => {
+    const changed = publish(withAc("reject a reset link older than 10 minutes"), [FAILING]);
+    expect(rules(prOn(onBase([FAILING, changed])))).toEqual(["verify/stale-contract"]);
+  });
+
+  test("passing copies, Decisions or records in the head do not help", () => {
+    const i = prOn(onBase([FAILING]), {
+      versions: [V1],
+      versionBytes: new Map([["v1", textOf(V1)]]),
+      decisions: [DECISION],
+    });
+    expect(rules(i)).toContain("verify/readiness-failed");
+  });
+
+  test.each([
+    ["no DEV state", undefined],
+    ["a version that is not on the base", { ...STATE, contractVersion: "v9" }],
+  ])("%s does not hide it", (_name, devState) => {
+    expect(rules(prOn(onBase([FAILING]), { devState }))).toContain("verify/readiness-failed");
+  });
+
+  test("a feature folder on the base with no version is left to the other rules", () => {
+    expect(rules(prOn(onBase([])))).not.toContain("verify/readiness-failed");
+  });
+
+  test("it does not run on another branch", () => {
+    const i = { ...prOn(onBase([FAILING])), branch: "fix/typo", changedPaths: ["src/a.ts"] };
+    expect(rules(i)).toEqual(["verify/no-feature"]);
+  });
+
+  describe("a version settled by a Decision", () => {
+    const decision: Decision = { ...DECISION, answers: undefined, resolves: ["OQ-001"] };
+    const conflict: Contract = {
+      ...CONTRACT,
+      openQuestions: [
+        { id: "OQ-001", kind: "reviewer-conflict", question: "10 or 30?", resolvedBy: DEC },
+      ],
+    };
+    const settled = publish(conflict, [], [decision]);
+    const reviewers = Config.parse({
+      schemaVersion: 1,
+      language: "en",
+      requiredReviewers: [{ id: "sam-sa", name: "Sam", confluenceUser: "sam" }],
+      tieBreaker: "sam-sa",
+    });
+
+    test("passes with the Decision on the base", () => {
+      expect(verify(prOn(onBase([settled], [decision])))).toEqual([]);
+    });
+
+    test("fails when the Decision is only in the head", () => {
+      const found = verify(prOn(onBase([settled]), { decisions: [decision] }));
+      expect(found.map((f) => f.rule)).toEqual(["verify/readiness-failed"]);
+      expect(found[0]?.message).toContain(`v1 lists ${DEC}, which is missing from decisions/`);
+    });
+
+    test("fails when the base's Decision changed since the version was published", () => {
+      const edited = { ...decision, what: "Something else." };
+      const found = verify(prOn(onBase([settled], [edited]), { decisions: [decision] }));
+      expect(found.map((f) => f.rule)).toEqual(["verify/readiness-failed"]);
+      expect(found[0]?.message).toContain(`${DEC} has changed since v1 was published`);
+    });
+
+    test("the tie-breaker comes from the trusted config, not the head's", () => {
+      const i = prOn(onBase([settled], [decision]));
+      expect(rules({ ...i, trustedConfig: reviewers })).toEqual(["verify/readiness-failed"]);
+      expect(verify({ ...i, headConfig: reviewers })).toEqual([]);
+    });
   });
 });
 

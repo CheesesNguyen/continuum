@@ -15,6 +15,7 @@ import {
   isSyncSkipped,
   NO_REMOTE_TEXT,
   refuseMerge,
+  refuseUnsafeWorkDir,
   SYNC_SKIPPED_NO_REMOTE,
 } from "../../sync-guard.ts";
 import { latestVersionOf, refuseBadFeatureId, refuseUnsafeWrite } from "../dev/start.ts";
@@ -139,6 +140,8 @@ async function create(
     writeUsageError(output.context, output.isJson, "tester/no-version", message);
     return EXIT_USAGE;
   }
+  const unsafe = await refuseUnsafeWorkDir(root, output, "started");
+  if (unsafe !== undefined) return unsafe;
   let file: string;
   try {
     file = await writeTesterState(root, featureId, newTesterState(featureId, version));
@@ -167,6 +170,9 @@ export async function runTesterStart(
   if (typeof located === "number") return located;
   const state = testerStateOf(located.feature);
   if (state !== undefined) {
+    // A fresh clone has the state but not the ignored work folder.
+    const unsafe = await refuseUnsafeWorkDir(located.root, output, "started");
+    if (unsafe !== undefined) return unsafe;
     const contractVersion = state.contractVersion ?? null;
     return report(output, {
       feature,

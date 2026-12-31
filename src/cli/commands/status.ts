@@ -1,4 +1,5 @@
 import { checkReadiness } from "../../gate/readiness.ts";
+import { isTesterRaised } from "../../gate/verify-rules/dev-rules.ts";
 import type { LoadedFeature, LoadedRepo } from "../../io/repo.ts";
 import type { ContractReady, VersionReadiness } from "../../ready/contract-ready.ts";
 import { readinessByVersion } from "../../ready/contract-ready.ts";
@@ -9,6 +10,7 @@ import { ROLES } from "../../schemas/common.ts";
 import type { RequiredReviewer } from "../../schemas/config.ts";
 import type { Contract } from "../../schemas/contract.ts";
 import type { ContractVersion, ReadinessSummary } from "../../schemas/contract-version.ts";
+import type { Escalation } from "../../schemas/escalation.ts";
 import { latestVersion, publishedDecisions, versionHash } from "../../version/publish.ts";
 import type { CliContext } from "../context.ts";
 import { tieBreakerOf } from "./check.ts";
@@ -17,8 +19,9 @@ import { loadRepoFor, refuseInvalid } from "../load-feature.ts";
 import { escapeControls, jsonEnvelope } from "../output.ts";
 
 // `continuum status [feature] [--contract] [--json]`: where each feature stands — latest Contract
-// Version, unpublished draft edits, the Readiness Gate on the latest version and on the draft,
-// Contract Ready and why not, open items, and each Role's current Step (CTRT-03, CTRT-07).
+// Version, unpublished draft edits (and the Decisions in no version), the Readiness Gate on the
+// latest version and on the draft, Contract Ready and why not, open items, and each Role's current
+// Step (CTRT-03, CTRT-07).
 // `--json` also gives the repo's `language` (F6), so a skill never reads config.yaml itself.
 // Read-only and information only: exit 0 whatever the Gate says, 2 when files are invalid.
 // Readiness is recomputed from each snapshot against the Required Reviewers in config.yaml; no
@@ -44,6 +47,8 @@ interface FeatureStatus {
   readonly latestVersion: string | null;
   readonly contentHash: string | null;
   readonly draft: DraftState;
+  /** IDs of the Decisions the latest version does not list, sorted; `[]` when unpublished. */
+  readonly newDecisions: readonly string[];
   readonly gate: {
     readonly latest: (GateCount & { readonly recorded: ReadinessSummary }) | null;
     readonly draft: GateCount;
@@ -81,6 +86,22 @@ function draftState(feature: LoadedFeature, latest: ContractVersion | undefined)
   return versionHash(draftOf(feature), decisions) === latest.contentHash ? "same" : "changed";
 }
 
+function newDecisions(feature: LoadedFeature, latest: ContractVersion | undefined): string[] {
+  if (latest === undefined) return [];
+  const published = new Set(latest.decisions.map((decision) => decision.id));
+  return feature.decisions
+    .map((source) => source.value.id)
+    .filter((id) => !published.has(id))
+    .sort();
+}
+
+/** Whether the draft Contract alone, without new Decisions, is the latest version's. */
+function isContractOf(feature: LoadedFeature): boolean {
+  const latest = latestVersion(feature.versions.map((source) => source.value));
+  if (latest === undefined) return false;
+  return versionHash(draftOf(feature), latest.decisions) === latest.contentHash;
+}
+
 function latestGate(
   latest: ContractVersion | undefined,
   entry: VersionReadiness | undefined,
@@ -99,12 +120,22 @@ function signoffsSeen(feature: LoadedFeature, latest: ContractVersion | undefine
   return [...new Set(seen)].sort();
 }
 
+/** As `verify` reads it: a Decision answering a Tester-raised Escalation settles it. */
+export function isAnsweredForTester(feature: LoadedFeature, escalation: Escalation): boolean {
+  return (
+    isTesterRaised(escalation) &&
+    feature.decisions.some((source) => source.value.answers?.includes(escalation.id) === true)
+  );
+}
+
 function openCounts(feature: LoadedFeature): FeatureStatus["open"] {
   const isOpen = (source: { readonly value: { readonly status: string } }) =>
     source.value.status === OPEN_STATUS;
   return {
     openQuestions: draftOf(feature).openQuestions.filter((q) => q.resolvedBy == null).length,
-    escalations: feature.escalations.filter(isOpen).length,
+    escalations: feature.escalations.filter(
+      (source) => isOpen(source) && !isAnsweredForTester(feature, source.value),
+    ).length,
     defects: feature.defects.filter(isOpen).length,
   };
 }
@@ -138,6 +169,7 @@ function featureStatus(
     latestVersion: latest?.version ?? null,
     contentHash: latest?.contentHash ?? null,
     draft: draftState(feature, latest),
+    newDecisions: newDecisions(feature, latest),
     gate: {
       latest: latestGate(latest, entry),
       draft: { passed: draftFindings === 0, findings: draftFindings },
@@ -159,11 +191,19 @@ function featureStatus(
 const gateText = (gate: GateCount): string =>
   gate.passed ? "passed" : plural(gate.findings, "finding");
 
-function versionLines(status: FeatureStatus): string[] {
+/** A `changed` draft whose Contract is the latest version's differs only by new Decisions. */
+function draftText(status: FeatureStatus, version: string, isSameContract: boolean): string {
+  if (status.draft === "same") return `same as ${version}`;
+  if (!isSameContract) return `unpublished changes since ${version}`;
+  const ids = status.newDecisions;
+  const count = plural(ids.length, "Decision");
+  return `same Contract as ${version}; ${count} not in a version (${ids.join(", ")})`;
+}
+
+function versionLines(status: FeatureStatus, isSameContract: boolean): string[] {
   const { latestVersion: version, gate } = status;
   if (version === null) return ["  latest version: not published", "  draft: not published yet"];
-  const draft =
-    status.draft === "same" ? `same as ${version}` : `unpublished changes since ${version}`;
+  const draft = draftText(status, version, isSameContract);
   const recorded = gate.latest === null ? [] : [gateLine(version, gate.latest)];
   return [
     `  latest version: ${version} (${status.contentHash ?? ""})`,
@@ -191,12 +231,12 @@ function seenLine({ signoffsSeen: seen }: FeatureStatus): string[] {
   return [`  ${SIGNOFF_SEEN}: ${seen.map(escapeControls).join(", ")}`];
 }
 
-function featureText(status: FeatureStatus): string {
+function featureText(status: FeatureStatus, isSameContract: boolean): string {
   const { steps, contractReady } = status;
   const stepText = ROLES.map((role) => `${role} ${escapeControls(steps[role] ?? NO_STEP)}`);
   const lines = [
     escapeControls(status.feature),
-    ...versionLines(status),
+    ...versionLines(status, isSameContract),
     `  Readiness Gate on draft: ${gateText(status.gate.draft)}`,
     `  Contract Ready: ${contractReady.ready ? "yes" : "no"}`,
     ...contractReady.reasons.map((reason) => `    - ${escapeControls(reason)}`),
@@ -211,9 +251,9 @@ function featureText(status: FeatureStatus): string {
   return [...lines, heading, "", rendered].join("\n");
 }
 
-function textReport(statuses: readonly FeatureStatus[]): string {
+function textReport(statuses: readonly FeatureStatus[], sameContract: ReadonlySet<string>): string {
   if (statuses.length === 0) return `${NO_FEATURES}\n`;
-  return statuses.map(featureText).join("\n");
+  return statuses.map((s) => featureText(s, sameContract.has(s.feature))).join("\n");
 }
 
 // --- Command --------------------------------------------------------------------------------------
@@ -239,6 +279,7 @@ export async function runStatus(
   const isContract = options.contract === true;
   const statuses = repo.features.map((feature) => featureStatus(feature, settings, isContract));
   const data = { language, features: statuses };
-  context.writeOut(isJson ? jsonEnvelope(true, data, []) : textReport(statuses));
+  const sameContract = new Set(repo.features.filter(isContractOf).map((feature) => feature.id));
+  context.writeOut(isJson ? jsonEnvelope(true, data, []) : textReport(statuses, sameContract));
   return EXIT_OK;
 }

@@ -21,6 +21,10 @@ const RESUME_ONLY: ReadonlyArray<readonly [DevStep, DevStep]> = [
   ["escalated", "plan"],
   ["escalated", "implement"],
   ["finish", "implement"],
+  // A Change on the base takes the DEV to plan from any Step (N1).
+  ["plan", "plan"],
+  ["implement", "plan"],
+  ["finish", "plan"],
 ];
 
 describe("DEV Steps", () => {
@@ -46,7 +50,10 @@ describe("DEV Steps", () => {
 
   test.each(RESUME_ONLY)("%s → %s is legal only through resume", (from, to) => {
     expect(checkDevTransition(from, to, "resume")).toEqual({ kind: "legal" });
-    expect(checkDevTransition(from, to)).toEqual({ kind: "illegal", legal: [] });
+    expect(checkDevTransition(from, to)).toEqual({
+      kind: "illegal",
+      legal: DEV_TRANSITIONS[from],
+    });
   });
 
   test("every other move is illegal, and names the legal targets", () => {
@@ -64,11 +71,7 @@ describe("DEV Steps", () => {
     }
   });
 
-  test("finish leaves only for implement, and only through resume (a code-fault Defect)", () => {
-    expect(checkDevTransition("finish", "plan", "resume")).toEqual({ kind: "illegal", legal: [] });
-  });
-
-  test("resume does not widen a move out of any Step but escalated", () => {
+  test("resume never skips ahead to finish", () => {
     expect(checkDevTransition("plan", "finish", "resume")).toEqual({
       kind: "illegal",
       legal: ["implement", "escalated"],

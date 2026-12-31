@@ -2,7 +2,9 @@ import { cp, mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { run } from "../../src/cli/main.ts";
+import { stringifyYaml } from "../../src/io/yaml.ts";
 import { captureOutput } from "../helpers/capture.ts";
+import { passingContract } from "../helpers/dev-fixture.ts";
 import { tempRepos } from "../helpers/temp-repo.ts";
 
 // Phase 6 SC4 (P6-10): a failed case becomes a Defect that lands with its Role. Through the real
@@ -27,10 +29,7 @@ const DEF_ID = "DEF-20261201-a1b2";
 const DEF_FILE = `${DIR}/defects/${DEF_ID}.yaml`;
 const ESC_ID = "ESC-20261201-e5f6";
 const ESC_FILE = `${DIR}/escalations/${ESC_ID}.yaml`;
-const CONTRACT = await readFile(
-  new URL("../fixtures/synthetic/minimal-valid.yaml", import.meta.url),
-  "utf8",
-);
+const CONTRACT = stringifyYaml(await passingContract());
 const CONFIG = `schemaVersion: 1
 language: en
 dev:
@@ -348,6 +347,29 @@ describe("SC4: dev resume takes a finished DEV back to the Defect's phase", () =
     const root = await devRepo({ [DEF_FILE]: defect("code-fault") });
     const out = await cli(root, ["dev", "resume", FEATURE, "--synced"]);
     expect(out.stdout).toBe(`code-fault ${DEF_ID}\nDEV Step: implement, phase P2\n`);
+  });
+
+  test("with no local Defect and no --synced it returns the sync plan and writes nothing", async () => {
+    const root = await devRepo({});
+    const result = await json(root, ["dev", "resume", FEATURE]);
+    expect(result.exitCode).toBe(0);
+    expect(result.envelope.data).toMatchObject({ sync: { kind: "dev-sync" }, answered: [] });
+    expect(result.envelope.data).not.toHaveProperty("defects");
+    expect(await readFile(join(root, STATE_FILE), "utf8")).toBe(FINISHED);
+  });
+
+  test("with --synced and still no Defect it is dev/wrong-step", async () => {
+    const root = await devRepo({});
+    const out = await cli(root, ["dev", "resume", FEATURE, "--synced", "--json"]);
+    expect(out.exitCode).toBe(3);
+    expect(out.stdout).toContain("dev/wrong-step");
+  });
+
+  test("with no origin remote and no Defect it is dev/wrong-step", async () => {
+    const root = await devRepo({}, false);
+    const out = await cli(root, ["dev", "resume", FEATURE, "--json"]);
+    expect(out.exitCode).toBe(3);
+    expect(out.stdout).toContain("dev/wrong-step");
   });
 
   test.each([

@@ -41,6 +41,8 @@ In Claude Code, in the repo, say "implement `<feature>`" or type `/continuum-dev
 3. per phase, implements, runs the Tester tests, has the fresh-context reviewer judge the phase and records the result (`continuum gate record`). A pass moves on with no question to you;
 4. stops only on an Escalation, a refusal it cannot fix, or `finish`, where it pushes, runs an advisory `continuum verify`, opens the pull request and prints the merger's commands from section 3.
 
+Start once the BA's pull request is merged to the base branch: the skill takes the Contract Version from there, and `ba/<feature>` is never merged into your branch.
+
 When it stops on an Escalation, tell the BA; the BA answers in their own host (see [the formats reference](../formats.md#escalation-round-trip)). After the BA's pull request is merged to the base branch, run the skill again: it resumes at the same phase.
 
 ## 3. The merger's commands (CI is off)

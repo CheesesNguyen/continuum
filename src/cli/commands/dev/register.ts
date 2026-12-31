@@ -22,24 +22,29 @@ const DEV_START_HELP_AFTER = `
 Without a DEV state and without --synced, writes nothing and prints the sync
 plan to run first (merge the base branch into dev/<feature>); then repeat with
 --synced. With --synced, creates state/dev.yaml at plan on the latest Contract
-Version of the base branch. Exits 0; 2 when a file is invalid; 3 on a usage
-error or when the feature has no published version (dev/no-version).`;
+Version of the base branch. Exits 0; 1 when that version fails the Readiness
+Gate (dev/readiness-failed), writing nothing; 2 when a file is invalid; 3 on a
+usage error or when the feature has no published version (dev/no-version).`;
 
 const DEV_PLAN_HELP_AFTER = `
-The plan is YAML or JSON: phases, each with an id (P1, P2, ...), a title and the
-acceptance criteria it completes. Records dev/plan.yaml and moves to implement
-only when every AC of the Contract Version is in some phase, none is unknown and
-no phase is empty or duplicate. Exits 0 when recorded; 1 when the plan does not
-cover the Contract, writing nothing; 2 when a file is invalid; 3 on a usage
-error.`;
+The plan is YAML or JSON with four keys: schemaVersion (1), feature,
+contractVersion (such as v1) and phases. Each phase has an id (P1, P2, ...), a
+title and acs, the acceptance criteria it completes. Records dev/plan.yaml and
+moves to implement only when every AC of the Contract Version is in some phase,
+none is unknown and no phase is empty or duplicate. Exits 0 when recorded; 1
+when the plan does not cover the Contract, writing nothing; 2 when a file is
+invalid; 3 on a usage error.`;
 
 const DEV_RESUME_HELP_AFTER = `
 Without --synced, writes nothing and prints the sync plan to run first. With
---synced, marks each open Escalation answered by a Decision of the tree and
-returns to the Step and phase it stopped at; a Change answer moves to the newer
-Contract Version and to plan. Exits 0; 1 when an Escalation has no answer
-(dev/escalation-unanswered), writing nothing; 2 when a file is invalid; 3 on a
-usage error.`;
+--synced, from any Step, a newer Contract Version that is a Change moves the DEV
+to it and to plan. When escalated, first marks each open Escalation answered by
+a Decision of the tree; with no Change, returns to the Step and phase it stopped
+at. At finish with no Change, an open code-fault Defect returns to implement.
+Exits 0; 1, writing nothing, when an Escalation has no answer
+(dev/escalation-unanswered) or the newer version fails the Readiness Gate
+(dev/readiness-failed); 2 when a file is invalid; 3 on a usage error or when
+there is nothing to resume (dev/wrong-step).`;
 
 const GATE_BRIEF_HELP_AFTER = `
 Prints the brief for the reviewer of the current phase: its acceptance criteria
@@ -80,9 +85,9 @@ function registerDev(program: Command, context: CliContext, setExitCode: SetExit
     });
   dev
     .command("resume")
-    .description("Resume a stopped DEV Workflow once its Escalations are answered")
+    .description("Resume the DEV Workflow after an answer, a Change or a Defect")
     .argument("<feature>", "the feature to resume")
-    .option("--synced", "the sync plan has run; apply the answers")
+    .option("--synced", "the sync plan has run; apply what it brought")
     .option("--json", JSON_OPTION)
     .addHelpText("after", DEV_RESUME_HELP_AFTER)
     .action(async (feature: string, options: DevResumeOptions) => {

@@ -818,6 +818,45 @@ describe("continuum publish — git plan (F4)", () => {
     expect(plan.messageFiles.pullRequest.path).toBe(".git/continuum/pr-body.md");
   });
 
+  test("the PR body counts open Escalations as status does: an answered Tester one is not open", async () => {
+    const escalation = (id: string, raisedBy: string) => ({
+      [`${ALPHA}/escalations/${id}.yaml`]: `schemaVersion: 1
+id: ${id}
+feature: alpha
+raisedBy: ${raisedBy}
+ownerRole: BA
+question: What happens at 30 minutes exactly?
+origin: { step: implement }
+contractVersion: v1
+status: open
+createdAt: 2026-11-29T10:00:00Z
+`,
+    });
+    const answer = `schemaVersion: 1
+id: DEC-20261129-dddd
+feature: alpha
+what: The session ends
+raisedBy: Tester
+decidedBy: BA
+why: Matches the policy
+createdAt: 2026-11-29T10:00:00Z
+provenance: stated
+answers: [ESC-20261129-aaaa, ESC-20261129-bbbb]
+`;
+    const root = await alphaRepo();
+    await publish(root);
+    await writeRepoFiles(root, {
+      ...escalation("ESC-20261129-aaaa", "Tester"),
+      ...escalation("ESC-20261129-bbbb", "DEV"),
+      [`${ALPHA}/decisions/DEC-20261129-dddd.yaml`]: answer,
+    });
+
+    const { plan } = dataOf((await publish(root, ["--json"])).stdout);
+
+    expect(plan.messageFiles.pullRequest.text).toContain("1 Escalation");
+    expect(plan.messageFiles.pullRequest.text).not.toContain("2 Escalation");
+  });
+
   test("a later publish names v2 and its PR body compares with v1", async () => {
     const root = await alphaRepo();
     await publish(root);
@@ -851,6 +890,49 @@ describe("continuum publish — git plan (F4)", () => {
       "--json",
       "state",
     ]);
+  });
+
+  const REVIEW_STATE = `${ALPHA}/state/review.yaml`;
+  const LEDGER = `${ALPHA}/review/comments.yaml`;
+
+  /** What `review record` and `review pull` leave behind for v1. */
+  async function recordReview(root: string) {
+    const { contentHash } = await readVersion(root, "v1");
+    await writeRepoFiles(root, {
+      [REVIEW_STATE]: `schemaVersion: 1
+feature: alpha
+pageId: "700001"
+publishedBy: ba.example
+publications:
+  - contractVersion: v1
+    contentHash: ${contentHash}
+    pageVersion: 1
+    recordedAt: 2026-11-29T15:05:00Z
+`,
+      [LEDGER]: "schemaVersion: 1\nfeature: alpha\ncomments: []\n",
+    });
+  }
+
+  test.each([
+    ["an unchanged publish", "log every sign-in", "v1"],
+    ["a new publish", "log every sign-in and sign-out", "v2"],
+  ])("%s stages the review record and the comment ledger", async (_name, response, version) => {
+    // Arrange
+    const root = await alphaRepo();
+    await publish(root);
+    await recordReview(root);
+    await edit(root, CONTRACT, "log every sign-in", response);
+
+    // Act
+    const { plan } = dataOf((await publish(root, ["--json"])).stdout);
+
+    // Assert
+    expect(plan.version).toBe(version);
+    expect(plan.files).toContain(REVIEW_STATE);
+    expect(plan.files).toContain(LEDGER);
+    expect(plan.steps.find((s) => s.id === "stage")?.argv).toEqual(
+      expect.arrayContaining([REVIEW_STATE, LEDGER]),
+    );
   });
 
   test("a hostile feature title never reaches argv", async () => {

@@ -215,7 +215,7 @@ describe("continuum status — text", () => {
     expect(result.stdout).toContain("  draft: same as v1\n");
   });
 
-  test("a new Decision makes the draft differ, as it would for publish", async () => {
+  test("a new Decision alone: says the Contract is the same and names the Decision", async () => {
     // Arrange
     const root = await alphaRepo();
     await cli(root, ["publish", "alpha"]);
@@ -230,6 +230,68 @@ createdAt: 2026-11-29T10:00:00Z
 provenance: stated
 `;
     await writeRepoFiles(root, { [`${ALPHA}/decisions/DEC-20261129-aaaa.yaml`]: decision });
+
+    // Act
+    const result = await status(root, ["alpha"]);
+    const json = await jsonStatus(root, ["alpha"]);
+
+    // Assert
+    expect(result.stdout).toContain(
+      "  draft: same Contract as v1; 1 Decision not in a version (DEC-20261129-aaaa)\n",
+    );
+    expect(json.features[0]).toMatchObject({
+      draft: "changed",
+      newDecisions: ["DEC-20261129-aaaa"],
+    });
+  });
+
+  test("counts and sorts several new Decisions, not the published ones", async () => {
+    // Arrange
+    const decision = (id: string) => ({
+      [`${ALPHA}/decisions/${id}.yaml`]: `schemaVersion: 1
+id: ${id}
+feature: alpha
+what: Keep 30 minutes
+raisedBy: Tester
+decidedBy: BA
+why: Matches the policy
+createdAt: 2026-11-29T10:00:00Z
+provenance: stated
+`,
+    });
+    const root = await alphaRepo(PASSING_YAML, decision("DEC-20261129-aaaa"));
+    await cli(root, ["publish", "alpha"]);
+    await writeRepoFiles(root, {
+      ...decision("DEC-20261129-cccc"),
+      ...decision("DEC-20261129-bbbb"),
+    });
+
+    // Act
+    const result = await status(root, ["alpha"]);
+
+    // Assert
+    expect(result.stdout).toContain(
+      "  draft: same Contract as v1; 2 Decisions not in a version (DEC-20261129-bbbb, DEC-20261129-cccc)\n",
+    );
+  });
+
+  test("an edited Contract with a new Decision keeps the unpublished-changes text", async () => {
+    // Arrange
+    const root = await alphaRepo();
+    await cli(root, ["publish", "alpha"]);
+    await edit(root, CONTRACT, "30 minutes without", "15 minutes without");
+    await writeRepoFiles(root, {
+      [`${ALPHA}/decisions/DEC-20261129-aaaa.yaml`]: `schemaVersion: 1
+id: DEC-20261129-aaaa
+feature: alpha
+what: Use 15 minutes
+raisedBy: Tester
+decidedBy: BA
+why: Matches the policy
+createdAt: 2026-11-29T10:00:00Z
+provenance: stated
+`,
+    });
 
     // Act
     const result = await status(root, ["alpha"]);
@@ -255,6 +317,34 @@ provenance: stated
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("  open: 2 Open Questions, 2 Escalations, 1 Defect\n");
     expect(result.stdout).toContain("  Readiness Gate on draft: 2 findings\n");
+  });
+
+  test("an answered Tester Escalation is not open; a DEV one is, until dev resume", async () => {
+    // Arrange
+    const raisedByTester = (id: string) =>
+      escalation(id, "open").replace("raisedBy: DEV", "raisedBy: Tester");
+    const root = await alphaRepo(PASSING_YAML, {
+      [`${ALPHA}/escalations/ESC-20261129-0001.yaml`]: raisedByTester("ESC-20261129-0001"),
+      [`${ALPHA}/escalations/ESC-20261129-0002.yaml`]: escalation("ESC-20261129-0002", "open"),
+      [`${ALPHA}/escalations/ESC-20261129-0003.yaml`]: raisedByTester("ESC-20261129-0003"),
+      [`${ALPHA}/decisions/DEC-20261129-aaaa.yaml`]: `schemaVersion: 1
+id: DEC-20261129-aaaa
+feature: alpha
+what: The session ends at 30 minutes
+raisedBy: Tester
+decidedBy: BA
+why: Matches the policy
+createdAt: 2026-11-29T10:00:00Z
+provenance: stated
+answers: [ESC-20261129-0001, ESC-20261129-0002]
+`,
+    });
+
+    // Act
+    const result = await status(root, ["alpha"]);
+
+    // Assert: 0002 (DEV) and 0003 (Tester, unanswered) stay open
+    expect(result.stdout).toContain("  open: 0 Open Questions, 2 Escalations, 0 Defects\n");
   });
 
   test("shows each Role's current Step from state/<role>.yaml", async () => {
@@ -497,6 +587,7 @@ describe("continuum status --json", () => {
       "latestVersion",
       "contentHash",
       "draft",
+      "newDecisions",
       "gate",
       "contractReady",
       "signoffsSeen",
@@ -507,6 +598,7 @@ describe("continuum status --json", () => {
       feature: "alpha",
       latestVersion: "v1",
       draft: "same",
+      newDecisions: [],
       gate: {
         latest: { passed: false, findings: 2, recorded: { passed: false, findings: 2 } },
         draft: { passed: false, findings: 2 },
@@ -529,6 +621,7 @@ describe("continuum status --json", () => {
       latestVersion: null,
       contentHash: null,
       draft: "unpublished",
+      newDecisions: [],
       gate: { latest: null, draft: { passed: true, findings: 0 } },
     });
   });

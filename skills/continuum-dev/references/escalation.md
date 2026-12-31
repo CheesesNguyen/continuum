@@ -59,8 +59,8 @@ When the DEV runs you on a feature whose DEV Step is `escalated`:
 
 1. Run `continuum dev resume <feature> --json`. It writes nothing and `data.sync` is a sync plan:
    carry it out ([steps.md](steps.md), "Running a git plan"). It merges the base branch into
-   `dev/<feature>`, which brings the answering Decisions. With `data.syncSkipped`, there is no
-   remote: go to step 2 at once.
+   `dev/<feature>`, which brings the answering Decisions. With `data.syncSkipped` the first call
+   has already applied it: do not repeat it, and read its result as in step 2.
 2. Run `continuum dev resume <feature> --synced --json`.
    - Exit 0: `data.answered` lists the Escalations now `answered`. Commit the change:
      `git add -- .continuum/features/<feature>`, then `git commit -m <feature>-resume`.

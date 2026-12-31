@@ -150,9 +150,18 @@ async function testerTestsOf(branch: string | undefined, root: string, trusted: 
   return { files: tests.files, refused: tests.refused.map(testsUnreadable) };
 }
 
+/** What the summary says was checked; a `dev/` or `tester/` branch's feature may be off the base. */
+function checkedFeature(feature: string | undefined, branch: string | undefined): string {
+  if (feature !== undefined) return `feature ${escapeControls(feature)}`;
+  const named = featureOfTesterBranch(branch) ?? featureOfBranch(branch);
+  if (named === undefined) return "no dev/<feature> branch";
+  return `feature ${escapeControls(named)} is not on the base branch`;
+}
+
 function report(
   output: Output,
   feature: string | undefined,
+  branch: string | undefined,
   paths: number,
   findings: readonly Finding[],
 ): number {
@@ -162,8 +171,7 @@ function report(
     output.context.writeOut(jsonEnvelope(passed, data, findings));
   } else {
     const outcome = passed ? "passed" : plural(findings.length, "problem");
-    const what =
-      feature === undefined ? "no dev/<feature> branch" : `feature ${escapeControls(feature)}`;
+    const what = checkedFeature(feature, branch);
     const summary = `verify: ${outcome} (${what}, ${plural(paths, "changed path")})`;
     output.context.writeOut([...findings.map(formatFindingLine), summary, ""].join("\n"));
   }
@@ -193,7 +201,7 @@ export async function runVerify(options: VerifyOptions, context: CliContext): Pr
     base: baseFeature === undefined ? undefined : verifyFeature(baseFeature, base),
     head: baseFeature === undefined ? undefined : headFeature(baseFeature.id, head),
   });
-  return report(output, baseFeature?.id, paths.value.length, findings);
+  return report(output, baseFeature?.id, options.branch, paths.value.length, findings);
 }
 
 /** Registers `continuum verify`. */

@@ -1,9 +1,11 @@
-import { cp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import type { CliContext } from "../../src/cli/context.ts";
 import { run } from "../../src/cli/main.ts";
+import { stringifyYaml } from "../../src/io/yaml.ts";
 import { captureOutput } from "../helpers/capture.ts";
+import { failingContract, passingContract } from "../helpers/dev-fixture.ts";
 import { tempRepos } from "../helpers/temp-repo.ts";
 
 // `continuum verify` end to end on a base checkout and a PR head on disk (P5-11): trusted inputs
@@ -18,10 +20,7 @@ afterEach(async () => {
 const NOW = new Date("2026-11-30T10:00:00Z");
 const FEATURE = "password-reset";
 const DIR = `.continuum/features/${FEATURE}`;
-const CONTRACT = await readFile(
-  new URL("../fixtures/synthetic/minimal-valid.yaml", import.meta.url),
-  "utf8",
-);
+const CONTRACT = stringifyYaml(await passingContract());
 const CONFIG = `schemaVersion: 1
 language: en
 dev:
@@ -66,10 +65,10 @@ interface Pair {
 }
 
 /** A base with v1 published, and a head that copies it and finishes the DEV Workflow. */
-async function pair(): Promise<Pair> {
+async function pair(contract = CONTRACT): Promise<Pair> {
   const base = await repos.create({
     ".continuum/config.yaml": CONFIG,
-    [`${DIR}/contract.yaml`]: CONTRACT,
+    [`${DIR}/contract.yaml`]: contract,
   });
   const published = await cli(base, ["publish", FEATURE]);
   if (published.exitCode !== 0) throw new Error(published.stdout + published.stderr);
@@ -137,6 +136,42 @@ describe("continuum verify", () => {
     expect(json.exitCode).toBe(1);
     expect(parsed(json.stdout).ok).toBe(false);
     expect(rulesOf(json.stdout)).toEqual(["verify/gate-missing"]);
+  });
+
+  test("a feature that is not on the base exits 1 and the summary says so", async () => {
+    const p = await pair();
+    await rm(join(p.base, DIR), { recursive: true });
+    const changed = `A\t${DIR}/state/dev.yaml\nA\t${DIR}/dev/plan.yaml\n`;
+    await writeFile(join(p.work, "changed.txt"), changed);
+    const text = await cli(p.head, verifyArgs(p));
+    expect(text.stdout).toContain("verify/not-handed-off");
+    expect(text.stdout).toContain(
+      `verify: 1 problem (feature ${FEATURE} is not on the base branch, 2 changed paths)\n`,
+    );
+    expect(text.exitCode).toBe(1);
+    const json = await cli(p.head, verifyArgs(p, ["--json"]));
+    expect(rulesOf(json.stdout)).toEqual(["verify/not-handed-off"]);
+    expect(parsed(json.stdout).data).toEqual({ feature: null, changedPaths: 2, passed: false });
+    expect(json.exitCode).toBe(1);
+  });
+
+  test("a tester/ branch whose feature is not on the base names the feature", async () => {
+    const p = await pair();
+    await rm(join(p.base, DIR), { recursive: true });
+
+    const result = await cli(p.head, [...verifyArgs(p), "--branch", `tester/${FEATURE}`]);
+
+    expect(result.stdout).toContain(`(feature ${FEATURE} is not on the base branch, `);
+    expect(result.exitCode).toBe(1);
+  });
+
+  test("a version that fails the Readiness Gate exits 1 and names the way out", async () => {
+    const p = await pair(stringifyYaml(await failingContract()));
+    const result = await cli(p.head, verifyArgs(p));
+    expect(result.stdout).toContain("verify/readiness-failed");
+    expect(result.stdout).toContain("the BA must publish a version that passes it");
+    expect(result.stdout).toContain(`verify: 1 problem (feature ${FEATURE}, 3 changed paths)\n`);
+    expect(result.exitCode).toBe(1);
   });
 
   test("--changed-files - reads stdin", async () => {

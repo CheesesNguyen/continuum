@@ -24,7 +24,8 @@ The brief from `continuum-tester` names the feature, the Contract Version and it
 Decisions folder and the current Test Spec, if any. On a Contract Change it names the flagged
 cases and the uncovered ACs; on a retry it quotes the CLI's findings.
 
-Read the Contract Version, every Decision and the current Test Spec. **Never open the source**,
+Read the Contract Version, every Decision, the current Test Spec, and the top-level project
+manifest and README, which show the surfaces this repo holds. **Never open the source**,
 by any tool: not to find a value, a screen name or an error text. You design what the Contract
 asks for, not what was built. When the Contract does not say enough to write a case, write the
 case from what it does say and name the gap when you hand back.
@@ -50,7 +51,9 @@ matters, mention it when you hand back.
    row or a log line.
 7. **Automated or manual.** Set `automated: true` when the case can run without a person and
    check a result exactly. Leave it `false` for a case that needs a person's eyes or a real
-   outside service. Never mark a case automated when only a model could judge its result.
+   outside service. Never mark a case automated when only a model could judge its result. A case
+   whose surface this repo does not hold is `automated: false`,
+   or is written at the API the Contract describes (a UI case in a backend-only repo, for one).
 8. **Check coverage yourself** before writing: every AC from step 1 is in at least one case's
    `acs`; every ID you list exists in the Contract Version; case IDs are unique.
 

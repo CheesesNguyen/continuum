@@ -14,7 +14,8 @@ export interface TraceInput {
   readonly contract: Contract;
   readonly testSpec?: TestSpec | undefined;
   readonly plan?: DevPlan | undefined;
-  readonly gateResults: readonly GateResult[];
+  /** Absent with no DEV state: there is no code to miss, so no `no code` gap is listed. */
+  readonly gateResults?: readonly GateResult[] | undefined;
   /** A `REQ-…` or `AC-…` ID to narrow the output to. */
   readonly query?: string | undefined;
 }
@@ -66,7 +67,7 @@ export function buildTrace(input: TraceInput): TraceResult {
   const entries = selected.map(({ requirement, ac }): TraceEntry => {
     const testCases = (testSpec?.cases ?? []).filter((c) => c.acs.includes(ac)).map((c) => c.id);
     const phase = plan?.phases.find((p) => p.acs.includes(ac))?.id;
-    const files = phase === undefined ? [] : filesOfPhase(phase, gateResults);
+    const files = phase === undefined ? [] : filesOfPhase(phase, gateResults ?? []);
     return phase === undefined
       ? { requirement, ac, testCases, files }
       : { requirement, ac, testCases, phase, files };
@@ -76,7 +77,9 @@ export function buildTrace(input: TraceInput): TraceResult {
     ...(testSpec !== undefined && e.testCases.length === 0
       ? [{ ac: e.ac, gap: "no test case" as const }]
       : []),
-    ...(e.files.length === 0 ? [{ ac: e.ac, gap: "no code" as const }] : []),
+    ...(gateResults !== undefined && e.files.length === 0
+      ? [{ ac: e.ac, gap: "no code" as const }]
+      : []),
   ]);
 
   return { ok: true, testSpec: testSpec === undefined ? "none yet" : "present", entries, gaps };

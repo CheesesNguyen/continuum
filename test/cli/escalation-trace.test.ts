@@ -321,13 +321,90 @@ describe("trace", () => {
     expect(result.exitCode).toBe(3);
   });
 
-  test("a feature with no DEV state exits 3 with dev/no-state", async () => {
-    const root = await repos.create(await devRepoFiles());
+  test("with no DEV state traces the Test Spec's version, with no phase, files or code gap", async () => {
+    const root = await repos.create(
+      await devRepoFiles({
+        v2: true,
+        extra: { [`${FEATURE_DIR}/test-spec.yaml`]: SPEC, [DEV_PLAN]: COVERING_PLAN },
+      }),
+    );
+
+    const result = await json(root, ["trace", FEATURE]);
+
+    expect(result.exitCode).toBe(0);
+    const data = result.envelope.data as { entries: unknown[]; gaps: { gap: string }[] };
+    expect(data).toMatchObject({ devState: "none yet", contractVersion: "v1" });
+    expect(data.entries[0]).toEqual({
+      requirement: "REQ-001",
+      ac: "REQ-001.AC-01",
+      testCases: ["TC-001"],
+      files: [],
+    });
+    expect(data.gaps.map((g) => g.gap)).not.toContain("no code");
+  });
+
+  test("with no DEV state and no Test Spec traces the latest version and says so", async () => {
+    const root = await repos.create(await devRepoFiles({ v2: true }));
+
+    const result = await cli(root, ["trace", FEATURE, "REQ-001.AC-01"]);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toBe(
+      [
+        "DEV state: none yet; tracing Contract Version v2",
+        "Test Spec: none yet",
+        "REQ-001 REQ-001.AC-01",
+        "  test cases: none",
+        "  phase: none",
+        "  files: none",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  test("a feature with no published version exits 3 with usage/no-version", async () => {
+    const root = await repos.create(await devRepoFiles({ noVersion: true }));
+
+    const result = await json(root, ["trace", FEATURE]);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.envelope.errors[0]?.rule).toBe("usage/no-version");
+  });
+
+  test("a DEV state on a version that is not published is still dev/no-state", async () => {
+    const root = await repos.create(
+      await devRepoFiles({ state: stateWithFiles().replaceAll(": v1", ": v9") }),
+    );
 
     const result = await json(root, ["trace", FEATURE]);
 
     expect(result.exitCode).toBe(3);
     expect(result.envelope.errors[0]?.rule).toBe("dev/no-state");
+  });
+
+  test("with no DEV state, a Test Spec on an unpublished version is usage/unknown-version", async () => {
+    const spec = SPEC.replace("contractVersion: v1", "contractVersion: v9");
+    const root = await repos.create(
+      await devRepoFiles({ extra: { [`${FEATURE_DIR}/test-spec.yaml`]: spec } }),
+    );
+
+    const result = await json(root, ["trace", FEATURE]);
+
+    expect(result.exitCode).toBe(3);
+    expect(result.envelope.errors[0]?.rule).toBe("usage/unknown-version");
+  });
+
+  test("--json with a DEV state has only the four keys", async () => {
+    const root = await traceRepo(true);
+
+    const result = await json(root, ["trace", FEATURE]);
+
+    expect(Object.keys(result.envelope.data ?? {})).toEqual([
+      "feature",
+      "testSpec",
+      "entries",
+      "gaps",
+    ]);
   });
 
   test("an invalid file exits 2 and traces nothing", async () => {
