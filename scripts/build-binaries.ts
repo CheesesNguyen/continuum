@@ -44,10 +44,24 @@ const buildId = buildIdFrom(
 );
 const define = `CONTINUUM_BUILD_ID=${JSON.stringify(buildId)}`;
 
+/**
+ * Bun 1.3.11 leaves an invalid signature in its macOS binaries, and macOS can kill such a file
+ * (exit 137). Signs it again, ad hoc. Only macOS has `codesign`; elsewhere this only warns.
+ */
+function signForMacOs(outfile: string): void {
+  if (process.platform !== "darwin") {
+    console.warn(`${outfile} is not signed: run \`codesign --force --sign - ${outfile}\` on a Mac`);
+    return;
+  }
+  execFileSync("codesign", ["--force", "--sign", "-", outfile], { stdio: "inherit" });
+  execFileSync("codesign", ["--verify", "--strict", outfile], { stdio: "inherit" });
+}
+
 mkdirSync(OUT_DIR, { recursive: true });
 for (const target of requested.length > 0 ? requested : TARGETS) {
   const outfile = outfileFor(target);
   const args = ["build", "--compile", `--target=${target}`, "--define", define, ENTRY];
   execFileSync("bun", [...args, "--outfile", outfile], { stdio: "inherit" });
+  if (target.includes("darwin")) signForMacOs(outfile);
   console.log(`built ${outfile}`);
 }
