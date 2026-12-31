@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Continuum cho DEV</title>
+<meta name="description" content="Hướng dẫn cho DEV: cài đặt, làm một tính năng qua các Gate, lệnh của người gộp, mã luật và giới hạn.">
+<style>
+:root{--bg:#fcfdfc;--fg:#1a2321;--muted:#51605c;--line:#d3dcd9;--accent:#0a5f58;--tint:#eef4f2;--code:#f0f4f3;--bar:#0a5f58;--barfg:#fff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#121716;--fg:#e2e9e7;--muted:#a5b3af;--line:#35403d;--accent:#7fcdc3;--tint:#1a2321;--code:#1a2220;--bar:#24524d;--barfg:#f2f8f6}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font:1.0625rem/1.62 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif}
+a{color:var(--accent);text-underline-offset:.18em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:2px}
+.skip{position:absolute;left:-999rem;top:0;background:var(--bar);color:var(--barfg);padding:.6rem 1rem;z-index:2}
+.skip:focus{left:0}
+.top{border-bottom:1px solid var(--line)}
+.top-in{max-width:74rem;margin:0 auto;padding:.8rem 1.25rem;display:flex;flex-wrap:wrap;gap:.25rem 2rem;align-items:baseline}
+.top b{font-size:1.0625rem}
+.top ul{list-style:none;display:flex;flex-wrap:wrap;gap:0 .25rem;margin:0 0 0 -.6rem;padding:0}
+.top li a{display:block;padding:.4rem .6rem;color:var(--muted);text-decoration:none}
+.top li a:hover{color:var(--fg);text-decoration:underline}
+.top li a[aria-current]{color:var(--fg);font-weight:650;box-shadow:inset 0 -2px var(--accent)}
+.wrap{max-width:74rem;margin:0 auto;padding:0 1.25rem 4rem}
+.toc{font-size:.9375rem;margin:1.75rem 0 0;padding:1rem 0 .9rem;border:solid var(--line);border-width:1px 0}
+.toc p{margin:0 0 .35rem;font-weight:650}
+.toc ol{margin:0;padding:0;list-style:none;columns:2;column-gap:1.25rem}
+.toc a{display:block;padding:.28rem 0;color:var(--muted);text-decoration:none;line-height:1.35;break-inside:avoid}
+.toc a:hover{color:var(--accent);text-decoration:underline}
+main{min-width:0}
+h1,h2,h3{line-height:1.22;text-wrap:balance;letter-spacing:-.011em}
+h1{font-size:clamp(1.75rem,1.35rem + 1.9vw,2.6rem);font-weight:720;margin:2.2rem 0 .9rem;letter-spacing:-.02em}
+h2{font-size:1.55rem;font-weight:700;margin:3.4rem 0 .9rem;padding-top:1.1rem;border-top:2px solid var(--fg)}
+h3{font-size:1.125rem;font-weight:680;margin:2rem 0 .4rem}
+p,ul,ol,dl{margin:.7rem 0}
+li{margin:.3rem 0}
+li::marker{color:var(--muted)}
+main>p,main>ul,main>ol,.rec,.steps{max-width:46rem}
+.lead{font-size:1.2rem;line-height:1.55;color:var(--fg);max-width:44rem}
+.note{color:var(--muted);font-size:.9688rem}
+code,pre,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+code{font-size:.885em;background:var(--code);padding:.1em .32em;border-radius:3px;overflow-wrap:anywhere}
+pre{background:var(--code);border:1px solid var(--line);border-radius:4px;padding:.85rem 1rem;overflow-x:auto;font-size:.8438rem;line-height:1.55;margin:.8rem 0;max-width:100%}
+pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.9rem 1.75rem;margin:1.5rem 0 0;padding:1rem 1.15rem;background:var(--tint);border-radius:4px}
+.facts div{min-width:0}
+dt{font-weight:650}
+dd{margin:0}
+.facts dt{font-size:.875rem;color:var(--muted)}
+.scroll{overflow-x:auto;margin:1rem 0;max-width:100%}
+table{border-collapse:collapse;width:100%;min-width:40rem;font-size:.9688rem;line-height:1.5}
+caption{text-align:left;color:var(--muted);font-size:.9063rem;padding-bottom:.4rem}
+th,td{text-align:left;vertical-align:top;padding:.6rem .9rem .6rem 0;border-bottom:1px solid var(--line)}
+thead th{border-bottom:2px solid var(--fg);font-size:.9063rem}
+tbody th{font-weight:650}
+td:first-child code{white-space:nowrap}
+.rec{padding:1.15rem 0 1.05rem;border-top:1px solid var(--line)}
+h2+.rec,p+.rec:first-of-type{border-top:0}
+.rec h3{margin:0 0 .35rem}
+.rec>p{margin:.2rem 0 .6rem}
+.kv{margin:.5rem 0 0}
+.kv>div{display:grid;grid-template-columns:7.75rem minmax(0,1fr);gap:0 1.1rem;padding:.22rem 0}
+.kv dt{color:var(--muted);font-weight:600;font-size:.9375rem;line-height:1.72}
+.kv dd>p:first-child,.kv dd>ul:first-child{margin-top:0}
+.kv dd>p:last-child{margin-bottom:0}
+.kv .you dt,.kv .you dd{color:var(--accent);font-weight:600}
+.steps{list-style:none;margin:1rem 0;padding:0;counter-reset:s}
+.steps>li{counter-increment:s;position:relative;padding:0 0 1.5rem 3rem;margin:0}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:.05rem;font-size:1.3rem;font-weight:700;line-height:1.2;color:var(--accent);font-variant-numeric:tabular-nums}
+.steps>li:not(:last-child)::after{content:"";position:absolute;left:.4rem;top:2rem;bottom:.35rem;width:1px;background:var(--line)}
+.steps h3{margin:0 0 .3rem}
+.terms>div{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:0 1.25rem;padding:.5rem 0;border-bottom:1px solid var(--line);max-width:52rem}
+.pass{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:1.1rem 0;padding:0;list-style:none;border:1px solid var(--line);border-radius:4px}
+.pass>li{margin:0;padding:.9rem 1.1rem}
+.pass>li+li{border-left:1px solid var(--line)}
+.pass h3{margin:0 0 .3rem;font-size:1rem}
+.pass ul{margin:0;padding-left:1.1rem}
+.pass ul li{margin:.2rem 0}
+.lanes.lanes{max-width:none}
+.lanes li:nth-child(n+3){border-top:1px solid var(--line)}
+.lanes{list-style:none;margin:1.25rem 0;padding:0;border:1px solid var(--line);border-radius:4px;font-size:.9688rem;line-height:1.48}
+.lanes li{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:linear-gradient(var(--line),var(--line)) 33.333% 0/1px 100% no-repeat,linear-gradient(var(--line),var(--line)) 66.667% 0/1px 100% no-repeat}
+.lanes .head{font-weight:700;border-bottom:2px solid var(--fg)}
+.lanes li>div{padding:.75rem 1rem}
+.lanes .ba{grid-column:1}.lanes .dev{grid-column:2}.lanes .te{grid-column:3}
+.lanes div,.lanes .bar{grid-row:1}
+.lanes .who{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lanes .bar{grid-column:1/-1;background:var(--bar);color:var(--barfg);display:block;padding:.6rem 1rem;font-weight:600}
+.lanes .bar code{background:none;padding:0}
+.lanes .back{background-color:var(--tint)}
+.go{font-weight:650;color:var(--accent)}
+.foot{margin-top:3.5rem;padding-top:1rem;border-top:1px solid var(--line);color:var(--muted);font-size:.9375rem}
+@media (min-width:64rem){
+.wrap{display:grid;grid-template-columns:14rem minmax(0,1fr);gap:0 3.5rem}
+.toc{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;margin:0;padding:2.6rem 0 1.5rem;border:0}
+.toc ol{columns:1}
+}
+@media (max-width:40rem){
+body{font-size:1rem}
+.kv>div,.terms>div{grid-template-columns:1fr}
+.kv>div{padding:.35rem 0}
+.steps>li{padding-left:2.1rem}
+.pass{grid-template-columns:1fr}
+.pass>li+li{border-left:0;border-top:1px solid var(--line)}
+.lanes .head{display:none}
+.lanes li{display:block;background:none;border-top:1px solid var(--line)}
+.lanes li.back{background:var(--tint)}
+.lanes .who{position:static;width:auto;height:auto;clip-path:none;display:block;font-weight:700}
+}
+@media (max-width:26rem){.toc ol{columns:1}}
+@media print{
+:root{--bg:#fff;--fg:#000;--muted:#333;--line:#bbb;--accent:#000;--tint:#fff;--code:#fff;--bar:#fff;--barfg:#000}
+body{font-size:10pt;line-height:1.45}
+.top ul,.toc,.skip{display:none}
+.wrap{display:block;max-width:none;padding:0}.top-in{padding:0 0 .3rem}
+h2{margin-top:1.6rem;break-after:avoid}h3{break-after:avoid}
+.rec,.steps>li,tr,pre,.lanes li,.terms>div{break-inside:avoid}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.scroll{overflow:visible}table{min-width:0}
+.facts,.lanes .bar{border:1px solid #bbb}
+main>p,main>ul,main>ol,.rec,.steps,.lead{max-width:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#noi-dung">Tới nội dung chính</a>
+<header class="top"><div class="top-in"><b>Sổ tay Continuum</b>
+<nav aria-label="Các trang"><ul>
+<li><a href="index.html">Tổng quan</a></li>
+<li><a href="ba.html">BA</a></li>
+<li><a href="dev.html" aria-current="page">DEV</a></li>
+<li><a href="tester.html">Tester</a></li>
+</ul></nav></div></header>
+<div class="wrap">
+<nav class="toc" aria-labelledby="toc-t"><p id="toc-t">Trong trang này</p>
+<ol>
+<li><a href="#kho">Chỗ khó hôm nay và cách Continuum giúp</a></li>
+<li><a href="#tu">Vài từ cần biết</a></li>
+<li><a href="#giao-nhan">Bạn nhận gì, làm ra gì, giao cho ai</a></li>
+<li><a href="#cai-dat">Cài đặt</a></li>
+<li><a href="#hang-ngay">Một tính năng từ đầu tới cuối</a></li>
+<li><a href="#nguoi-gop">Người gộp pull request</a></li>
+<li><a href="#tinh-huong">Tình huống hay gặp</a></li>
+<li><a href="#nen">Nên và không nên</a></li>
+<li><a href="#gioi-han">Điều chưa chắc và giới hạn</a></li>
+<li><a href="#doc-them">Đọc thêm</a></li>
+</ol></nav>
+<main id="noi-dung" tabindex="-1">
+<h1>Continuum cho DEV</h1>
+<p class="lead">Agent của bạn đọc Contract đã nằm trên nhánh chính, chia việc thành phase, viết code và qua Gate sau mỗi phase. Nó chỉ dừng khi có câu hỏi cần người trả lời, khi lệnh từ chối mà nó không sửa được, hoặc khi xong.</p>
+<p>Trang này cũng dành cho người cài Continuum vào repo và người gộp pull request.</p>
+<dl class="facts">
+<div><dt>Bạn dùng</dt><dd>Claude Code, <code>continuum</code>, <code>gh</code></dd></div>
+<div><dt>Nhánh làm việc</dt><dd><code>dev/&lt;feature&gt;</code></dd></div>
+<div><dt>Câu đầu tiên</dt><dd>“Làm tính năng huy-dat-phong”, hoặc <code>/continuum-dev huy-dat-phong</code></dd></div>
+</dl>
+
+<h2 id="kho">Chỗ khó hôm nay và cách Continuum giúp</h2>
+<p>Dòng “Cái gì giữ” tách rõ bốn thứ: lệnh từ chối thật, hook chặn sớm nhưng vòng qua được, skill chỉ là lời dặn, và người.</p>
+<section class="rec"><h3>Nhận bản yêu cầu mới, phải dò lại từ đầu</h3>
+<p>File Word có vài chỗ bôi vàng. Bạn không chắc đã đủ, nên đọc lại cả bản, rồi giải thích lại cho AI.</p>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Contract nằm trong repo, agent đọc thẳng. <code>continuum diff huy-dat-phong v1 v2</code> liệt kê từng mục đổi theo mã.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>CLI.</strong> Mỗi bản có mã băm. Bản đã publish bị sửa thì <code>check</code> báo <code>version/hash-mismatch</code>.</dd></div></dl></section>
+<section class="rec"><h3>Code xong mới biết yêu cầu đã đổi</h3>
+<p>BA đổi hạn từ 2 giờ thành 4 giờ hôm thứ Ba. Bạn biết vào thứ Sáu, khi Tester báo lỗi.</p>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>State của DEV ghi đang làm trên bản nào. Nhánh chính có bản mới là Change thì <code>dev resume</code> đưa bạn về bước lập kế hoạch trên bản đó.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>CLI</strong>, lúc gộp: <code>verify/stale-contract</code>. Nó không báo ngay lúc bạn đang gõ code.</dd></div></dl></section>
+<section class="rec"><h3>AI tự viết test cho code của chính nó</h3>
+<p>Yêu cầu là 2 giờ, AI hiểu thành 1 giờ. Code làm 1 giờ, test kiểm 1 giờ, tất cả xanh.</p>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Mỗi Phase Gate chạy test do Tester viết từ Contract. Một reviewer ngữ cảnh mới đối chiếu code với từng AC.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>CLI</strong> từ chối ghi “chưa chạy test” khi thư mục test của Tester đã có file. <strong>Hook</strong> chặn agent sửa test của Tester; nếu lọt thì <code>verify/tester-test-edited</code> bắt ở pull request. Kết quả test và phát hiện của reviewer thì do agent báo.</dd></div></dl></section>
+<section class="rec"><h3>Chỗ chưa rõ, AI tự chọn một cách</h3>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Contract không trả lời được thì reviewer nêu câu hỏi. Phát hiện nghiêm trọng thành Escalation gửi đúng Role, và Workflow dừng.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>CLI</strong> không cho đi tiếp khi Escalation chưa có Decision trả lời (<code>dev/escalation-unanswered</code>). Nhận ra chỗ chưa rõ thì vẫn là việc của reviewer, một model.</dd></div></dl></section>
+<section class="rec"><h3>Sót một tiêu chí mà không ai biết</h3>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Mỗi AC phải nằm trong một phase. <code>continuum trace</code> cho thấy AC nào có test case nào, làm ở phase nào, ở file nào.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>CLI</strong> từ chối kế hoạch bỏ sót AC (<code>dev/ac-uncovered</code>). Danh sách file trong <code>trace</code> là do agent khai.</dd></div></dl></section>
+
+<h2 id="tu">Vài từ cần biết</h2>
+<dl class="terms">
+<div><dt>Contract Version</dt><dd>Bản Contract đã publish, bất biến: v1, v2… Bạn làm theo bản này, không theo bản nháp <code>contract.yaml</code> của BA.</dd></div>
+<div><dt>Acceptance criterion (AC)</dt><dd>Một điều kiện kiểm được, mã như <code>REQ-001.AC-02</code>. Kế hoạch, test case và Defect đều trỏ vào mã này.</dd></div>
+<div><dt>Decision</dt><dd>Điều đã chốt, kèm lý do. Ràng buộc code như một AC.</dd></div>
+<div><dt>Readiness Gate</dt><dd>Máy kiểm hình thức của Contract. Bản trượt thì bạn không bắt đầu được.</dd></div>
+<div><dt>Phase Gate</dt><dd>Chốt cuối mỗi phase: test của Tester, cộng phát hiện của reviewer. CLI quyết đạt hay trượt.</dd></div>
+<div><dt>Escalation</dt><dd>Câu hỏi làm Workflow dừng, gửi cho Role có quyền trả lời.</dd></div>
+<div><dt>Defect</dt><dd>Test case trượt khi Tester kiểm nhánh đã xong của bạn.</dd></div>
+<div><dt>Change, Clarification</dt><dd>Change làm đổi điều test phải kiểm. Clarification thì không, và không bắt bạn làm lại.</dd></div>
+</dl>
+
+<h2 id="giao-nhan">Bạn nhận gì, làm ra gì, giao cho ai</h2>
+<ol class="pass">
+<li><h3>Nhận</h3><ul><li>Contract Version và Decision, từ nhánh chính</li><li>Test của Tester, từ nhánh chính</li><li>Defect loại <code>code-fault</code></li></ul></li>
+<li><h3>Làm ra</h3><ul><li>Kế hoạch theo phase</li><li>Code và unit test của bạn</li><li>Kết quả từng Phase Gate</li></ul></li>
+<li><h3>Giao</h3><ul><li>Pull request từ <code>dev/&lt;feature&gt;</code></li><li>Tester chạy mọi test case trên nhánh đó</li><li>Người khác gộp, sau <code>verify</code></li></ul></li>
+</ol>
+
+<h2 id="cai-dat">Cài đặt</h2>
+<h3>1. Lấy file chạy</h3>
+<p>Chưa có bản phát hành để tải. Build từ repo Continuum, cần quyền đọc repo, git, Node từ 22.12, pnpm 11 và Bun (cấu hình CI ghim 1.3.11):</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>git clone https://github.com/CheesesNguyen/continuum.git
+cd continuum
+pnpm install --frozen-lockfile
+pnpm build:binary bun-darwin-arm64
+mkdir -p ~/.local/bin
+cp dist/continuum-darwin-arm64 ~/.local/bin/continuum
+continuum --version</code></pre>
+<p>In ra <code>0.1.0</code> là được. Không tìm thấy lệnh thì thêm <code>~/.local/bin</code> vào <code>PATH</code>. Hook cũng gọi <code>continuum</code> qua <code>PATH</code>; thiếu nó thì hook cho qua hết.</p>
+<p>Máy khác thì đổi tên đích: <code>bun-darwin-x64</code>, <code>bun-linux-x64</code>, <code>bun-linux-arm64</code>, <code>bun-windows-x64</code>, <code>bun-windows-arm64</code>. Mới thử trên Mac chip Apple. Máy nhận file chạy không cần Node hay Bun, nên bạn build một lần rồi chép cho BA và Tester được.</p>
+<p>Bản build nào cũng in <code>0.1.0</code>, nên không nhìn số mà biết bản cũ hay mới. Cả đội nên dùng file từ cùng một lần build.</p>
+<h3>2. Cài vào repo dự án, một lần cho cả đội</h3>
+<p>Ở thư mục gốc của repo dự án. <code>init</code> phải chạy trước, nếu không <code>install</code> từ chối.</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>continuum init --language vi
+continuum install claude-code --role dev
+continuum check</code></pre>
+<p>Dòng cuối phải là <code>0 features checked: no problems</code>. Rồi khai báo Tester trong <code>.continuum/config.yaml</code>, bằng tên đăng nhập GitHub:</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>schemaVersion: 1
+language: vi
+dev:
+  testerTests:
+    dir: tests/continuum/
+    testers: [ten-github-cua-tester]
+  exemptPaths: [docs/]</code></pre>
+<p><code>exemptPaths</code> là các đường dẫn được sửa từ nhánh khác <code>dev/&lt;feature&gt;</code>. Đưa <code>.continuum/</code>, <code>.claude/skills/</code>, <code>.claude/agents/</code>, <code>AGENTS.md</code> và <code>CLAUDE.md</code> (nếu có đổi) vào nhánh chính bằng một pull request riêng. Không commit <code>.claude/settings.local.json</code>.</p>
+<h3>3. Máy của từng DEV</h3>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>gh auth login
+continuum install claude-code --role dev</code></pre>
+<p>Chạy lệnh thứ hai trong bản clone của bạn, kể cả khi skill đã có sẵn trong repo, vì hook nằm trong file cá nhân. Cài đúng thì có:</p>
+<ul>
+<li><code>.claude/agents/continuum-gate-reviewer.md</code>, với dòng <code>tools: Read, Grep, Glob</code></li>
+<li><code>.claude/settings.local.json</code>, với hook <code>continuum hook pre-edit --host claude-code</code></li>
+</ul>
+<p>Chạy lại thì in <code>nothing to install: already up to date</code>.</p>
+<h3>4. Giúp BA và Tester</h3>
+<ul>
+<li><strong>BA:</strong> clone repo, đặt file chạy, <code>gh auth login</code> bằng tài khoản của BA. Skill đã có sẵn trong repo.</li>
+<li><strong>Tester:</strong> như BA, thêm <code>continuum install claude-code --role tester</code>. Phải là bản clone riêng, vì hook của Tester chặn đọc code nguồn.</li>
+<li><strong>Confluence và Jira</strong> (không bắt buộc): xem <a href="../setup/atlassian.md">docs/setup/atlassian.md</a>.</li>
+</ul>
+
+<h2 id="hang-ngay">Một tính năng từ đầu tới cuối</h2>
+<p>Ví dụ tự đặt: người đặt phòng họp tự huỷ lượt đặt, mã <code>huy-dat-phong</code>. Contract v1 có ba AC: huỷ trước ít nhất 2 giờ thì được, muộn hơn thì từ chối, và gửi email báo huỷ. Kết quả lệnh bên dưới là thật, chạy trên repo tạm. Phát hiện của reviewer và kết quả test thì do người viết trang này nhập vào, không phải do agent tìm ra.</p>
+<ol class="steps">
+<li><h3>Bắt đầu</h3>
+<dl class="kv"><div class="you"><dt>Bạn nói</dt><dd>“Làm tính năng huy-dat-phong.”</dd></div>
+<div><dt>Agent làm</dt><dd>Chạy <code>continuum dev start</code>, đồng bộ <code>dev/huy-dat-phong</code> với nhánh chính, đọc Contract Version và Decision.</dd></div>
+<div><dt>Bạn quyết</dt><dd>Lệnh chạy test của Tester, nếu repo không cho thấy. Agent hỏi một lần.</dd></div></dl>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>DEV Step: plan on Contract Version v1</code></pre></li>
+<li><h3>Lập kế hoạch</h3>
+<p>Agent chia thành phase rồi ghi bằng <code>continuum dev plan</code>. Bỏ sót AC gửi email thì bị từ chối, và agent sửa lại:</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>dev/ac-uncovered: REQ-002.AC-01: no phase completes it
+1 problem; nothing recorded</code></pre></li>
+<li><h3>Viết code, qua Phase Gate</h3>
+<p>Agent không hỏi bạn giữa các phase. Trước mỗi Gate, nó gộp nhánh chính vào để lấy test mới của Tester, chạy test, rồi gọi reviewer. Đạt thì commit phase và đi tiếp:</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>Phase Gate passed on P1 (0 minor findings); next: P2</code></pre>
+<p>Test của Tester trượt thì agent sửa code và chạy lại Gate. Ba lần liên tiếp vẫn trượt thì nó dừng và cho bạn xem.</p></li>
+<li><h3>Bị dừng vì lệch</h3>
+<p>Ở P1, code cho huỷ tới trước giờ họp 1 giờ. Reviewer nêu <code>REQ-001.AC-02</code>:</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>Phase Gate failed on P1: 1 serious finding
+Escalations (the question text is in each file):
+  ESC-20261231-5554 (owner BA): .continuum/features/huy-dat-phong/escalations/ESC-20261231-5554.yaml
+DEV Step: escalated</code></pre>
+<dl class="kv"><div><dt>Agent làm</dt><dd>Đẩy Escalation lên nhánh của bạn, nói ai phải trả lời, rồi dừng.</dd></div>
+<div><dt>Bạn quyết</dt><dd>Báo cho BA. Lệch nghiêm trọng luôn đi qua BA, kể cả khi bạn thấy rõ là code sai.</dd></div></dl>
+<p>BA trả lời “giữ 2 giờ”, câu trả lời thành Decision và được gộp vào nhánh chính. Bạn nói “tiếp tục huy-dat-phong”, agent chạy <code>continuum dev resume</code>:</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>answered ESC-20261231-5554
+DEV Step: implement, phase P1</code></pre></li>
+<li><h3>Contract đổi giữa chừng</h3>
+<p>BA publish v2, hạn thành 4 giờ, và bản đó đã lên nhánh chính.</p>
+<dl class="kv"><div class="you"><dt>Bạn nói</dt><dd>“Contract có bản mới, tiếp tục huy-dat-phong.”</dd></div>
+<div><dt>Agent làm</dt><dd>Commit việc đang dở, chạy <code>dev resume</code>, lập kế hoạch lại trên v2 và qua lại mọi Phase Gate.</dd></div></dl>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>DEV Step: plan (moved to v2)</code></pre></li>
+<li><h3>Mở pull request</h3>
+<p>Qua hết các phase, agent đẩy nhánh, chạy thử <code>verify</code>, mở pull request và đưa bạn các lệnh cho người gộp. Lần <code>verify</code> này chỉ để tham khảo; lần do người gộp chạy mới tính.</p></li>
+<li><h3>Tester kiểm và trả Defect</h3>
+<p>Tester thấy vẫn huỷ được khi còn 3 giờ 59 phút. Defect <code>code-fault</code> lên nhánh chính, và pull request của bạn trượt <code>verify/defect-open</code>. Bạn nói “tiếp tục huy-dat-phong”:</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>code-fault DEF-20261231-0a74
+DEV Step: implement, phase P1</code></pre>
+<p>Agent sửa, qua lại Gate, đẩy lên. Chỉ khi Tester chạy lại và đạt thì Defect mới đóng.</p></li>
+</ol>
+
+<h2 id="nguoi-gop">Người gộp pull request</h2>
+<p>CI chưa bật, nên không gì tự chạy <code>verify</code>. <strong>Người gộp là chốt cuối.</strong> Đó phải là một người khác, không phải agent của tác giả. Chạy ở thư mục gốc của repo:</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>git fetch origin
+git switch --detach origin/dev/huy-dat-phong
+git worktree add --detach ../continuum-base origin/HEAD
+git diff --no-renames --name-status origin/HEAD...origin/dev/huy-dat-phong &gt; /tmp/changed.txt
+continuum verify --base-dir ../continuum-base \
+  --trusted-config ../continuum-base/.continuum/config.yaml \
+  --changed-files /tmp/changed.txt \
+  --branch dev/huy-dat-phong --pr-author TEN_GITHUB_TAC_GIA
+git worktree remove ../continuum-base</code></pre>
+<ul>
+<li>Chỉ gộp khi <code>verify</code> in <code>verify: passed</code> và thoát mã 0.</li>
+<li>Sau đó mới tự chạy test của Tester. <code>verify</code> không chạy test, và lệnh test chạy code của pull request.</li>
+<li>Pull request của Tester: làm y hệt, thay nhánh bằng <code>tester/huy-dat-phong</code>.</li>
+<li>Pull request của BA: đội review trên Confluence thì tự lấy bằng chứng rồi chạy <code>continuum ready</code> trước khi gộp, theo <a href="../setup/atlassian.md">docs/setup/atlassian.md</a> mục 4. Bỏ bước này thì không gì chặn một bản chưa được nghiệm thu. Không dùng Confluence thì tự xem pull request chỉ có file trong <code>.continuum/</code>, và phần mô tả ghi <code>Readiness Gate: passed</code>.</li>
+</ul>
+
+<h2 id="tinh-huong">Tình huống hay gặp</h2>
+<h3>Khi đang làm</h3>
+<div class="scroll" tabindex="0" role="group" aria-label="Bảng, cuộn ngang được"><table>
+<thead><tr><th scope="col">Mã</th><th scope="col">Nghĩa là</th><th scope="col">Bạn làm</th></tr></thead><tbody>
+<tr><td><code>dev/no-version</code></td><td>Nhánh chính chưa có Contract Version nào của tính năng</td><td>Chờ pull request của BA được gộp. Đừng gộp <code>ba/&lt;feature&gt;</code> vào nhánh của bạn</td></tr>
+<tr><td><code>dev/readiness-failed</code></td><td>Bản mới nhất trượt Readiness Gate. Chưa ghi gì</td><td>Báo BA. Chờ một bản đạt lên nhánh chính</td></tr>
+<tr><td><code>dev/ac-uncovered</code>, <code>dev/ac-unknown</code></td><td>Kế hoạch sót AC, hoặc nêu AC không có</td><td>Agent tự sửa. Sau ba lần vẫn bị từ chối thì bạn xem</td></tr>
+<tr><td><code>dev/escalation-unanswered</code></td><td>Chưa có Decision trả lời trên nhánh chính</td><td>Nhắc Role ghi trong Escalation, hoặc gộp pull request trả lời của họ</td></tr>
+<tr><td><code>dev/wrong-step</code></td><td>Lệnh không hợp với Step hiện tại, hoặc không có gì để đi tiếp</td><td>Xem Step bằng <code>continuum status &lt;feature&gt;</code></td></tr>
+<tr><td><code>gate/tests-not-run</code></td><td>Có test của Tester mà báo là chưa chạy</td><td>Cho agent biết lệnh chạy test</td></tr>
+<tr><td><code>gate/unknown-id</code></td><td>Reviewer nêu một mã không có thật. Cả lần ghi bị từ chối</td><td>Agent cho review lại</td></tr>
+<tr><td><code>hook/tester-test-protected</code></td><td>Agent định sửa test của Tester</td><td>Để yên. Test sai thì nêu ở Gate, câu hỏi đi về Tester</td></tr>
+<tr><td><code>sync/merge-in-progress</code></td><td>Gộp nhánh chính bị xung đột</td><td>Bạn gộp xong hoặc huỷ, rồi gọi lại agent</td></tr>
+<tr><td><code>install/user-content</code></td><td>Một file skill đã bị sửa tay. Chưa ghi gì</td><td>Khôi phục file đó rồi cài lại</td></tr>
+</tbody></table></div>
+<h3>Khi <code>verify</code> trượt</h3>
+<div class="scroll" tabindex="0" role="group" aria-label="Bảng, cuộn ngang được"><table>
+<thead><tr><th scope="col">Mã</th><th scope="col">Nghĩa là</th><th scope="col">Bạn làm</th></tr></thead><tbody>
+<tr><td><code>verify/stale-contract</code></td><td>Nhánh chính đã có bản mới, và là Change</td><td>Nói “tiếp tục &lt;feature&gt;”, lập lại kế hoạch, qua lại Gate</td></tr>
+<tr><td><code>verify/gate-missing</code></td><td>Chưa tới <code>finish</code>, hoặc một phase chưa qua Gate</td><td>Chạy nốt. Không sửa tay <code>state/dev.yaml</code></td></tr>
+<tr><td><code>verify/plan-uncovered</code></td><td>Kế hoạch không khớp bản đang làm</td><td>Lập lại kế hoạch</td></tr>
+<tr><td><code>verify/escalation-open</code></td><td>Còn Escalation chưa có câu trả lời trên nhánh chính</td><td>Chờ trả lời, rồi đi tiếp</td></tr>
+<tr><td><code>verify/defect-open</code></td><td>Còn Defect <code>code-fault</code> hoặc <code>requirement-gap</code></td><td>Lỗi code thì sửa rồi nhờ Tester chạy lại. Yêu cầu hở thì chờ BA</td></tr>
+<tr><td><code>verify/tester-test-edited</code></td><td>Pull request sửa file của Tester</td><td>Trả file về như trên nhánh chính</td></tr>
+<tr><td><code>verify/not-handed-off</code></td><td>Bản đang làm không có trên nhánh chính, hoặc khác bản ở đó</td><td>Nhờ gộp pull request của BA, bắt đầu từ bản ở nhánh chính</td></tr>
+<tr><td><code>verify/readiness-failed</code></td><td>Cả bản bạn đang làm lẫn bản mới nhất đều trượt Readiness Gate</td><td>Chờ BA publish bản đạt</td></tr>
+<tr><td><code>verify/no-feature</code></td><td>Có sửa code nhưng nhánh không phải <code>dev/&lt;feature&gt;</code> có thật</td><td>Làm trên đúng nhánh, hoặc xin thêm <code>exemptPaths</code></td></tr>
+<tr><td><code>verify/gate-loosened</code>, <code>verify/ci-changed</code></td><td>Pull request có code mà nới config <code>dev</code>; hoặc sửa file CI của Continuum</td><td>Tách phần đó ra pull request riêng</td></tr>
+</tbody></table></div>
+
+<h2 id="nen">Nên và không nên</h2>
+<h3>Nên</h3>
+<ul>
+<li>Chờ Contract lên nhánh chính rồi mới bắt đầu.</li>
+<li>Báo BA ngay khi có Escalation. Jira chỉ là bản sao, có thể chưa cài.</li>
+<li>Vẫn review code như trước. Phase Gate không thay review của người.</li>
+<li>Commit và đẩy cả thư mục của tính năng trong <code>.continuum/</code>, vì state nằm ở đó.</li>
+</ul>
+<h3>Không nên</h3>
+<ul>
+<li>Sửa tay file trong <code>state/</code>, <code>versions/</code>, <code>escalations/</code>, <code>defects/</code>.</li>
+<li>Sửa test của Tester, kể cả bằng lệnh shell mà hook không thấy.</li>
+<li>Đổi config <code>dev</code> chung với pull request có code.</li>
+<li>Để agent của mình tự gộp pull request của mình.</li>
+</ul>
+
+<h2 id="gioi-han">Điều chưa chắc và giới hạn</h2>
+<ul>
+<li><strong>Chưa có agent thật nào đi hết luồng DEV.</strong> Các lệnh và luật có test tự động. Lần chạy thử duy nhất dừng trước khi viết code. Hook chưa được quan sát chặn thật trong Claude Code.</li>
+<li><strong>Reviewer là một model.</strong> Nó có thể bỏ sót, và agent có thể nộp danh sách phát hiện rỗng. <code>verify</code> kiểm Gate đã chạy, không kiểm Gate kết luận đúng.</li>
+<li><strong>Đừng bật <code>planApproval</code> hoặc <code>extraChecks</code>.</strong> Chưa có lệnh ghi kết quả của chúng, nên <code>verify</code> sẽ luôn báo <code>verify/gate-missing</code>.</li>
+<li><strong><code>dev start</code> và <code>verify</code> không kiểm Sign-off.</strong> Chúng kiểm Readiness Gate và việc bản đó đã nằm trên nhánh chính.</li>
+<li><strong>Test của Tester gộp sau Gate cuối của bạn</strong> thì chỉ người gộp chạy.</li>
+<li>Chỉ GitHub. Repo .NET phải tự dựng project test rồi trỏ <code>dev.testerTests.dir</code> vào; cách này chưa ai thử.</li>
+<li>CI có mẫu, chưa từng chạy. Kiro có skill DEV nhưng không có hook và chưa ai chạy thử.</li>
+<li>Mỗi Phase Gate tốn bao nhiêu token thì chưa đo.</li>
+</ul>
+
+<h2 id="doc-them">Đọc thêm</h2>
+<ul>
+<li><a href="../setup/dev.md">docs/setup/dev.md</a>: cài đặt, lệnh của người gộp, mẫu CI (tiếng Anh)</li>
+<li><a href="../formats.md#rule-codes">docs/formats.md</a>: mọi mã luật và cách sửa (tiếng Anh)</li>
+<li><a href="../formats.md#known-limits-of-the-dev-workflow">Giới hạn của DEV Workflow</a> (tiếng Anh)</li>
+<li><a href="../ba-test/kiem-tra-dev.md">docs/ba-test/kiem-tra-dev.md</a>: kịch bản chạy thử với agent thật</li>
+<li><a href="../adr/0009-verify-trusts-only-the-base-branch-and-the-forge-the-cli-decides-gate-findings.md">ADR-0009</a>: vì sao <code>verify</code> chỉ tin nhánh chính (tiếng Anh)</li>
+</ul>
+<p class="foot">Cập nhật 31/12/2026, theo Continuum 0.1.0. Các liên kết trỏ tới file khác trong repo; nếu bạn chỉ nhận riêng trang này, hãy hỏi người gửi để lấy cả repo. File <code>.md</code> đọc dễ nhất trên GitHub.</p>
+</main>
+</div>
+</body>
+</html>

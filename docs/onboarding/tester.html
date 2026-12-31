@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Continuum cho Tester</title>
+<meta name="description" content="Hướng dẫn cho Tester: chuẩn bị, thiết kế test từ Contract, chạy test, phân loại Defect và giới hạn.">
+<style>
+:root{--bg:#fcfdfc;--fg:#1a2321;--muted:#51605c;--line:#d3dcd9;--accent:#0a5f58;--tint:#eef4f2;--code:#f0f4f3;--bar:#0a5f58;--barfg:#fff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#121716;--fg:#e2e9e7;--muted:#a5b3af;--line:#35403d;--accent:#7fcdc3;--tint:#1a2321;--code:#1a2220;--bar:#24524d;--barfg:#f2f8f6}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font:1.0625rem/1.62 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif}
+a{color:var(--accent);text-underline-offset:.18em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:2px}
+.skip{position:absolute;left:-999rem;top:0;background:var(--bar);color:var(--barfg);padding:.6rem 1rem;z-index:2}
+.skip:focus{left:0}
+.top{border-bottom:1px solid var(--line)}
+.top-in{max-width:74rem;margin:0 auto;padding:.8rem 1.25rem;display:flex;flex-wrap:wrap;gap:.25rem 2rem;align-items:baseline}
+.top b{font-size:1.0625rem}
+.top ul{list-style:none;display:flex;flex-wrap:wrap;gap:0 .25rem;margin:0 0 0 -.6rem;padding:0}
+.top li a{display:block;padding:.4rem .6rem;color:var(--muted);text-decoration:none}
+.top li a:hover{color:var(--fg);text-decoration:underline}
+.top li a[aria-current]{color:var(--fg);font-weight:650;box-shadow:inset 0 -2px var(--accent)}
+.wrap{max-width:74rem;margin:0 auto;padding:0 1.25rem 4rem}
+.toc{font-size:.9375rem;margin:1.75rem 0 0;padding:1rem 0 .9rem;border:solid var(--line);border-width:1px 0}
+.toc p{margin:0 0 .35rem;font-weight:650}
+.toc ol{margin:0;padding:0;list-style:none;columns:2;column-gap:1.25rem}
+.toc a{display:block;padding:.28rem 0;color:var(--muted);text-decoration:none;line-height:1.35;break-inside:avoid}
+.toc a:hover{color:var(--accent);text-decoration:underline}
+main{min-width:0}
+h1,h2,h3{line-height:1.22;text-wrap:balance;letter-spacing:-.011em}
+h1{font-size:clamp(1.75rem,1.35rem + 1.9vw,2.6rem);font-weight:720;margin:2.2rem 0 .9rem;letter-spacing:-.02em}
+h2{font-size:1.55rem;font-weight:700;margin:3.4rem 0 .9rem;padding-top:1.1rem;border-top:2px solid var(--fg)}
+h3{font-size:1.125rem;font-weight:680;margin:2rem 0 .4rem}
+p,ul,ol,dl{margin:.7rem 0}
+li{margin:.3rem 0}
+li::marker{color:var(--muted)}
+main>p,main>ul,main>ol,.rec,.steps{max-width:46rem}
+.lead{font-size:1.2rem;line-height:1.55;color:var(--fg);max-width:44rem}
+.note{color:var(--muted);font-size:.9688rem}
+code,pre,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+code{font-size:.885em;background:var(--code);padding:.1em .32em;border-radius:3px;overflow-wrap:anywhere}
+pre{background:var(--code);border:1px solid var(--line);border-radius:4px;padding:.85rem 1rem;overflow-x:auto;font-size:.8438rem;line-height:1.55;margin:.8rem 0;max-width:100%}
+pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.9rem 1.75rem;margin:1.5rem 0 0;padding:1rem 1.15rem;background:var(--tint);border-radius:4px}
+.facts div{min-width:0}
+dt{font-weight:650}
+dd{margin:0}
+.facts dt{font-size:.875rem;color:var(--muted)}
+.scroll{overflow-x:auto;margin:1rem 0;max-width:100%}
+table{border-collapse:collapse;width:100%;min-width:40rem;font-size:.9688rem;line-height:1.5}
+caption{text-align:left;color:var(--muted);font-size:.9063rem;padding-bottom:.4rem}
+th,td{text-align:left;vertical-align:top;padding:.6rem .9rem .6rem 0;border-bottom:1px solid var(--line)}
+thead th{border-bottom:2px solid var(--fg);font-size:.9063rem}
+tbody th{font-weight:650}
+td:first-child code{white-space:nowrap}
+.rec{padding:1.15rem 0 1.05rem;border-top:1px solid var(--line)}
+h2+.rec,p+.rec:first-of-type{border-top:0}
+.rec h3{margin:0 0 .35rem}
+.rec>p{margin:.2rem 0 .6rem}
+.kv{margin:.5rem 0 0}
+.kv>div{display:grid;grid-template-columns:7.75rem minmax(0,1fr);gap:0 1.1rem;padding:.22rem 0}
+.kv dt{color:var(--muted);font-weight:600;font-size:.9375rem;line-height:1.72}
+.kv dd>p:first-child,.kv dd>ul:first-child{margin-top:0}
+.kv dd>p:last-child{margin-bottom:0}
+.kv .you dt,.kv .you dd{color:var(--accent);font-weight:600}
+.steps{list-style:none;margin:1rem 0;padding:0;counter-reset:s}
+.steps>li{counter-increment:s;position:relative;padding:0 0 1.5rem 3rem;margin:0}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:.05rem;font-size:1.3rem;font-weight:700;line-height:1.2;color:var(--accent);font-variant-numeric:tabular-nums}
+.steps>li:not(:last-child)::after{content:"";position:absolute;left:.4rem;top:2rem;bottom:.35rem;width:1px;background:var(--line)}
+.steps h3{margin:0 0 .3rem}
+.terms>div{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:0 1.25rem;padding:.5rem 0;border-bottom:1px solid var(--line);max-width:52rem}
+.pass{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:1.1rem 0;padding:0;list-style:none;border:1px solid var(--line);border-radius:4px}
+.pass>li{margin:0;padding:.9rem 1.1rem}
+.pass>li+li{border-left:1px solid var(--line)}
+.pass h3{margin:0 0 .3rem;font-size:1rem}
+.pass ul{margin:0;padding-left:1.1rem}
+.pass ul li{margin:.2rem 0}
+.lanes.lanes{max-width:none}
+.lanes li:nth-child(n+3){border-top:1px solid var(--line)}
+.lanes{list-style:none;margin:1.25rem 0;padding:0;border:1px solid var(--line);border-radius:4px;font-size:.9688rem;line-height:1.48}
+.lanes li{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:linear-gradient(var(--line),var(--line)) 33.333% 0/1px 100% no-repeat,linear-gradient(var(--line),var(--line)) 66.667% 0/1px 100% no-repeat}
+.lanes .head{font-weight:700;border-bottom:2px solid var(--fg)}
+.lanes li>div{padding:.75rem 1rem}
+.lanes .ba{grid-column:1}.lanes .dev{grid-column:2}.lanes .te{grid-column:3}
+.lanes div,.lanes .bar{grid-row:1}
+.lanes .who{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lanes .bar{grid-column:1/-1;background:var(--bar);color:var(--barfg);display:block;padding:.6rem 1rem;font-weight:600}
+.lanes .bar code{background:none;padding:0}
+.lanes .back{background-color:var(--tint)}
+.go{font-weight:650;color:var(--accent)}
+.foot{margin-top:3.5rem;padding-top:1rem;border-top:1px solid var(--line);color:var(--muted);font-size:.9375rem}
+@media (min-width:64rem){
+.wrap{display:grid;grid-template-columns:14rem minmax(0,1fr);gap:0 3.5rem}
+.toc{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;margin:0;padding:2.6rem 0 1.5rem;border:0}
+.toc ol{columns:1}
+}
+@media (max-width:40rem){
+body{font-size:1rem}
+.kv>div,.terms>div{grid-template-columns:1fr}
+.kv>div{padding:.35rem 0}
+.steps>li{padding-left:2.1rem}
+.pass{grid-template-columns:1fr}
+.pass>li+li{border-left:0;border-top:1px solid var(--line)}
+.lanes .head{display:none}
+.lanes li{display:block;background:none;border-top:1px solid var(--line)}
+.lanes li.back{background:var(--tint)}
+.lanes .who{position:static;width:auto;height:auto;clip-path:none;display:block;font-weight:700}
+}
+@media (max-width:26rem){.toc ol{columns:1}}
+@media print{
+:root{--bg:#fff;--fg:#000;--muted:#333;--line:#bbb;--accent:#000;--tint:#fff;--code:#fff;--bar:#fff;--barfg:#000}
+body{font-size:10pt;line-height:1.45}
+.top ul,.toc,.skip{display:none}
+.wrap{display:block;max-width:none;padding:0}.top-in{padding:0 0 .3rem}
+h2{margin-top:1.6rem;break-after:avoid}h3{break-after:avoid}
+.rec,.steps>li,tr,pre,.lanes li,.terms>div{break-inside:avoid}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.scroll{overflow:visible}table{min-width:0}
+.facts,.lanes .bar{border:1px solid #bbb}
+main>p,main>ul,main>ol,.rec,.steps,.lead{max-width:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#noi-dung">Tới nội dung chính</a>
+<header class="top"><div class="top-in"><b>Sổ tay Continuum</b>
+<nav aria-label="Các trang"><ul>
+<li><a href="index.html">Tổng quan</a></li>
+<li><a href="ba.html">BA</a></li>
+<li><a href="dev.html">DEV</a></li>
+<li><a href="tester.html" aria-current="page">Tester</a></li>
+</ul></nav></div></header>
+<div class="wrap">
+<nav class="toc" aria-labelledby="toc-t"><p id="toc-t">Trong trang này</p>
+<ol>
+<li><a href="#kho">Chỗ khó hôm nay và cách Continuum giúp</a></li>
+<li><a href="#tu">Vài từ bạn sẽ gặp</a></li>
+<li><a href="#giao-nhan">Bạn nhận gì, làm ra gì, giao cho ai</a></li>
+<li><a href="#chuan-bi">Chuẩn bị</a></li>
+<li><a href="#hang-ngay">Một tính năng từ đầu tới cuối</a></li>
+<li><a href="#ba-loai">Chọn loại Defect</a></li>
+<li><a href="#tinh-huong">Tình huống hay gặp</a></li>
+<li><a href="#nen">Nên và không nên</a></li>
+<li><a href="#gioi-han">Điều chưa chắc và giới hạn</a></li>
+<li><a href="#doc-them">Đọc thêm</a></li>
+</ol></nav>
+<main id="noi-dung" tabindex="-1">
+<h1>Continuum cho Tester</h1>
+<p class="lead">Bạn thiết kế test case từ Contract của BA, không từ code của DEV. Agent viết Test Spec và test tự động, chạy trên nhánh của DEV, rồi đưa mỗi lỗi về đúng người. Bạn duyệt test case, làm bước thủ công và quyết lỗi thuộc về ai.</p>
+<dl class="facts">
+<div><dt>Bạn dùng</dt><dd>Claude Code, trong một bản dự án riêng của bạn</dd></div>
+<div><dt>Ai cài giúp</dt><dd>Một DEV của đội</dd></div>
+<div><dt>Câu đầu tiên</dt><dd>“Thiết kế test cho huy-dat-phong”</dd></div>
+</dl>
+
+<h2 id="kho">Chỗ khó hôm nay và cách Continuum giúp</h2>
+<p>Dòng “Cái gì giữ” nói rõ điều đó do máy chặn, do người, hay chỉ là lời dặn cho agent. Lời dặn thì agent có thể làm sót.</p>
+<section class="rec"><h3>Test lặp lại đúng cái sai của code</h3>
+<p>AI đọc code rồi viết test theo. Code cho huỷ tới trước 1 giờ, test cũng kiểm 1 giờ. Test xanh, yêu cầu là 2 giờ.</p>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Agent của bạn thiết kế test chỉ từ Contract và các Decision, không mở code nguồn.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>Lời dặn trong skill</strong>, cộng <strong>hook</strong> của Claude Code chặn agent mở file code. Hook không thấy lệnh shell. Không máy nào chứng minh được agent đã không đọc code.</dd></div></dl></section>
+<section class="rec"><h3>Yêu cầu đổi, không biết test case nào phải sửa</h3>
+<p>BA gửi bản mới. Bạn rà lại cả bộ test, hoặc đoán.</p>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Mỗi test case gắn với mã AC. Contract có bản mới thì máy nêu đúng các test case có AC đã đổi, và AC mới chưa có test case.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>Lệnh <code>continuum</code>.</strong> Chưa xem lại đủ thì Test Spec không lên bản mới được (<code>test-spec/unreviewed-change</code>).</dd></div></dl></section>
+<section class="rec"><h3>Sót một điều kiện, tới lúc chạy thật mới biết</h3>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Mọi AC phải có ít nhất một test case.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>Lệnh <code>continuum</code></strong> từ chối ghi khi thiếu (<code>test-spec/ac-uncovered</code>). Test case có kiểm đúng ý không thì bạn phải đọc.</dd></div></dl></section>
+<section class="rec"><h3>Không ai nhận lỗi về mình</h3>
+<p>DEV bảo làm đúng tài liệu. BA bảo tài liệu không nói vậy. Lỗi nằm lại chỗ bạn.</p>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Mỗi lỗi có một trong ba loại, và loại đó quyết định ai xử lý: lỗi code về DEV, yêu cầu hở về BA, test sai ở lại bạn.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>Lệnh <code>continuum</code></strong> chuyển đúng người theo loại, và <code>verify</code> báo trượt pull request của DEV khi còn lỗi code hoặc yêu cầu hở. <strong>Bạn</strong> quyết loại nào.</dd></div></dl></section>
+<section class="rec"><h3>Test bị sửa cho xanh</h3>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Thư mục test của Tester chỉ nhận thay đổi từ người có tên trong danh sách Tester.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>Hook</strong> trên máy DEV chặn sớm. <strong>Lệnh <code>verify</code></strong> báo <code>verify/tester-test-edited</code> trên pull request, khi người gộp có chạy.</dd></div></dl></section>
+
+<h2 id="tu">Vài từ bạn sẽ gặp</h2>
+<dl class="terms">
+<div><dt>Contract Version</dt><dd>Bản yêu cầu BA đã đóng băng để gửi đi: v1, v2… Bạn thiết kế test cho đúng một bản.</dd></div>
+<div><dt>Acceptance criterion (AC)</dt><dd>Một điều kiện kiểm được của yêu cầu, mã như <code>REQ-001.AC-02</code>.</dd></div>
+<div><dt>Decision</dt><dd>Điều đã chốt thêm, kèm lý do. Test cũng phải theo.</dd></div>
+<div><dt>Test Spec</dt><dd>Bộ test case của bạn cho một Contract Version. Mỗi test case có mã <code>TC-001</code>, <code>TC-002</code>… và nêu AC nó kiểm.</dd></div>
+<div><dt>Defect</dt><dd>Một test case trượt khi kiểm phần DEV đã làm xong.</dd></div>
+<div><dt>Escalation</dt><dd>Câu hỏi chính thức gửi Role khác. Bạn gửi DEV khi không có cách bấm hay gọi từ bên ngoài.</dd></div>
+<div><dt>Phase Gate</dt><dd>Chốt kiểm của DEV cuối mỗi phần việc. Test tự động của bạn được chạy ở đây.</dd></div>
+<div><dt>Sign-off</dt><dd>Lần bạn nghiệm thu một Contract Version, với tư cách Required Reviewer.</dd></div>
+<div><dt>Pull request</dt><dd>Đề nghị gộp thay đổi trên GitHub. Agent mở giúp, người khác bấm gộp.</dd></div>
+</dl>
+
+<h2 id="giao-nhan">Bạn nhận gì, làm ra gì, giao cho ai</h2>
+<ol class="pass">
+<li><h3>Nhận</h3><ul><li>Contract Version và Decision, từ nhánh chính</li><li>Nhánh của DEV, khi pull request của họ đã mở</li></ul></li>
+<li><h3>Làm ra</h3><ul><li>Test Spec</li><li>Test tự động trong <code>tests/continuum/</code></li><li>Kết quả từng lần chạy</li></ul></li>
+<li><h3>Giao</h3><ul><li>Test tự động cho DEV chạy ở Phase Gate</li><li>Defect về DEV hoặc BA</li></ul></li>
+</ol>
+<p>Bạn làm song song với DEV, không phải chờ họ code xong.</p>
+
+<h2 id="chuan-bi">Chuẩn bị</h2>
+<h3>Nhờ DEV làm trước</h3>
+<ol>
+<li>Thêm tên đăng nhập GitHub của bạn vào danh sách Tester của dự án (<code>dev.testerTests.testers</code> trong <code>.continuum/config.yaml</code>), và gộp vào nhánh chính.</li>
+<li>Đặt lên máy bạn <strong>một bản dự án riêng</strong>, không chung thư mục với DEV nào.</li>
+<li>Đặt file chạy <code>continuum</code> vào máy, đăng nhập GitHub bằng tài khoản của bạn.</li>
+<li>Trong bản dự án đó, chạy <code>continuum install claude-code --role tester</code>.</li>
+</ol>
+<p>Các lệnh cho DEV nằm ở <a href="dev.html#cai-dat">trang DEV</a>, mục “Cài đặt”.</p>
+<h3>Bạn làm</h3>
+<ol>
+<li>Cài Claude Code và đăng nhập theo hướng dẫn của công ty.</li>
+<li>Mở ứng dụng Terminal (cửa sổ gõ lệnh). Nhờ DEV chỉ cách vào đúng thư mục dự án của bạn.</li>
+<li>Gõ <code>continuum --version</code>. Thấy <code>0.1.0</code> là được.</li>
+<li>Gõ <code>claude</code>. Khi được hỏi có tin thư mục này không, chọn tin.</li>
+<li>Thử hook: bảo agent đọc một file trong thư mục code, ví dụ <code>src/</code>. Phải thấy bị chặn với mã <code>hook/read-outside</code>. Không bị chặn thì nhờ DEV cài lại bước 4 ở trên.</li>
+</ol>
+<p>Claude Code thường xin phép trước khi chạy lệnh. Với lệnh <code>continuum</code>, <code>git</code>, <code>gh</code> và lệnh chạy test, bạn bấm đồng ý. Thấy lệnh lạ thì hỏi DEV.</p>
+
+<h2 id="hang-ngay">Một tính năng từ đầu tới cuối</h2>
+<p>Ví dụ tự đặt: người đặt phòng họp tự huỷ lượt đặt, mã <code>huy-dat-phong</code>. Contract v1 có ba AC: huỷ trước ít nhất 2 giờ thì được, muộn hơn thì từ chối, và gửi email báo huỷ cho mọi người được mời. Kết quả của máy bên dưới là thật, rút gọn, khi chạy ví dụ này trên repo tạm; kết quả test thì do người viết trang này nhập vào.</p>
+<ol class="steps">
+<li><h3>Đọc Contract và nghiệm thu</h3>
+<p>Khi đội review trên Confluence, Tester luôn là một Required Reviewer. Bạn đọc trang, bình luận chỗ không kiểm được: “gần giờ họp” là bao lâu, thông báo ghi chữ gì. Đồng ý thì chép đúng dòng Sign-off có sẵn trên trang vào một bình luận cuối trang, từ tài khoản của bạn, để nguyên chữ thường.</p>
+<p>Đây là lúc rẻ nhất để bắt một yêu cầu không test được.</p></li>
+<li><h3>Thiết kế test case</h3>
+<p>Bắt đầu khi pull request của BA đã được gộp.</p>
+<dl class="kv"><div class="you"><dt>Bạn nói</dt><dd>“Thiết kế test cho huy-dat-phong.”</dd></div>
+<div><dt>Agent làm</dt><dd>Lấy bản mới, đọc Contract và Decision, viết Test Spec: trường hợp đúng, giá trị biên và trường hợp lỗi cho từng AC. Rồi mở pull request.</dd></div></dl>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>TC-001  REQ-001.AC-01  Huỷ đúng 2 giờ trước giờ họp thì được
+TC-002  REQ-001.AC-02  Huỷ khi còn 1 giờ 59 phút thì bị từ chối
+TC-003  REQ-002.AC-01  Mọi người được mời nhận email báo huỷ</code></pre>
+<p>Thiếu test case cho email thì máy từ chối: <code>test-spec/ac-uncovered: REQ-002.AC-01: no test case covers it</code>.</p>
+<dl class="kv"><div><dt>Bạn quyết</dt><dd>Test case có đúng ý Contract không, có thiếu tình huống nào không. Nói thẳng: “thêm trường hợp người được mời đã từ chối lời mời”. Máy chỉ đếm AC, không biết test case hay hay dở.</dd></div></dl></li>
+<li><h3>Viết test tự động</h3>
+<dl class="kv"><div><dt>Agent làm</dt><dd>Viết test cho các test case chạy được không cần người, bằng công cụ test sẵn có của dự án. Tên mỗi test có mã <code>TC-</code>. Test đi từ bên ngoài như người dùng.</dd></div>
+<div><dt>Bạn quyết</dt><dd>Dùng công cụ test nào, nếu dự án chưa có. Test case nào phải để người làm, ví dụ <code>TC-003</code> cần xem hộp thư thật.</dd></div></dl>
+<p>Không có nút hay địa chỉ nào để gọi từ bên ngoài thì agent gửi Escalation cho DEV, không mở code để tìm.</p></li>
+<li><h3>Nhờ gộp pull request của bạn</h3>
+<p>Một DEV hoặc lead chạy <code>continuum verify</code> rồi gộp. Gộp càng sớm càng tốt: DEV chỉ chạy test của bạn ở Phase Gate khi test đã nằm trên nhánh chính.</p></li>
+<li><h3>Contract lên bản mới</h3>
+<p>BA đổi hạn huỷ từ 2 giờ thành 4 giờ. Bạn nói “Contract của huy-dat-phong có bản mới, xem lại test”. Agent xem trạng thái:</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>Test Spec: v1 (latest Contract Version: v2)
+Flagged cases (2):
+  TC-001: REQ-001.AC-01 (modified)
+  TC-002: REQ-001.AC-02 (modified)
+Uncovered ACs: none</code></pre>
+<p>Chỉ hai test case phải xem lại; <code>TC-003</code> không liên quan nên không bị nêu. Agent sửa hai test case đó, bạn đọc lại.</p></li>
+<li><h3>Chạy trên phần DEV đã làm xong</h3>
+<p>DEV mở pull request thì bạn mới chạy.</p>
+<dl class="kv"><div class="you"><dt>Bạn nói</dt><dd>“DEV xong rồi, chạy test cho huy-dat-phong.”</dd></div>
+<div><dt>Agent làm</dt><dd>Lấy phần của DEV vào một thư mục tạm, mở ứng dụng, chạy test tự động.</dd></div>
+<div><dt>Bạn làm</dt><dd>Các bước thủ công agent đưa ra, và nói lại những gì bạn thấy.</dd></div></dl></li>
+<li><h3>Quyết lỗi thuộc về ai</h3>
+<p>Hai test case trượt. Chỗ không chắc thì agent hỏi bạn, kèm đề xuất. Ghi xong, máy chia việc:</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>DEF-20261231-0a74 (owner DEV, code-fault, TC-002, REQ-001.AC-02)
+DEF-20261231-813e (owner BA, requirement-gap, TC-003, REQ-002.AC-01)</code></pre>
+<p><code>TC-002</code>: Contract nói rõ 4 giờ, ứng dụng vẫn cho huỷ khi còn 3 giờ 59 phút. Lỗi code.<br><code>TC-003</code>: lượt đặt lặp hằng tuần, Contract không nói email phải ghi gì. Yêu cầu hở, nên BA nhận luôn một câu hỏi.</p></li>
+<li><h3>Chạy lại để đóng</h3>
+<p>Nhờ gộp pull request có Defect, để <code>verify</code> chặn được pull request của DEV. DEV sửa hoặc BA trả lời xong, bạn nói “chạy lại”. Test case đạt thì Defect của nó tự đóng. Không ai đóng Defect bằng tay.</p></li>
+</ol>
+
+<h2 id="ba-loai">Chọn loại Defect</h2>
+<p>Hỏi theo thứ tự này, dừng ở câu “có” đầu tiên. Quyết theo Contract, không theo code.</p>
+<div class="scroll" tabindex="0" role="group" aria-label="Bảng, cuộn ngang được"><table>
+<thead><tr><th scope="col">Câu hỏi</th><th scope="col">Loại</th><th scope="col">Ai xử lý</th><th scope="col">Chặn DEV gộp?</th></tr></thead><tbody>
+<tr><td>1. Test case hoặc test khác với Contract?</td><td><code>wrong-test</code></td><td>Bạn sửa test, chạy lại</td><td>Không</td></tr>
+<tr><td>2. Contract không nói, hoặc nói hai kiểu?</td><td><code>requirement-gap</code></td><td>BA trả lời</td><td>Có</td></tr>
+<tr><td>3. Contract rõ, test đúng, ứng dụng làm khác?</td><td><code>code-fault</code></td><td>DEV sửa code</td><td>Có</td></tr>
+</tbody></table></div>
+<p>Vẫn phân vân giữa hai loại sau thì chọn <code>requirement-gap</code>. Hỏi BA rẻ hơn để DEV sửa theo một phỏng đoán.</p>
+
+<h2 id="tinh-huong">Tình huống hay gặp</h2>
+<p>Mã trong ngoặc là mã luật. Khi cần nhờ DEV, gửi họ mã đó.</p>
+<section class="rec"><h3>Agent bảo chưa có gì để thiết kế (<code>tester/no-version</code>)</h3>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>Contract của BA chưa được gộp vào nhánh chính.</dd></div><div><dt>Bạn làm</dt><dd>Hỏi DEV về pull request của BA. Đừng lấy bản nháp của BA để làm trước.</dd></div></dl></section>
+<section class="rec"><h3>Agent bị chặn khi đọc file (<code>hook/read-outside</code>)</h3>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>Hook làm đúng việc: agent định mở code nguồn.</dd></div><div><dt>Bạn làm</dt><dd>Không tìm cách vòng qua. Cần thông tin từ code thì để agent gửi Escalation cho DEV.</dd></div></dl></section>
+<section class="rec"><h3>Test Spec bị từ chối</h3>
+<div class="scroll" tabindex="0" role="group" aria-label="Bảng, cuộn ngang được"><table>
+<thead><tr><th scope="col">Mã</th><th scope="col">Nghĩa là</th><th scope="col">Cách xử lý</th></tr></thead><tbody>
+<tr><td><code>test-spec/ac-uncovered</code></td><td>Có AC chưa có test case</td><td>Agent thêm, bạn đọc lại</td></tr>
+<tr><td><code>test-spec/unreviewed-change</code></td><td>Contract đã đổi, còn test case chưa xem lại</td><td>Xem lại đúng các test case được nêu</td></tr>
+<tr><td><code>test-spec/automated-missing</code></td><td>Test case ghi là tự động mà chưa có file test</td><td>Viết test, hoặc chuyển thành thủ công</td></tr>
+<tr><td><code>test-spec/test-unknown-case</code></td><td>File test nêu một mã <code>TC-</code> không có trong Test Spec</td><td>Sửa mã, hoặc thêm test case</td></tr>
+<tr><td><code>test-spec/model-judged</code></td><td>File test gọi một thư viện AI để chấm</td><td>Đổi sang so giá trị cụ thể</td></tr>
+</tbody></table></div></section>
+<section class="rec"><h3>Một test case không chạy được</h3>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>Không phải lỗi. Thiếu nút hoặc điểm gọi từ bên ngoài thì ghi “bị chặn” (<code>blocked</code>), kèm Escalation gửi DEV. Lý do khác thì ghi “chưa chạy” (<code>not-run</code>), kèm lý do.</dd></div></dl></section>
+<section class="rec"><h3>Máy không nhận kết quả vì Contract đã có bản mới (<code>results/stale-spec</code>)</h3>
+<dl class="kv"><div><dt>Bạn làm</dt><dd>Xem lại các test case được nêu trên bản mới trước, rồi chạy lại.</dd></div></dl></section>
+<section class="rec"><h3>Nhánh của DEV không có test tự động của bạn</h3>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>Pull request của bạn chưa gộp, hoặc DEV chưa lấy nhánh chính về.</dd></div><div><dt>Bạn làm</dt><dd>Nhờ gộp, rồi nhờ DEV cập nhật nhánh và đẩy lại. Trong lúc đó vẫn làm được phần thủ công.</dd></div></dl></section>
+<section class="rec"><h3>Pull request của bạn trượt (<code>verify/tester-scope</code>)</h3>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>Tên GitHub của bạn chưa có trong danh sách Tester, hoặc pull request sửa file không thuộc Tester.</dd></div><div><dt>Bạn làm</dt><dd>Nhờ DEV kiểm danh sách, hoặc bảo agent bỏ file thừa.</dd></div></dl></section>
+<section class="rec"><h3>DEV bảo test của bạn sai</h3>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>DEV không tự sửa được. Phase Gate gửi bạn một Escalation, kèm AC hoặc Decision mà test nói ngược.</dd></div><div><dt>Bạn làm</dt><dd>Đối chiếu với AC và chốt ai đúng, kèm lý do. Câu trả lời phải thành một Decision trên nhánh chính thì DEV mới đi tiếp. Skill Tester chưa có bước riêng cho việc này, nên nhờ BA hoặc DEV ghi giúp.</dd></div></dl></section>
+<section class="rec"><h3>Agent không gửi được lên GitHub</h3>
+<dl class="kv"><div><dt>Bạn làm</dt><dd>Agent có thể nhờ bạn gõ <code>! gh auth login</code> để đăng nhập lại; đó là lệnh duy nhất nó được nhờ. Lỗi có chữ <code>x509</code> hoặc <code>OSStatus</code> thì gửi DEV: hộp an toàn của Claude Code đang chặn GitHub.</dd></div></dl></section>
+
+<h2 id="nen">Nên và không nên</h2>
+<h3>Nên</h3>
+<ul>
+<li>Đọc từng test case trước khi nhờ gộp. Đây là chỗ kinh nghiệm của bạn đáng giá nhất.</li>
+<li>Kiểm giá trị sát biên: đúng 4 giờ, và 3 giờ 59 phút.</li>
+<li>Gộp test sớm, để DEV gặp lỗi ngay ở Phase Gate.</li>
+<li>Kể đúng những gì bạn thấy ở bước thủ công. Máy ghi theo lời bạn, không tự kiểm.</li>
+</ul>
+<h3>Không nên</h3>
+<ul>
+<li>Mở code để biết ứng dụng “nên” làm gì, hoặc bảo agent làm vậy bằng lệnh shell.</li>
+<li>Sửa test cho xanh khi ứng dụng làm sai Contract.</li>
+<li>Dùng AI để chấm kết quả một test.</li>
+<li>Làm việc trong thư mục của DEV. Hook của bạn sẽ chặn cả DEV.</li>
+</ul>
+
+<h2 id="gioi-han">Điều chưa chắc và giới hạn</h2>
+<ul>
+<li><strong>Chưa có Tester thật nào chạy trọn luồng này.</strong> Lần chạy thử duy nhất dừng ở Test Spec: chưa chạy test, chưa có Defect. Hook đọc chưa được quan sát chặn thật trong Claude Code, nên hãy thử nó khi chuẩn bị.</li>
+<li>Không máy nào chứng minh được test được thiết kế mà không nhìn code.</li>
+<li>Máy nối test với test case bằng chữ <code>TC-001</code> trong file. Một file nhắc mã đó mà không kiểm gì vẫn được tính.</li>
+<li>Kết quả và loại Defect là do bạn và agent báo. Chọn sai loại thì việc về sai người.</li>
+<li>Một test case kiểm nhiều AC thì Defect gắn với AC đầu tiên.</li>
+<li><code>verify</code> không chạy test, và không đòi một lần chạy đạt của Tester trước khi gộp. CI chưa bật, nên người gộp phải tự chạy test của bạn.</li>
+<li>Máy không chặn bạn bắt đầu trên một Contract trượt Readiness Gate. DEV thì bị chặn.</li>
+<li>Dự án .NET phải tự dựng project test; cách này chưa ai thử. Dự án chỉ có phần máy chủ thì test giao diện phải làm tay, hoặc viết ở mức API.</li>
+<li>Hôm nay dùng với Claude Code và GitHub. Kiro có skill nhưng không có hook, và chưa ai chạy thử.</li>
+</ul>
+
+<h2 id="doc-them">Đọc thêm</h2>
+<ul>
+<li><a href="../setup/tester.md">docs/setup/tester.md</a>: cài đặt và lệnh của người gộp (tiếng Anh)</li>
+<li><a href="../ba-test/kiem-tra-tester.md">docs/ba-test/kiem-tra-tester.md</a>: kịch bản chạy thử với agent thật</li>
+<li><a href="../formats.md#known-limits-of-the-tester-workflow">Giới hạn của Tester Workflow</a> (tiếng Anh)</li>
+<li><a href="../adr/0010-the-tester-designs-from-the-contract-alone.md">ADR-0010</a>: vì sao Tester thiết kế chỉ từ Contract (tiếng Anh)</li>
+<li><a href="../../GLOSSARY.md">GLOSSARY.md</a>: từ vựng đầy đủ (tiếng Anh)</li>
+</ul>
+<p class="foot">Cập nhật 31/12/2026, theo Continuum 0.1.0. Các liên kết trỏ tới file khác trong repo; nếu bạn chỉ nhận riêng trang này, hãy hỏi người gửi để lấy cả repo. File <code>.md</code> đọc dễ nhất trên GitHub.</p>
+</main>
+</div>
+</body>
+</html>

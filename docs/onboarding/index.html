@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Continuum: tổng quan cho BA, DEV và Tester</title>
+<meta name="description" content="Continuum là gì, luồng chung của BA, DEV và Tester, ai làm gì và đã chạy được tới đâu.">
+<style>
+:root{--bg:#fcfdfc;--fg:#1a2321;--muted:#51605c;--line:#d3dcd9;--accent:#0a5f58;--tint:#eef4f2;--code:#f0f4f3;--bar:#0a5f58;--barfg:#fff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#121716;--fg:#e2e9e7;--muted:#a5b3af;--line:#35403d;--accent:#7fcdc3;--tint:#1a2321;--code:#1a2220;--bar:#24524d;--barfg:#f2f8f6}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font:1.0625rem/1.62 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif}
+a{color:var(--accent);text-underline-offset:.18em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:2px}
+.skip{position:absolute;left:-999rem;top:0;background:var(--bar);color:var(--barfg);padding:.6rem 1rem;z-index:2}
+.skip:focus{left:0}
+.top{border-bottom:1px solid var(--line)}
+.top-in{max-width:74rem;margin:0 auto;padding:.8rem 1.25rem;display:flex;flex-wrap:wrap;gap:.25rem 2rem;align-items:baseline}
+.top b{font-size:1.0625rem}
+.top ul{list-style:none;display:flex;flex-wrap:wrap;gap:0 .25rem;margin:0 0 0 -.6rem;padding:0}
+.top li a{display:block;padding:.4rem .6rem;color:var(--muted);text-decoration:none}
+.top li a:hover{color:var(--fg);text-decoration:underline}
+.top li a[aria-current]{color:var(--fg);font-weight:650;box-shadow:inset 0 -2px var(--accent)}
+.wrap{max-width:74rem;margin:0 auto;padding:0 1.25rem 4rem}
+.toc{font-size:.9375rem;margin:1.75rem 0 0;padding:1rem 0 .9rem;border:solid var(--line);border-width:1px 0}
+.toc p{margin:0 0 .35rem;font-weight:650}
+.toc ol{margin:0;padding:0;list-style:none;columns:2;column-gap:1.25rem}
+.toc a{display:block;padding:.28rem 0;color:var(--muted);text-decoration:none;line-height:1.35;break-inside:avoid}
+.toc a:hover{color:var(--accent);text-decoration:underline}
+main{min-width:0}
+h1,h2,h3{line-height:1.22;text-wrap:balance;letter-spacing:-.011em}
+h1{font-size:clamp(1.75rem,1.35rem + 1.9vw,2.6rem);font-weight:720;margin:2.2rem 0 .9rem;letter-spacing:-.02em}
+h2{font-size:1.55rem;font-weight:700;margin:3.4rem 0 .9rem;padding-top:1.1rem;border-top:2px solid var(--fg)}
+h3{font-size:1.125rem;font-weight:680;margin:2rem 0 .4rem}
+p,ul,ol,dl{margin:.7rem 0}
+li{margin:.3rem 0}
+li::marker{color:var(--muted)}
+main>p,main>ul,main>ol,.rec,.steps{max-width:46rem}
+.lead{font-size:1.2rem;line-height:1.55;color:var(--fg);max-width:44rem}
+.note{color:var(--muted);font-size:.9688rem}
+code,pre,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+code{font-size:.885em;background:var(--code);padding:.1em .32em;border-radius:3px;overflow-wrap:anywhere}
+pre{background:var(--code);border:1px solid var(--line);border-radius:4px;padding:.85rem 1rem;overflow-x:auto;font-size:.8438rem;line-height:1.55;margin:.8rem 0;max-width:100%}
+pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.9rem 1.75rem;margin:1.5rem 0 0;padding:1rem 1.15rem;background:var(--tint);border-radius:4px}
+.facts div{min-width:0}
+dt{font-weight:650}
+dd{margin:0}
+.facts dt{font-size:.875rem;color:var(--muted)}
+.scroll{overflow-x:auto;margin:1rem 0;max-width:100%}
+table{border-collapse:collapse;width:100%;min-width:40rem;font-size:.9688rem;line-height:1.5}
+caption{text-align:left;color:var(--muted);font-size:.9063rem;padding-bottom:.4rem}
+th,td{text-align:left;vertical-align:top;padding:.6rem .9rem .6rem 0;border-bottom:1px solid var(--line)}
+thead th{border-bottom:2px solid var(--fg);font-size:.9063rem}
+tbody th{font-weight:650}
+td:first-child code{white-space:nowrap}
+.rec{padding:1.15rem 0 1.05rem;border-top:1px solid var(--line)}
+h2+.rec,p+.rec:first-of-type{border-top:0}
+.rec h3{margin:0 0 .35rem}
+.rec>p{margin:.2rem 0 .6rem}
+.kv{margin:.5rem 0 0}
+.kv>div{display:grid;grid-template-columns:7.75rem minmax(0,1fr);gap:0 1.1rem;padding:.22rem 0}
+.kv dt{color:var(--muted);font-weight:600;font-size:.9375rem;line-height:1.72}
+.kv dd>p:first-child,.kv dd>ul:first-child{margin-top:0}
+.kv dd>p:last-child{margin-bottom:0}
+.kv .you dt,.kv .you dd{color:var(--accent);font-weight:600}
+.steps{list-style:none;margin:1rem 0;padding:0;counter-reset:s}
+.steps>li{counter-increment:s;position:relative;padding:0 0 1.5rem 3rem;margin:0}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:.05rem;font-size:1.3rem;font-weight:700;line-height:1.2;color:var(--accent);font-variant-numeric:tabular-nums}
+.steps>li:not(:last-child)::after{content:"";position:absolute;left:.4rem;top:2rem;bottom:.35rem;width:1px;background:var(--line)}
+.steps h3{margin:0 0 .3rem}
+.terms>div{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:0 1.25rem;padding:.5rem 0;border-bottom:1px solid var(--line);max-width:52rem}
+.pass{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:1.1rem 0;padding:0;list-style:none;border:1px solid var(--line);border-radius:4px}
+.pass>li{margin:0;padding:.9rem 1.1rem}
+.pass>li+li{border-left:1px solid var(--line)}
+.pass h3{margin:0 0 .3rem;font-size:1rem}
+.pass ul{margin:0;padding-left:1.1rem}
+.pass ul li{margin:.2rem 0}
+.lanes.lanes{max-width:none}
+.lanes li:nth-child(n+3){border-top:1px solid var(--line)}
+.lanes{list-style:none;margin:1.25rem 0;padding:0;border:1px solid var(--line);border-radius:4px;font-size:.9688rem;line-height:1.48}
+.lanes li{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:linear-gradient(var(--line),var(--line)) 33.333% 0/1px 100% no-repeat,linear-gradient(var(--line),var(--line)) 66.667% 0/1px 100% no-repeat}
+.lanes .head{font-weight:700;border-bottom:2px solid var(--fg)}
+.lanes li>div{padding:.75rem 1rem}
+.lanes .ba{grid-column:1}.lanes .dev{grid-column:2}.lanes .te{grid-column:3}
+.lanes div,.lanes .bar{grid-row:1}
+.lanes .who{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lanes .bar{grid-column:1/-1;background:var(--bar);color:var(--barfg);display:block;padding:.6rem 1rem;font-weight:600}
+.lanes .bar code{background:none;padding:0}
+.lanes .back{background-color:var(--tint)}
+.go{font-weight:650;color:var(--accent)}
+.foot{margin-top:3.5rem;padding-top:1rem;border-top:1px solid var(--line);color:var(--muted);font-size:.9375rem}
+@media (min-width:64rem){
+.wrap{display:grid;grid-template-columns:14rem minmax(0,1fr);gap:0 3.5rem}
+.toc{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;margin:0;padding:2.6rem 0 1.5rem;border:0}
+.toc ol{columns:1}
+}
+@media (max-width:40rem){
+body{font-size:1rem}
+.kv>div,.terms>div{grid-template-columns:1fr}
+.kv>div{padding:.35rem 0}
+.steps>li{padding-left:2.1rem}
+.pass{grid-template-columns:1fr}
+.pass>li+li{border-left:0;border-top:1px solid var(--line)}
+.lanes .head{display:none}
+.lanes li{display:block;background:none;border-top:1px solid var(--line)}
+.lanes li.back{background:var(--tint)}
+.lanes .who{position:static;width:auto;height:auto;clip-path:none;display:block;font-weight:700}
+}
+@media (max-width:26rem){.toc ol{columns:1}}
+@media print{
+:root{--bg:#fff;--fg:#000;--muted:#333;--line:#bbb;--accent:#000;--tint:#fff;--code:#fff;--bar:#fff;--barfg:#000}
+body{font-size:10pt;line-height:1.45}
+.top ul,.toc,.skip{display:none}
+.wrap{display:block;max-width:none;padding:0}.top-in{padding:0 0 .3rem}
+h2{margin-top:1.6rem;break-after:avoid}h3{break-after:avoid}
+.rec,.steps>li,tr,pre,.lanes li,.terms>div{break-inside:avoid}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.scroll{overflow:visible}table{min-width:0}
+.facts,.lanes .bar{border:1px solid #bbb}
+main>p,main>ul,main>ol,.rec,.steps,.lead{max-width:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#noi-dung">Tới nội dung chính</a>
+<header class="top"><div class="top-in"><b>Sổ tay Continuum</b>
+<nav aria-label="Các trang"><ul>
+<li><a href="index.html" aria-current="page">Tổng quan</a></li>
+<li><a href="ba.html">BA</a></li>
+<li><a href="dev.html">DEV</a></li>
+<li><a href="tester.html">Tester</a></li>
+</ul></nav></div></header>
+<div class="wrap">
+<nav class="toc" aria-labelledby="toc-t"><p id="toc-t">Trong trang này</p>
+<ol>
+<li><a href="#van-de">Vấn đề</a></li>
+<li><a href="#la-gi">Continuum gồm những gì</a></li>
+<li><a href="#luong">Luồng chung</a></li>
+<li><a href="#vai">Ai làm gì, ai quyết gì</a></li>
+<li><a href="#giu">Cái gì thật sự giữ luật</a></li>
+<li><a href="#tu">Từ cần biết</a></li>
+<li><a href="#bat-dau">Bắt đầu từ đâu</a></li>
+<li><a href="#trang-thai">Đã chạy được tới đâu</a></li>
+<li><a href="#doc-them">Đọc thêm</a></li>
+</ol></nav>
+<main id="noi-dung" tabindex="-1">
+<h1>BA, DEV và Tester làm việc trên cùng một bản yêu cầu</h1>
+<p class="lead">Continuum là bộ quy trình chung cho ba Role, chạy ngay trong AI agent bạn đang dùng. Yêu cầu của BA nằm thành file trong repo code; DEV viết code và Tester viết test theo đúng file đó. Một công cụ dòng lệnh kiểm từng lần bàn giao.</p>
+<p>Đọc trang này để có toàn cảnh, rồi mở trang của Role bạn: <a href="ba.html">BA</a>, <a href="dev.html">DEV</a> hoặc <a href="tester.html">Tester</a>. Mỗi trang đọc riêng được.</p>
+
+<h2 id="van-de">Vấn đề</h2>
+<p>Cả ba Role đều đã dùng AI. Nhưng AI của mỗi người chỉ biết phần việc của người đó, nên chỗ bàn giao vẫn hỏng như cũ.</p>
+<ul>
+<li><strong>Bàn giao qua Word, chat và họp.</strong> Người nhận đọc lại từ đầu, rồi giải thích lại từ đầu cho AI của mình.</li>
+<li><strong>Yêu cầu đổi mà không biết chắc đổi ở đâu.</strong> BA bôi vàng chỗ sửa. Bôi đủ chưa thì không ai trả lời được.</li>
+<li><strong>AI đoán chỗ chưa rõ.</strong> Câu trả lời nghe rất hợp lý. Đoán sai thì tới vòng test tích hợp (SIT) mới lộ.</li>
+<li><strong>AI của DEV vừa đá bóng vừa thổi còi.</strong> Nó tự viết code, rồi tự viết test cho code đó. Hiểu sai yêu cầu thì cả hai cùng sai, và test vẫn xanh.</li>
+</ul>
+
+<h2 id="la-gi">Continuum gồm những gì</h2>
+<ul>
+<li><strong>File trong repo.</strong> Mọi thứ nằm trong thư mục <code>.continuum/</code>, đi cùng git. Không có app riêng, không có server.</li>
+<li><strong>Skill cho agent.</strong> Bạn nói bằng lời thường. Skill chỉ cho agent biết đang ở bước nào và làm gì tiếp.</li>
+<li><strong>Lệnh <code>continuum</code>.</strong> Lệnh này không gọi AI. Nó kiểm file, tạo phiên bản, so sánh hai bản và từ chối khi sai luật. Cùng đầu vào thì cùng kết quả.</li>
+</ul>
+<p>Repo là nơi duy nhất sửa nội dung yêu cầu. Confluence để đọc, bình luận và nghiệm thu. Jira chỉ nhận thông báo.</p>
+
+<h2 id="luong">Luồng chung</h2>
+<p>Đọc từ trên xuống. Các ô cùng hàng là việc làm cùng lúc. Ở hàng có nền, việc được gửi sang Role khác.</p>
+<ol class="lanes">
+<li class="head" aria-hidden="true"><div class="ba">BA</div><div class="dev">DEV</div><div class="te">Tester</div></li>
+<li><div class="ba"><span class="who">BA</span>Nói yêu cầu. Agent viết Contract và hỏi lại chỗ thiếu. Readiness Gate kiểm hình thức.</div></li>
+<li><div class="ba"><span class="who">BA</span>Publish v1, đưa đi review. Mỗi góp ý thành một Decision.</div><div class="dev"><span class="who">DEV</span>Góp ý về tính khả thi, nếu được chọn làm Required Reviewer.</div><div class="te"><span class="who">Tester</span>Góp ý, rồi Sign-off. Tester luôn là Required Reviewer khi review trên Confluence.</div></li>
+<li><span class="bar">Pull request của BA được gộp vào nhánh chính. Từ đây DEV và Tester mới bắt đầu.</span></li>
+<li><div class="dev"><span class="who">DEV</span>Agent chia việc thành phase, phủ hết AC, rồi viết code từng phase.</div><div class="te"><span class="who">Tester</span>Agent thiết kế test case từ Contract, không đọc code. Viết test tự động rồi gộp vào nhánh chính.</div></li>
+<li><div class="dev"><span class="who">DEV</span>Cuối mỗi phase là Phase Gate: chạy test của Tester, reviewer đối chiếu code với AC.</div></li>
+<li class="back"><div class="dev"><span class="who">DEV</span>Lệch nghiêm trọng thì dừng và gửi Escalation <span class="go">về BA</span>.</div><div class="ba"><span class="who">BA</span>Trả lời Escalation. Câu trả lời thành Decision, DEV đi tiếp.</div></li>
+<li><div class="dev"><span class="who">DEV</span>Qua mọi phase thì mở pull request.</div></li>
+<li><div class="te"><span class="who">Tester</span>Chạy mọi test case trên nhánh của DEV, ghi kết quả.</div></li>
+<li class="back"><div class="te"><span class="who">Tester</span>Test trượt thành Defect, <span class="go">về đúng Role</span>. Test sai thì ở lại Tester.</div><div class="ba"><span class="who">BA</span>Nhận Defect loại yêu cầu hở.</div><div class="dev"><span class="who">DEV</span>Nhận Defect loại lỗi code.</div></li>
+<li><span class="bar"><code>continuum verify</code> kiểm pull request trước khi gộp. Trượt thì không gộp.</span></li>
+</ol>
+<p>Yêu cầu đổi giữa chừng thì BA publish bản mới. Máy so hai bản theo mã AC, chỉ ra kế hoạch nào của DEV đã cũ và test case nào của Tester phải xem lại.</p>
+
+<h2 id="vai">Ai làm gì, ai quyết gì</h2>
+<div class="scroll" tabindex="0" role="group" aria-label="Bảng, cuộn ngang được"><table>
+<thead><tr><th scope="col">Role</th><th scope="col">Nhận</th><th scope="col">Làm ra</th><th scope="col">Tự quyết, AI không quyết thay</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="ba.html">BA</a></th><td>Nhu cầu, góp ý review, Escalation</td><td>Contract, các Contract Version, Decision</td><td>Yêu cầu là gì. Góp ý nào nhận, vì sao. Câu trả lời làm đổi yêu cầu hay chỉ làm rõ.</td></tr>
+<tr><th scope="row"><a href="dev.html">DEV</a></th><td>Contract Version trên nhánh chính, test của Tester</td><td>Kế hoạch theo phase, code, pull request</td><td>Cách làm kỹ thuật. Có gộp một pull request hay không.</td></tr>
+<tr><th scope="row"><a href="tester.html">Tester</a></th><td>Contract Version trên nhánh chính, nhánh của DEV</td><td>Test Spec, test tự động, kết quả chạy, Defect</td><td>Test case có đúng ý Contract không. Test trượt là lỗi của ai.</td></tr>
+<tr><th scope="row">Required Reviewer</th><td>Trang Confluence của một Contract Version</td><td>Bình luận, Sign-off</td><td>Có nghiệm thu đúng bản đó không.</td></tr>
+</tbody></table></div>
+
+<h2 id="giu">Cái gì thật sự giữ luật</h2>
+<p>Không phải thứ gì cũng chắc như nhau. Các trang Role luôn nói rõ một luật được giữ bằng cái nào.</p>
+<dl class="terms">
+<div><dt>Lệnh <code>continuum</code></dt><dd>Từ chối thật. Sai luật thì lệnh báo mã luật và không ghi gì.</dd></div>
+<div><dt>Hook trong Claude Code</dt><dd>Chặn sớm khi agent định sửa hoặc đọc file không được phép. Không thấy lệnh shell, nên vòng qua được.</dd></div>
+<div><dt>Skill</dt><dd>Lời dặn cho agent. Agent thường theo, nhưng không gì ép được.</dd></div>
+<div><dt>Người</dt><dd>BA xác nhận, reviewer nghiệm thu, người gộp chạy <code>verify</code>. CI đang tắt, nên người gộp là chốt cuối.</dd></div>
+</dl>
+
+<h2 id="tu">Từ cần biết</h2>
+<dl class="terms">
+<div><dt>Contract</dt><dd>Bản yêu cầu của một tính năng, có cấu trúc để máy kiểm được.</dd></div>
+<div><dt>Requirement, AC</dt><dd>Requirement là một việc người dùng làm được. AC (tiêu chí chấp nhận) là một điều kiện kiểm được của nó, có mã như <code>REQ-001.AC-02</code>.</dd></div>
+<div><dt>Contract Version</dt><dd>Bản chụp đã publish: v1, v2… Không sửa lại được, muốn đổi thì ra bản mới.</dd></div>
+<div><dt>Gate</dt><dd>Chốt kiểm ở cuối một bước. Readiness Gate kiểm Contract; Phase Gate kiểm code của từng phase.</dd></div>
+<div><dt>Decision</dt><dd>Một điều đã chốt: chốt gì, ai chốt, vì sao, bỏ phương án nào.</dd></div>
+<div><dt>Escalation</dt><dd>Câu hỏi làm công việc dừng lại, gửi tới Role có quyền trả lời.</dd></div>
+<div><dt>Defect</dt><dd>Một test case trượt khi kiểm phần đã làm xong, gắn với một AC.</dd></div>
+<div><dt>Sign-off</dt><dd>Người review nghiệm thu một Contract Version cụ thể.</dd></div>
+<div><dt>Change, Clarification</dt><dd>Change làm đổi điều test phải kiểm, nên cần Sign-off lại. Clarification chỉ làm rõ câu chữ.</dd></div>
+</dl>
+<p>Danh sách đầy đủ: <a href="../../GLOSSARY.md">GLOSSARY.md</a>.</p>
+
+<h2 id="bat-dau">Bắt đầu từ đâu</h2>
+<ol>
+<li>Một DEV lấy file chạy <code>continuum</code> và cài vào repo dự án, làm một lần. Các lệnh nằm ở <a href="dev.html#cai-dat">trang DEV</a>.</li>
+<li>DEV đó giúp BA và Tester chuẩn bị máy. BA và Tester không phải tự lo phần này.</li>
+<li>BA mở Claude Code và nói yêu cầu đầu tiên. Xem <a href="ba.html#hang-ngay">trang BA</a>.</li>
+<li>Khi pull request của BA được gộp, DEV và Tester mở Claude Code của mình.</li>
+</ol>
+<p>Hợp với tính năng có đủ ba Role. Một người tự làm cả yêu cầu lẫn code cho một việc nhỏ thì không cần tới Continuum.</p>
+
+<h2 id="trang-thai">Đã chạy được tới đâu</h2>
+<p>Cập nhật 31/12/2026. Phần máy kiểm đã có và có test tự động. Phần người thật cùng dùng thì chưa.</p>
+<div class="scroll" tabindex="0" role="group" aria-label="Bảng, cuộn ngang được"><table>
+<thead><tr><th scope="col">Phần</th><th scope="col">Tình trạng</th></tr></thead>
+<tbody>
+<tr><th scope="row">Lệnh <code>continuum</code>, các Gate, <code>verify</code></th><td>Đã có, có test tự động.</td></tr>
+<tr><th scope="row">Agent đối chiếu code với Contract</th><td>Đã thử với ba phiên Claude Code mới, trên một module có 8 chỗ lệch cài sẵn. Cả ba lần tìm đủ 8, đúng mã. Chỉ một module, một Contract, một model.</td></tr>
+<tr><th scope="row">BA, DEV, Tester thật chạy trọn luồng</th><td>Chưa. Mới có một lần chạy thử, một người đóng cả ba vai, dừng trước khi viết code.</td></tr>
+<tr><th scope="row">AI agent</th><td>Dùng được với Claude Code. Kiro đã có skill nhưng chưa ai chạy thử trong Kiro. Codex và Antigravity chưa làm.</td></tr>
+<tr><th scope="row">Confluence, Jira, Word</th><td>Code đã có, chưa chạy trên hệ thống thật. Chỉ bản Data Center.</td></tr>
+<tr><th scope="row">CI</th><td>Có mẫu, chưa từng chạy. Người gộp phải tự chạy <code>verify</code>.</td></tr>
+<tr><th scope="row">Nơi chứa code</th><td>Chỉ GitHub.</td></tr>
+<tr><th scope="row">Dự án .NET</th><td>Chưa có project test sẵn cho Tester.</td></tr>
+</tbody></table></div>
+
+<h2 id="doc-them">Đọc thêm</h2>
+<ul>
+<li><a href="../../README.md">README.md</a>: cài đặt và cấu trúc repo</li>
+<li><a href="../pitch/tinh-nang.md">docs/pitch/tinh-nang.md</a>: từng tính năng, bằng chứng và giới hạn</li>
+<li><a href="../formats.md">docs/formats.md</a>: định dạng file và mọi mã luật (tiếng Anh)</li>
+<li><a href="../adr/">docs/adr/</a>: vì sao thiết kế như vậy (tiếng Anh)</li>
+</ul>
+<p class="foot">Cập nhật 31/12/2026, theo Continuum 0.1.0. Các liên kết trỏ tới file khác trong repo; nếu bạn chỉ nhận riêng trang này, hãy hỏi người gửi để lấy cả repo. File <code>.md</code> đọc dễ nhất trên GitHub.</p>
+</main>
+</div>
+</body>
+</html>

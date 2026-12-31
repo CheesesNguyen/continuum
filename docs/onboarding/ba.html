@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Continuum cho BA</title>
+<meta name="description" content="Hướng dẫn cho BA: chuẩn bị, viết và gửi một yêu cầu, xử lý góp ý, tình huống hay gặp và giới hạn.">
+<style>
+:root{--bg:#fcfdfc;--fg:#1a2321;--muted:#51605c;--line:#d3dcd9;--accent:#0a5f58;--tint:#eef4f2;--code:#f0f4f3;--bar:#0a5f58;--barfg:#fff;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#121716;--fg:#e2e9e7;--muted:#a5b3af;--line:#35403d;--accent:#7fcdc3;--tint:#1a2321;--code:#1a2220;--bar:#24524d;--barfg:#f2f8f6}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font:1.0625rem/1.62 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif}
+a{color:var(--accent);text-underline-offset:.18em;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:2px}
+.skip{position:absolute;left:-999rem;top:0;background:var(--bar);color:var(--barfg);padding:.6rem 1rem;z-index:2}
+.skip:focus{left:0}
+.top{border-bottom:1px solid var(--line)}
+.top-in{max-width:74rem;margin:0 auto;padding:.8rem 1.25rem;display:flex;flex-wrap:wrap;gap:.25rem 2rem;align-items:baseline}
+.top b{font-size:1.0625rem}
+.top ul{list-style:none;display:flex;flex-wrap:wrap;gap:0 .25rem;margin:0 0 0 -.6rem;padding:0}
+.top li a{display:block;padding:.4rem .6rem;color:var(--muted);text-decoration:none}
+.top li a:hover{color:var(--fg);text-decoration:underline}
+.top li a[aria-current]{color:var(--fg);font-weight:650;box-shadow:inset 0 -2px var(--accent)}
+.wrap{max-width:74rem;margin:0 auto;padding:0 1.25rem 4rem}
+.toc{font-size:.9375rem;margin:1.75rem 0 0;padding:1rem 0 .9rem;border:solid var(--line);border-width:1px 0}
+.toc p{margin:0 0 .35rem;font-weight:650}
+.toc ol{margin:0;padding:0;list-style:none;columns:2;column-gap:1.25rem}
+.toc a{display:block;padding:.28rem 0;color:var(--muted);text-decoration:none;line-height:1.35;break-inside:avoid}
+.toc a:hover{color:var(--accent);text-decoration:underline}
+main{min-width:0}
+h1,h2,h3{line-height:1.22;text-wrap:balance;letter-spacing:-.011em}
+h1{font-size:clamp(1.75rem,1.35rem + 1.9vw,2.6rem);font-weight:720;margin:2.2rem 0 .9rem;letter-spacing:-.02em}
+h2{font-size:1.55rem;font-weight:700;margin:3.4rem 0 .9rem;padding-top:1.1rem;border-top:2px solid var(--fg)}
+h3{font-size:1.125rem;font-weight:680;margin:2rem 0 .4rem}
+p,ul,ol,dl{margin:.7rem 0}
+li{margin:.3rem 0}
+li::marker{color:var(--muted)}
+main>p,main>ul,main>ol,.rec,.steps{max-width:46rem}
+.lead{font-size:1.2rem;line-height:1.55;color:var(--fg);max-width:44rem}
+.note{color:var(--muted);font-size:.9688rem}
+code,pre,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+code{font-size:.885em;background:var(--code);padding:.1em .32em;border-radius:3px;overflow-wrap:anywhere}
+pre{background:var(--code);border:1px solid var(--line);border-radius:4px;padding:.85rem 1rem;overflow-x:auto;font-size:.8438rem;line-height:1.55;margin:.8rem 0;max-width:100%}
+pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.9rem 1.75rem;margin:1.5rem 0 0;padding:1rem 1.15rem;background:var(--tint);border-radius:4px}
+.facts div{min-width:0}
+dt{font-weight:650}
+dd{margin:0}
+.facts dt{font-size:.875rem;color:var(--muted)}
+.scroll{overflow-x:auto;margin:1rem 0;max-width:100%}
+table{border-collapse:collapse;width:100%;min-width:40rem;font-size:.9688rem;line-height:1.5}
+caption{text-align:left;color:var(--muted);font-size:.9063rem;padding-bottom:.4rem}
+th,td{text-align:left;vertical-align:top;padding:.6rem .9rem .6rem 0;border-bottom:1px solid var(--line)}
+thead th{border-bottom:2px solid var(--fg);font-size:.9063rem}
+tbody th{font-weight:650}
+td:first-child code{white-space:nowrap}
+.rec{padding:1.15rem 0 1.05rem;border-top:1px solid var(--line)}
+h2+.rec,p+.rec:first-of-type{border-top:0}
+.rec h3{margin:0 0 .35rem}
+.rec>p{margin:.2rem 0 .6rem}
+.kv{margin:.5rem 0 0}
+.kv>div{display:grid;grid-template-columns:7.75rem minmax(0,1fr);gap:0 1.1rem;padding:.22rem 0}
+.kv dt{color:var(--muted);font-weight:600;font-size:.9375rem;line-height:1.72}
+.kv dd>p:first-child,.kv dd>ul:first-child{margin-top:0}
+.kv dd>p:last-child{margin-bottom:0}
+.kv .you dt,.kv .you dd{color:var(--accent);font-weight:600}
+.steps{list-style:none;margin:1rem 0;padding:0;counter-reset:s}
+.steps>li{counter-increment:s;position:relative;padding:0 0 1.5rem 3rem;margin:0}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:.05rem;font-size:1.3rem;font-weight:700;line-height:1.2;color:var(--accent);font-variant-numeric:tabular-nums}
+.steps>li:not(:last-child)::after{content:"";position:absolute;left:.4rem;top:2rem;bottom:.35rem;width:1px;background:var(--line)}
+.steps h3{margin:0 0 .3rem}
+.terms>div{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:0 1.25rem;padding:.5rem 0;border-bottom:1px solid var(--line);max-width:52rem}
+.pass{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin:1.1rem 0;padding:0;list-style:none;border:1px solid var(--line);border-radius:4px}
+.pass>li{margin:0;padding:.9rem 1.1rem}
+.pass>li+li{border-left:1px solid var(--line)}
+.pass h3{margin:0 0 .3rem;font-size:1rem}
+.pass ul{margin:0;padding-left:1.1rem}
+.pass ul li{margin:.2rem 0}
+.lanes.lanes{max-width:none}
+.lanes li:nth-child(n+3){border-top:1px solid var(--line)}
+.lanes{list-style:none;margin:1.25rem 0;padding:0;border:1px solid var(--line);border-radius:4px;font-size:.9688rem;line-height:1.48}
+.lanes li{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:linear-gradient(var(--line),var(--line)) 33.333% 0/1px 100% no-repeat,linear-gradient(var(--line),var(--line)) 66.667% 0/1px 100% no-repeat}
+.lanes .head{font-weight:700;border-bottom:2px solid var(--fg)}
+.lanes li>div{padding:.75rem 1rem}
+.lanes .ba{grid-column:1}.lanes .dev{grid-column:2}.lanes .te{grid-column:3}
+.lanes div,.lanes .bar{grid-row:1}
+.lanes .who{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.lanes .bar{grid-column:1/-1;background:var(--bar);color:var(--barfg);display:block;padding:.6rem 1rem;font-weight:600}
+.lanes .bar code{background:none;padding:0}
+.lanes .back{background-color:var(--tint)}
+.go{font-weight:650;color:var(--accent)}
+.foot{margin-top:3.5rem;padding-top:1rem;border-top:1px solid var(--line);color:var(--muted);font-size:.9375rem}
+@media (min-width:64rem){
+.wrap{display:grid;grid-template-columns:14rem minmax(0,1fr);gap:0 3.5rem}
+.toc{position:sticky;top:0;align-self:start;max-height:100vh;overflow:auto;margin:0;padding:2.6rem 0 1.5rem;border:0}
+.toc ol{columns:1}
+}
+@media (max-width:40rem){
+body{font-size:1rem}
+.kv>div,.terms>div{grid-template-columns:1fr}
+.kv>div{padding:.35rem 0}
+.steps>li{padding-left:2.1rem}
+.pass{grid-template-columns:1fr}
+.pass>li+li{border-left:0;border-top:1px solid var(--line)}
+.lanes .head{display:none}
+.lanes li{display:block;background:none;border-top:1px solid var(--line)}
+.lanes li.back{background:var(--tint)}
+.lanes .who{position:static;width:auto;height:auto;clip-path:none;display:block;font-weight:700}
+}
+@media (max-width:26rem){.toc ol{columns:1}}
+@media print{
+:root{--bg:#fff;--fg:#000;--muted:#333;--line:#bbb;--accent:#000;--tint:#fff;--code:#fff;--bar:#fff;--barfg:#000}
+body{font-size:10pt;line-height:1.45}
+.top ul,.toc,.skip{display:none}
+.wrap{display:block;max-width:none;padding:0}.top-in{padding:0 0 .3rem}
+h2{margin-top:1.6rem;break-after:avoid}h3{break-after:avoid}
+.rec,.steps>li,tr,pre,.lanes li,.terms>div{break-inside:avoid}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.scroll{overflow:visible}table{min-width:0}
+.facts,.lanes .bar{border:1px solid #bbb}
+main>p,main>ul,main>ol,.rec,.steps,.lead{max-width:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#noi-dung">Tới nội dung chính</a>
+<header class="top"><div class="top-in"><b>Sổ tay Continuum</b>
+<nav aria-label="Các trang"><ul>
+<li><a href="index.html">Tổng quan</a></li>
+<li><a href="ba.html" aria-current="page">BA</a></li>
+<li><a href="dev.html">DEV</a></li>
+<li><a href="tester.html">Tester</a></li>
+</ul></nav></div></header>
+<div class="wrap">
+<nav class="toc" aria-labelledby="toc-t"><p id="toc-t">Trong trang này</p>
+<ol>
+<li><a href="#kho">Chỗ khó hôm nay và cách Continuum giúp</a></li>
+<li><a href="#tu">Vài từ bạn sẽ gặp</a></li>
+<li><a href="#giao-nhan">Bạn nhận gì, làm ra gì, giao cho ai</a></li>
+<li><a href="#chuan-bi">Chuẩn bị</a></li>
+<li><a href="#hang-ngay">Một tính năng từ đầu tới cuối</a></li>
+<li><a href="#tinh-huong">Tình huống hay gặp</a></li>
+<li><a href="#nen">Nên và không nên</a></li>
+<li><a href="#gioi-han">Điều chưa chắc và giới hạn</a></li>
+<li><a href="#doc-them">Đọc thêm</a></li>
+</ol></nav>
+<main id="noi-dung" tabindex="-1">
+<h1>Continuum cho BA</h1>
+<p class="lead">Bạn nói yêu cầu bằng lời thường trong Claude Code. Agent viết thành Contract, hỏi lại chỗ còn thiếu, gửi đi review và ghi lại từng quyết định. Bạn không gõ lệnh git và không viết file kỹ thuật.</p>
+<p>DEV viết code và Tester viết test theo đúng Contract đó, nên điều bạn chốt là điều được làm và được kiểm.</p>
+<dl class="facts">
+<div><dt>Bạn dùng</dt><dd>Claude Code, trong thư mục dự án</dd></div>
+<div><dt>Ai cài giúp</dt><dd>Một DEV của đội</dd></div>
+<div><dt>Câu đầu tiên</dt><dd>“Tôi muốn bắt đầu một yêu cầu mới: …”</dd></div>
+</dl>
+
+<h2 id="kho">Chỗ khó hôm nay và cách Continuum giúp</h2>
+<p>Dòng “Cái gì giữ” nói rõ điều đó do máy chặn, do người, hay chỉ là lời dặn cho agent. Lời dặn thì agent có thể làm sót, nên bạn vẫn cần để mắt.</p>
+<section class="rec"><h3>Sửa tới lần thứ ba, không ai chắc chỗ nào đã đổi</h3>
+<p>Bạn bôi vàng chỗ sửa rồi gửi bản mới. DEV hỏi “còn chỗ nào nữa không?”, và chính bạn cũng phải dò lại.</p>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Mỗi lần gửi đi là một bản đóng băng: v1, v2. Máy so hai bản theo mã và liệt kê từng mục đã đổi.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>Lệnh <code>continuum</code>.</strong> Sửa lén bản đã gửi thì bị báo <code>version/hash-mismatch</code>.</dd></div></dl></section>
+<section class="rec"><h3>Quyết định nằm trong comment rồi biến mất</h3>
+<p>Tháng trước chốt “để vậy”. Bây giờ có người hỏi vì sao, comment đã bị xoá ở bản sau.</p>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Mỗi góp ý đã chốt thành một Decision: chốt gì, ai nêu, ai chốt, vì sao, bỏ phương án nào.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>Lệnh <code>continuum</code>.</strong> Decision thiếu người chốt hoặc thiếu lý do thì không ghi được. Còn việc hỏi bạn đủ từng góp ý là lời dặn trong skill.</dd></div></dl></section>
+<section class="rec"><h3>Chỗ chưa rõ thì AI tự điền</h3>
+<p>Bạn quên nói một trường hợp. AI của DEV chọn giúp một cách nghe hợp lý, và tới lúc test bạn mới biết.</p>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Mục nào AI suy ra thì được đánh dấu, chờ bạn xác nhận. Chỗ bạn chưa biết thành câu hỏi mở.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>Readiness Gate</strong> báo trượt khi còn mục chưa xác nhận hoặc câu hỏi mở. DEV không bắt đầu được trên bản trượt. Đánh dấu trung thực mục nào do AI suy ra thì dựa vào <strong>skill</strong>.</dd></div></dl></section>
+<section class="rec"><h3>Luật nằm lẫn trong ô mô tả</h3>
+<p>Điều kiện quan trọng nằm giữa một ô dài của bảng field. Tester đọc sót, DEV hiểu khác.</p>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Tách mỗi luật thành một tiêu chí chấp nhận riêng, có mã, viết theo mẫu “Khi… hệ thống phải…” hoặc “Nếu… thì hệ thống phải…”.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>Readiness Gate</strong> kiểm tiêu chí đủ phần và mỗi yêu cầu có ít nhất một tiêu chí. Nó không biết bạn quên hẳn một luật.</dd></div></dl></section>
+<section class="rec"><h3>Yêu cầu vênh với hệ thống đang chạy</h3>
+<p>DEV đọc tài liệu xong mới bảo “hệ thống hiện không làm vậy”, và bạn mất thêm một vòng.</p>
+<dl class="kv"><div><dt>Continuum làm</dt><dd>Bạn hỏi agent “hiện hệ thống xử lý thế nào khi…”. Agent đọc code rồi trả lời bằng lời thường, kèm chỗ trong code để DEV kiểm.</dd></div>
+<div><dt>Cái gì giữ</dt><dd><strong>Chỉ là lời dặn trong skill.</strong> Điều quan trọng thì nhờ DEV xem lại chỗ được dẫn.</dd></div></dl></section>
+
+<h2 id="tu">Vài từ bạn sẽ gặp</h2>
+<dl class="terms">
+<div><dt>Contract</dt><dd>Bản yêu cầu của một tính năng. Agent viết file, bạn quyết nội dung.</dd></div>
+<div><dt>Requirement</dt><dd>Một việc người dùng làm được, ví dụ “tự huỷ lượt đặt phòng”. Mã <code>REQ-001</code>.</dd></div>
+<div><dt>Acceptance criterion (AC)</dt><dd>Một điều kiện kiểm được của Requirement. Mã <code>REQ-001.AC-02</code>.</dd></div>
+<div><dt>Open Question</dt><dd>Chỗ chưa ai trả lời được. Còn câu hỏi mở thì Contract chưa đạt.</dd></div>
+<div><dt>Readiness Gate</dt><dd>Lần máy kiểm hình thức của Contract. Nó không hiểu nghĩa; câu chữ mơ hồ vẫn cần người đọc.</dd></div>
+<div><dt>Publish, Contract Version</dt><dd>Publish là đóng băng Contract thành một bản để gửi đi. Bản đó là Contract Version: v1, v2…</dd></div>
+<div><dt>Decision</dt><dd>Một điều đã chốt, kèm người chốt và lý do.</dd></div>
+<div><dt>Required Reviewer, Sign-off</dt><dd>Người mà dự án bắt buộc phải nghiệm thu, và lần nghiệm thu của họ trên đúng một bản.</dd></div>
+<div><dt>Contract Ready</dt><dd>Bản đã qua Readiness Gate và đủ Sign-off.</dd></div>
+<div><dt>Change, Clarification</dt><dd>Change: có test đang đạt sẽ thành trượt, hoặc ngược lại. Clarification: chỉ rõ hơn, kết quả test không đổi.</dd></div>
+<div><dt>Escalation</dt><dd>Câu hỏi từ DEV hoặc Tester làm công việc của họ dừng lại chờ bạn.</dd></div>
+<div><dt>Pull request</dt><dd>Đề nghị gộp thay đổi trên GitHub. Agent mở giúp bạn, một DEV bấm gộp.</dd></div>
+</dl>
+
+<h2 id="giao-nhan">Bạn nhận gì, làm ra gì, giao cho ai</h2>
+<ol class="pass">
+<li><h3>Nhận</h3><ul><li>Nhu cầu của nghiệp vụ</li><li>Góp ý của người review</li><li>Escalation từ DEV và Tester</li></ul></li>
+<li><h3>Làm ra</h3><ul><li>Contract</li><li>Decision cho mỗi điều đã chốt</li><li>Contract Version: v1, v2…</li></ul></li>
+<li><h3>Giao</h3><ul><li>Contract Version đã gộp vào nhánh chính</li><li>DEV và Tester bắt đầu từ đó, cùng lúc</li></ul></li>
+</ol>
+
+<h2 id="chuan-bi">Chuẩn bị</h2>
+<h3>Nhờ DEV làm trước</h3>
+<ol>
+<li>Cài Continuum vào repo dự án, một lần cho cả đội.</li>
+<li>Đặt thư mục dự án lên máy bạn, có code thật để agent tra khi bạn hỏi.</li>
+<li>Đặt file chạy <code>continuum</code> vào máy bạn.</li>
+<li>Đăng nhập GitHub trên máy bạn, bằng tài khoản của bạn, có quyền ghi vào repo.</li>
+<li>Nếu đội review trên Confluence: cài kết nối Confluence cho Claude Code. Mã truy cập là của riêng bạn; không dán vào khung chat.</li>
+</ol>
+<p>Các lệnh cho DEV nằm ở <a href="dev.html#cai-dat">trang DEV</a>, mục “Cài đặt”.</p>
+<h3>Bạn làm</h3>
+<ol>
+<li>Cài Claude Code và đăng nhập theo hướng dẫn của công ty.</li>
+<li>Mở ứng dụng Terminal (cửa sổ gõ lệnh). Nhờ DEV chỉ cách vào đúng thư mục dự án.</li>
+<li>Gõ <code>continuum --version</code>. Thấy <code>0.1.0</code> là được.</li>
+<li>Gõ <code>claude</code>. Khi được hỏi có tin thư mục này không, chọn tin.</li>
+<li>Nói câu đầu tiên ở mục dưới. Agent nói cho bạn biết đang làm tính năng nào, ở bước nào. Đó là dấu hiệu đã cài đúng.</li>
+</ol>
+<p>Claude Code thường xin phép trước khi chạy lệnh. Với lệnh <code>continuum</code>, <code>git</code> và <code>gh</code> mà agent chạy để lấy bản mới hoặc gửi bản đi, bạn bấm đồng ý. Thấy lệnh lạ thì hỏi DEV.</p>
+
+<h2 id="hang-ngay">Một tính năng từ đầu tới cuối</h2>
+<p>Ví dụ tự đặt: cho người đặt phòng họp tự huỷ lượt đặt. Mã tính năng là <code>huy-dat-phong</code>. Lời agent là minh hoạ; kết quả của máy là kết quả thật, rút gọn, khi chạy ví dụ này trên repo tạm.</p>
+<ol class="steps">
+<li><h3>Nêu yêu cầu</h3>
+<dl class="kv"><div class="you"><dt>Bạn nói</dt><dd>“Tôi muốn bắt đầu một yêu cầu mới: cho người đặt phòng họp tự huỷ lượt đặt của mình.”</dd></div>
+<div><dt>Agent làm</dt><dd>Lấy bản mới nhất của repo, tạo chỗ làm việc riêng cho bạn, rồi viết bản nháp Contract trước khi hỏi.</dd></div>
+<div><dt>Bạn quyết</dt><dd>Tên tính năng, nếu muốn khác tên agent đề nghị.</dd></div></dl>
+<p>Có tài liệu sẵn thì chỉ cho agent file đó, không cần dán cả tài liệu vào khung chat.</p></li>
+<li><h3>Trả lời câu hỏi</h3>
+<p>Agent hỏi tối đa năm câu, từng câu một, kèm đề xuất và lý do:</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>[Q1]
+Câu hỏi: Được huỷ muộn nhất bao lâu trước giờ họp? (REQ-001)
+Đề xuất: Ít nhất 2 giờ; muộn hơn thì từ chối và báo lỗi.
+Lý do: Huỷ sát giờ thì người khác không kịp dùng phòng.</code></pre>
+<dl class="kv"><div class="you"><dt>Bạn nói</dt><dd>“Đồng ý”, hoặc câu trả lời của bạn kèm lý do, hoặc “chưa biết”.</dd></div>
+<div><dt>Agent làm</dt><dd>Ghi ngay vào Contract. “Chưa biết” thành Open Question, không bị điền bừa.</dd></div></dl></li>
+<li><h3>Đọc lại và xác nhận</h3>
+<p>Agent tách yêu cầu thành các AC. Bạn đọc được bằng câu tiếng Việt:</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>REQ-001.AC-02: Nếu còn dưới 2 giờ là tới giờ họp thì hệ thống phải
+từ chối huỷ và hiển thị MSG-002.
+MSG-002: "Chỉ huỷ được trước giờ họp ít nhất 2 giờ."</code></pre>
+<p>Rồi agent chạy Readiness Gate. Lần đầu thường còn thiếu. Kết quả gốc trông như sau, agent sẽ giải thích lại bằng lời:</p>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>gate/provenance: REQ-002: still ai-inferred, needs BA confirmation
+gate/open-questions: OQ-001: unresolved question, needs resolvedBy</code></pre>
+<dl class="kv"><div><dt>Bạn quyết</dt><dd>Từng mục AI suy ra: đúng, hay sửa thế nào. Từng câu hỏi mở: chốt gì và vì sao. Ở đây <code>OQ-001</code> hỏi email báo huỷ có gửi cho người đã từ chối lời mời không. Bạn chốt là có, vì họ vẫn có thể đổi ý và tới phòng. Câu này thành một Decision.</dd></div></dl></li>
+<li><h3>Gửi đi review</h3>
+<dl class="kv"><div class="you"><dt>Bạn nói</dt><dd>“Gửi bản này đi cho mọi người review.”</dd></div>
+<div><dt>Agent làm</dt><dd>Publish v1, đẩy lên GitHub, mở pull request và đưa bạn đường link. Nếu đã cài Confluence, agent đăng thêm một trang để mọi người đọc và bình luận.</dd></div>
+<div><dt>Bạn quyết</dt><dd>Có gửi khi Readiness Gate còn trượt không. Gửi để xin ý kiến thì được, nhưng DEV chưa làm được trên bản đó.</dd></div></dl></li>
+<li><h3>Nghiệm thu và giao</h3>
+<p>Trên Confluence, mỗi Required Reviewer nghiệm thu bằng cách tự đăng một dòng có sẵn trên trang, ở phần bình luận cuối trang. Bạn không nghiệm thu được bản do chính mình đăng.</p>
+<p>Một DEV kiểm các Sign-off rồi gộp pull request. <strong>Chỉ từ lúc này DEV và Tester mới bắt đầu.</strong> Bản mới chỉ nằm trên pull request thì họ chưa thấy.</p></li>
+<li><h3>Trả lời khi DEV bị dừng</h3>
+<p>Đang làm, agent của DEV viết code cho huỷ tới trước giờ họp 1 giờ. Phase Gate thấy lệch với <code>REQ-001.AC-02</code>, dừng lại và gửi Escalation cho bạn.</p>
+<dl class="kv"><div class="you"><dt>Bạn nói</dt><dd>“Trả lời escalation của huy-dat-phong.”</dd></div>
+<div><dt>Agent làm</dt><dd>Đọc câu hỏi, giải thích lại bằng lời thường, rồi hỏi bạn.</dd></div>
+<div><dt>Bạn quyết</dt><dd>Giữ 2 giờ, vì muộn hơn thì người khác không kịp dùng phòng. AC không đổi, nên đây là Clarification: agent ghi một Decision và mở pull request. Gộp xong thì DEV đi tiếp.</dd></div></dl></li>
+<li><h3>Đổi yêu cầu</h3>
+<p>Quản lý toà nhà góp ý: đội dọn phòng cần 4 giờ, không phải 2.</p>
+<dl class="kv"><div class="you"><dt>Bạn nói</dt><dd>“Có góp ý cho huy-dat-phong: hạn huỷ phải là 4 giờ, vì đội dọn phòng cần xếp lại lịch.”</dd></div>
+<div><dt>Agent làm</dt><dd>Hỏi bạn chốt gì, ghi Decision, sửa đúng mục liên quan, publish v2 và cho bạn xem chỗ đổi:</dd></div></dl>
+<pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>huy-dat-phong: v1 → v2
+MSG-002 modified [text] → change
+REQ-001 modified [independentTest] → clarification
+REQ-001.AC-01 modified [trigger] → change
+REQ-001.AC-02 modified [condition] → change
+overall: change</code></pre>
+<dl class="kv"><div><dt>Bạn quyết</dt><dd>Danh sách này có đúng những gì bạn định đổi không. <code>overall: change</code> nghĩa là cần nghiệm thu lại v2. Gộp xong, máy tự chỉ ra phần việc nào của DEV và Tester phải làm lại.</dd></div></dl></li>
+</ol>
+<h3>Lúc nào cũng hỏi được</h3>
+<p>“Hiện hệ thống xử lý thế nào khi hai người đặt cùng một phòng?” Agent trả lời từ code, kèm tên file và số dòng. Nếu code không cho thấy, agent phải nói đúng câu: “Tôi không xác nhận được điều này từ mã nguồn.” Hỏi kiểu này không làm đổi Contract.</p>
+
+<h2 id="tinh-huong">Tình huống hay gặp</h2>
+<p>Mã trong ngoặc là mã luật. Khi cần nhờ DEV, gửi họ mã đó.</p>
+<section class="rec"><h3>Readiness Gate chưa đạt</h3>
+<div class="scroll" tabindex="0" role="group" aria-label="Bảng, cuộn ngang được"><table>
+<thead><tr><th scope="col">Mã</th><th scope="col">Nghĩa là</th><th scope="col">Bạn làm</th></tr></thead><tbody>
+<tr><td><code>gate/provenance</code></td><td>Có mục AI suy ra mà bạn chưa xác nhận</td><td>Đọc và trả lời đúng hay sai</td></tr>
+<tr><td><code>gate/open-questions</code></td><td>Còn câu hỏi mở</td><td>Chốt, kèm lý do. Chưa chốt được thì để mở</td></tr>
+<tr><td><code>gate/requirement-coverage</code></td><td>Yêu cầu thiếu AC, độ ưu tiên, cách kiểm riêng, hoặc thiếu ai, làm gì, để làm gì</td><td>Bổ sung điều agent hỏi</td></tr>
+<tr><td><code>gate/field-complete</code></td><td>Field thiếu kiểu, bắt buộc, giới hạn, định dạng hoặc mặc định</td><td>Nói giá trị, hoặc nói rõ là không có</td></tr>
+<tr><td><code>gate/message-refs</code></td><td>Có thông báo không AC nào dùng, AC trỏ tới thông báo không có, hoặc thông báo thiếu nội dung</td><td>Nói thông báo đó hiện khi nào, hoặc bỏ đi</td></tr>
+<tr><td><code>gate/ears-parts</code></td><td>AC thiếu hoặc thừa một phần của câu</td><td>Thường agent tự sửa</td></tr>
+<tr><td><code>gate/tie-breaker</code></td><td>Hai reviewer mâu thuẫn, mà người chốt không phải người được chỉ định</td><td>Nhờ đúng người đó chốt</td></tr>
+</tbody></table></div></section>
+<section class="rec"><h3>DEV bảo chưa bắt đầu được (<code>dev/no-version</code> hoặc <code>dev/readiness-failed</code>)</h3>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>Mã đầu: chưa có bản nào của bạn trên nhánh chính. Mã sau: bản mới nhất ở đó trượt Readiness Gate.</dd></div><div><dt>Bạn làm</dt><dd>Mã đầu: nhờ DEV gộp pull request. Mã sau: nói với agent “sửa tiếp huy-dat-phong cho qua Gate”, publish bản mới, rồi nhờ gộp.</dd></div></dl></section>
+<section class="rec"><h3>Tester báo một Defect loại <code>requirement-gap</code></h3>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>Contract không nói phải làm gì trong trường hợp đó, hoặc nói hai kiểu.</dd></div><div><dt>Bạn làm</dt><dd>Trả lời như một Escalation. Khi câu trả lời làm thêm hoặc đổi AC thì đó là Change, và bạn publish bản mới.</dd></div></dl></section>
+<section class="rec"><h3>Hai người cùng sửa, agent báo xung đột (<code>sync/merge-in-progress</code>)</h3>
+<dl class="kv"><div><dt>Bạn làm</dt><dd>Agent cho xem từng mục với cả hai giá trị. Bạn chọn giá trị đúng. Muốn thôi thì nói “bỏ”, bản của bạn trở về như cũ.</dd></div></dl></section>
+<section class="rec"><h3>Sau một vòng góp ý, số bản tăng hai bậc</h3>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>Bình thường. Khi bạn chốt một mục là Change hay Clarification khác với cách máy xếp, lựa chọn đó cũng là nội dung mới, nên agent publish thêm một lần.</dd></div></dl></section>
+<section class="rec"><h3>Có người sửa thẳng trên trang Confluence</h3>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>Sửa đó không vào Contract. Agent đưa nó cho bạn như một góp ý, rồi đăng lại trang.</dd></div><div><dt>Bạn làm</dt><dd>Quyết nhận hay không, và báo mọi Required Reviewer nghiệm thu lại. Sign-off trước đó hết hiệu lực (<code>ready/evidence-stale</code>).</dd></div></dl></section>
+<section class="rec"><h3>Agent không gửi được lên GitHub</h3>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>Việc của bạn vẫn còn nguyên trong thư mục. Nếu lỗi có chữ <code>x509</code> hoặc <code>OSStatus</code>, hộp an toàn của Claude Code đang chặn GitHub; đăng nhập lại không giúp gì.</dd></div><div><dt>Bạn làm</dt><dd>Gửi DEV thông báo lỗi và tên nhánh <code>ba/huy-dat-phong</code>.</dd></div></dl></section>
+<section class="rec"><h3>Agent bảo bạn tự gõ một lệnh</h3>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>Chỉ một lệnh là hợp lệ: <code>! gh auth login</code>, để đăng nhập GitHub khi hết hạn. Lệnh khác là lỗi của agent.</dd></div><div><dt>Bạn làm</dt><dd>Không gõ. Chụp màn hình gửi DEV.</dd></div></dl></section>
+
+<h2 id="nen">Nên và không nên</h2>
+<h3>Nên</h3>
+<ul>
+<li>Nói như với đồng nghiệp, và nói cả lý do. Không có lý do thì không thành Decision.</li>
+<li>Nói “chưa biết” khi chưa biết.</li>
+<li>Đọc kỹ từng mục trước khi xác nhận. Bấm đồng ý cho nhanh thì Readiness Gate vẫn đạt, còn yêu cầu thì sai.</li>
+<li>Khi phân vân giữa Change và Clarification, chọn Change.</li>
+</ul>
+<h3>Không nên</h3>
+<ul>
+<li>Sửa thẳng file trong <code>.continuum/</code>, nhất là các bản v1, v2 đã publish.</li>
+<li>Sửa nội dung trên Confluence. Hãy nói với agent.</li>
+<li>Chốt thay đổi qua chat rồi để đó. DEV và Tester chỉ thấy điều đã nằm trên nhánh chính.</li>
+<li>Dán mật khẩu hay mã truy cập vào khung chat.</li>
+</ul>
+
+<h2 id="gioi-han">Điều chưa chắc và giới hạn</h2>
+<ul>
+<li>Chưa có BA thật nào chạy trọn luồng này. Bạn có thể là người đầu tiên, và gặp chỗ agent làm chưa tốt.</li>
+<li>Readiness Gate kiểm hình thức, không kiểm nghĩa. Contract đạt vẫn có thể sai ý bạn.</li>
+<li>Phần Confluence, Jira và xuất Word chưa chạy trên hệ thống thật, và chỉ hỗ trợ bản Data Center. Không có Confluence thì review ngay trên pull request; khi đó máy không xác minh được Sign-off, nên không có Contract Ready. DEV vẫn bắt đầu được khi pull request đã gộp, nên người gộp phải tự chắc là mọi người đã đồng ý.</li>
+<li>Chưa có gì tự kiểm rằng trang Confluence giống hệt bản trong repo. Người review cần chắc chắn thì so với bản Word mà DEV xuất.</li>
+<li>Hôm nay dùng với Claude Code và GitHub. Kiro có skill nhưng chưa ai chạy thử.</li>
+<li>Viết theo cách này nhanh hay chậm hơn viết Word thì chưa đo.</li>
+</ul>
+
+<h2 id="doc-them">Đọc thêm</h2>
+<ul>
+<li><a href="../ba-test/huong-dan-test.md">docs/ba-test/huong-dan-test.md</a>: buổi thử 60–90 phút dành cho BA</li>
+<li><a href="../../GLOSSARY.md">GLOSSARY.md</a>: từ vựng đầy đủ (tiếng Anh)</li>
+<li><a href="../setup/atlassian.md">docs/setup/atlassian.md</a>: cách review và nghiệm thu trên Confluence (tiếng Anh, cho người cài)</li>
+<li><a href="../formats.md#change-vs-clarification">docs/formats.md</a>: bảng xếp Change và Clarification (tiếng Anh)</li>
+</ul>
+<p class="foot">Cập nhật 31/12/2026, theo Continuum 0.1.0. Các liên kết trỏ tới file khác trong repo; nếu bạn chỉ nhận riêng trang này, hãy hỏi người gửi để lấy cả repo. File <code>.md</code> đọc dễ nhất trên GitHub.</p>
+</main>
+</div>
+</body>
+</html>
