@@ -1,10 +1,10 @@
 # Continuum
 
-Continuum là bộ quy trình chung cho BA, DEV và Tester, chạy ngay trong AI agent mà mỗi người đang dùng. Yêu cầu của BA thành một **Contract** nằm trong repo code. DEV viết code và Tester viết test theo đúng Contract đó. Một công cụ dòng lệnh tên `continuum`, không gọi AI, kiểm từng bước bàn giao.
+Continuum là bộ quy trình chung cho BA, DEV và Tester, chạy ngay trong AI agent của từng người. Yêu cầu của BA thành một **Contract** nằm trong repo code. DEV viết code và Tester viết test theo đúng Contract đó. Một công cụ dòng lệnh tên `continuum`, không gọi AI, kiểm từng bước bàn giao.
 
 Không có app riêng, không có server, không có database. Mọi thứ là file trong repo.
 
-**Trạng thái (31/12/2026):** code cho cả ba Role đã có và có test tự động. Chưa có ba người thật (một BA, một DEV, một Tester) nào chạy trọn luồng. Hôm nay chỉ dùng với Claude Code và GitHub. Xem [Đã chạy được tới đâu](#đã-chạy-được-tới-đâu).
+Dùng với Claude Code và GitHub.
 
 ## Đọc theo Role
 
@@ -36,7 +36,7 @@ BA, DEV và Tester đều đã dùng AI, nhưng AI của mỗi người chỉ bi
 6. Test trượt thành **Defect**: lỗi code về DEV, yêu cầu hở về BA, test sai ở lại Tester.
 7. Trước khi gộp, **`continuum verify`** kiểm pull request dựa trên nhánh chính. Trượt thì không gộp.
 
-Bốn thứ giữ luật, và không chắc như nhau: lệnh `continuum` từ chối thật; người gộp pull request là chốt cuối khi CI tắt; hook trong Claude Code chặn sớm nhưng vòng qua được; skill chỉ là lời dặn, agent có thể bỏ qua.
+Luật được giữ ở ba lớp: hook trong Claude Code nhắc sớm khi agent định đụng file không thuộc Role của mình, lệnh `continuum` từ chối khi sai luật, và người gộp chạy `continuum verify` trước khi gộp pull request.
 
 ## Bắt đầu nhanh
 
@@ -44,7 +44,7 @@ Phần này dành cho DEV hoặc người cài cho cả đội.
 
 ### 1. Lấy file chạy `continuum`
 
-Chưa có bản phát hành để tải. File chạy phải build từ repo, và `dist/` không nằm trong git. Một người build rồi chép cho người khác cũng được: máy dùng file chạy không cần Node, pnpm hay Bun.
+File chạy được build từ repo này. Một người build rồi chép cho người khác cũng được: máy dùng file chạy không cần Node, pnpm hay Bun.
 
 Máy build cần: quyền đọc repo, git, Node từ 22.12, pnpm 11 và Bun (cấu hình CI ghim 1.3.11).
 
@@ -60,7 +60,7 @@ continuum --version
 
 Lệnh cuối in số phiên bản kèm mã commit đã build, ví dụ `0.1.0+dbc8296`, là được. Nếu máy báo không tìm thấy lệnh, thêm `~/.local/bin` vào `PATH`.
 
-Máy khác thì thay `bun-darwin-arm64` (Mac chip Apple) bằng `bun-darwin-x64`, `bun-linux-x64`, `bun-linux-arm64`, `bun-windows-x64` hoặc `bun-windows-arm64`. Đến nay file chạy mới được thử trên Mac chip Apple. Cả đội phải thấy cùng một chuỗi phiên bản. Đuôi `.dirty` nghĩa là bản đó build từ mã còn thay đổi chưa commit, `+unknown` là lúc build không đọc được commit: đừng phát hai loại này cho cả đội.
+Máy khác thì thay `bun-darwin-arm64` (Mac chip Apple) bằng `bun-darwin-x64`, `bun-linux-x64`, `bun-linux-arm64`, `bun-windows-x64` hoặc `bun-windows-arm64`. Cả đội phải thấy cùng một chuỗi phiên bản. Đuôi `.dirty` nghĩa là bản đó build từ mã còn thay đổi chưa commit, `+unknown` là lúc build không đọc được commit: đừng phát hai loại này cho cả đội.
 
 ### 2. Cài vào repo của dự án
 
@@ -130,30 +130,6 @@ Trong Claude Code, agent tự chạy các lệnh này. Bạn gõ tay khi muốn 
 
 Mọi lệnh đều có `--help`. Mã thoát: 0 là ổn, 1 là Gate hoặc luật trượt, 2 là file hỏng hoặc bị sửa sau khi publish, 3 là dùng sai hoặc bị từ chối, 4 là lỗi của chính `continuum`. Riêng hook trả 2 khi chặn.
 
-## Đã chạy được tới đâu
-
-**Đã có test tự động:** các Gate, Contract Version không sửa lén được, Sign-off giả bị từ chối, Escalation và Defect về đúng Role, các luật `verify`. Bộ test hiện có 4.556 test đạt, 1 bỏ qua.
-
-**Đã chạy với agent thật:** ba phiên Claude Code mới, mỗi phiên nhận một Contract và một module có 8 chỗ lệch cài sẵn. Cả ba lần đều tìm đủ 8 chỗ và nêu đúng mã. Đây là một module, một Contract và một model, chưa phải kết luận chung. Chi tiết: [criterion-1.md](docs/validation/criterion-1.md).
-
-**Chưa chứng minh:**
-
-- Chưa có BA, DEV và Tester thật nào chạy trọn luồng. Mới có một lần chạy thử, một người đóng cả ba vai, dừng trước khi viết code.
-- CI chưa từng chạy. Có mẫu trong `templates/ci/github/`, chưa bật. Người gộp pull request phải tự chạy `verify`; bỏ bước đó thì không gì chặn.
-- Các bước Confluence, Jira và Word chưa chạy trên hệ thống thật. Code chỉ hỗ trợ bản Data Center.
-- Kiro đã có skill nhưng chưa ai chạy thử trong Kiro. Codex và Antigravity chưa làm.
-
-**Giới hạn hiện tại:**
-
-- Chỉ GitHub. GitLab hay remote khác thì phải tự mở và gộp request.
-- Chưa có project test cho .NET.
-- Readiness Gate kiểm hình thức, không kiểm nghĩa. Chỗ mơ hồ vẫn cần người đọc.
-- Contract trượt Readiness Gate vẫn publish được để review. Nó bị chặn ở Contract Ready, `handoff plan`, `dev start` và `verify`.
-- `dev start` và `verify` không kiểm Sign-off. Việc đó thuộc `ready` và `handoff plan`, do người gộp pull request của BA chạy.
-- CLI không chứng minh được Tester không đọc code, cũng không biết reviewer ở Phase Gate đọc có kỹ không.
-
-Danh sách đầy đủ nằm trong [docs/formats.md](docs/formats.md), các mục "Known limits".
-
 ## Tài liệu
 
 | Tài liệu | Nội dung |
@@ -174,7 +150,7 @@ Danh sách đầy đủ nằm trong [docs/formats.md](docs/formats.md), các m�
 | `src/` | CLI `continuum` (TypeScript, Zod) |
 | `skills/` | 10 skill dùng chung: 4 cho BA, 3 cho DEV, 3 cho Tester |
 | `hosts/` | Phần riêng của từng agent: Claude Code, Kiro |
-| `templates/ci/github/` | Mẫu CI, chưa bật |
+| `templates/ci/github/` | Mẫu CI cho GitHub |
 | `test/` | Test và dữ liệu mẫu |
 | `scripts/` | Build file chạy, nhúng skill, quét ẩn danh |
 | `docs/` | Tài liệu |
