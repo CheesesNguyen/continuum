@@ -360,7 +360,7 @@ describe("PR body (golden, English only)", () => {
         "",
         "Overall: change.",
         "",
-        "A DEV merges this pull request by hand; automatic merging arrives in Phase 4.",
+        "A DEV checks this pull request and merges it by hand.",
         "",
       ].join("\n"),
     );

@@ -35,7 +35,10 @@ Escalation `answered` yourself.
    - `BA` (drift or a question): the BA answers in their own host with the continuum-ba skill
      ("answer the escalation <ESC-id> on <feature>"). When Jira was not mirrored, the DEV tells
      the BA.
-   - `Tester` (a disputed Tester test): the Tester answers the same way, as a Decision.
+   - `Tester` (a disputed Tester test): the Tester answers in their own host with the
+     continuum-tester skill ("answer the disputed test <ESC-id> on <feature>"). The answer is a
+     Decision too. When the test was wrong, the corrected test is merged before the answer. When
+     Jira was not mirrored, the DEV tells the Tester.
    - `DEV` (a technical question the reviewer judged serious): a person on the team (the DEV or
      a lead) settles it, and the answer is recorded as a Decision the same way.
    - The answer is a Decision that names the Escalation in `answers`. It reaches the base branch

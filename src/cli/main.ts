@@ -1,5 +1,6 @@
 import { Command, CommanderError, Option } from "commander";
 import pkg from "../../package.json" with { type: "json" };
+import { cliVersion } from "./cli-version.ts";
 import type { Language } from "../schemas/common.ts";
 import type { CheckOptions } from "./commands/check.ts";
 import { runCheck } from "./commands/check.ts";
@@ -30,7 +31,7 @@ import { registerReviewCommands } from "./commands/review/register.ts";
 import type { SchemaExportOptions } from "./commands/schema-export.ts";
 import { runSchemaExport } from "./commands/schema-export.ts";
 import type { SlotsOptions } from "./commands/slots.ts";
-import { runSlots } from "./commands/slots.ts";
+import { runSlots, SLOT_ORDER } from "./commands/slots.ts";
 import type { StartOptions } from "./commands/start.ts";
 import { runStart } from "./commands/start.ts";
 import type { StatusOptions } from "./commands/status.ts";
@@ -268,8 +269,9 @@ function registerDecision(program: Command, context: CliContext, setExitCode: Se
 }
 
 const SLOTS_HELP_AFTER = `
-Slots are listed in the order elicit, decompose, resolve-review. Exits 0; 2
-when config.yaml is invalid.`;
+Slots are listed in the order
+${SLOT_ORDER.join(", ")}.
+Exits 0; 2 when config.yaml is invalid.`;
 
 function registerSlots(program: Command, context: CliContext, setExitCode: SetExitCode): void {
   program
@@ -421,7 +423,7 @@ function buildProgram(context: CliContext, setExitCode: SetExitCode, isJson: boo
     .description(
       "Deterministic checks and state transitions for the Continuum protocol. Makes no network or LLM calls; all state is files in the repo.",
     )
-    .version(pkg.version)
+    .version(cliVersion(pkg.version))
     .addHelpText("after", ROOT_HELP_AFTER)
     .exitOverride()
     // Subcommands copy this when they are created, so it is set before registerCommands.

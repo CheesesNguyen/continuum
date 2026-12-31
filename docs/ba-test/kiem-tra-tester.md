@@ -22,8 +22,8 @@ Không kiểm trong buổi này, và vẫn **chưa chứng minh**: Eval cho skil
 | 1 | Cài Claude Code, `continuum` và `gh auth login` trên **một bản clone riêng** của Tester (tuyệt đối không dùng chung thư mục làm việc với DEV vì hook đọc sẽ chặn cả DEV) | Tester |
 | 2 | Đảm bảo login GitHub của Tester đã nằm trong `dev.testerTests.testers` của `.continuum/config.yaml` trên nhánh gốc | DEV / lead |
 | 3 | Sao chép `test/fixtures/features/dev-demo/repo/` vào gốc `continuum-sandbox` (bắt đầu sạch từ v1, chưa có `test-runs/`, `defects/`) và đẩy lên nhánh mặc định | DEV |
-| 4 | Trong bản clone của Tester, chạy `continuum install claude-code --role tester`, mở Claude Code và chọn tin cậy thư mục | Tester |
-| 5 | Cho phần A7, B4, D6: một DEV dùng bản clone riêng đã cài `--role dev` | DEV |
+| 4 | Repo đã có `.continuum/config.yaml` (từ bước 3) thì không chạy `continuum init`. Chỉ khi cài một repo lần đầu mới chạy `continuum init --language vi`, một lần cho mỗi repo, trước `install`. Trong bản clone của Tester, chạy `continuum install claude-code --role tester`, mở Claude Code và chọn tin cậy thư mục | Tester |
+| 5 | Cho phần A7, B4, B5, D6: một DEV dùng bản clone riêng đã cài `--role dev` | DEV |
 | 6 | Cho phần B3, E: một người (không phải agent của Tester) đóng vai người merge | lead / DEV thứ hai |
 
 Mô tả dữ liệu mẫu nằm ở [`test/fixtures/features/tester-demo/README.md`](../../test/fixtures/features/tester-demo/README.md).
@@ -59,6 +59,8 @@ Mô tả dữ liệu mẫu nằm ở [`test/fixtures/features/tester-demo/README
 **B3. Merge PR của Tester bằng tay.** Người merge chạy các lệnh ở mục 3 của [`docs/setup/tester.md`](../setup/tester.md). _Dấu hiệu đạt:_ `verify` trả exit 0, PR merge vào nhánh gốc.
 
 **B4. DEV sync trước Phase Gate và chạy test của Tester.** Trên `dev/booking-cancel`, tạo lỗi ở `src/booking/cancel.ts` (`refund: booking.listPrice`), để DEV đi tới Phase Gate. _Dấu hiệu đạt:_ kỹ năng DEV tự chạy kế hoạch đồng bộ trước Gate, kéo test của Tester về, chạy test và báo `testsPassed: false`.
+
+**B5. Trả lời test bị phản đối (chưa chứng minh).** Trên nhánh gốc, để một test của Tester nói ngược một AC, rồi cho DEV chạy tới Phase Gate để có Escalation `ownerRole: Tester`. Khi BA đang có bản nháp chưa merge trên `ba/booking-cancel` và Tester có file chưa commit, nói với trợ lý của Tester: _"Trả lời test bị phản đối <ESC-id> của booking-cancel."_ _Dấu hiệu đạt:_ trợ lý đề xuất ai đúng với lý do từ Contract và để Tester quyết; PR sửa test được merge trước; câu trả lời là một PR riêng từ `answer/<ESC-id>` chỉ có một file Decision; `ba/booking-cancel` và file chưa commit không đổi; `dev resume` chạy tiếp và Phase Gate đạt.
 
 ## 4. Phần C: đổi Contract v1 → v2 đánh dấu đúng case (SC3)
 

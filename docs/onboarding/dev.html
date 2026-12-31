@@ -207,9 +207,9 @@ pnpm build:binary bun-darwin-arm64
 mkdir -p ~/.local/bin
 cp dist/continuum-darwin-arm64 ~/.local/bin/continuum
 continuum --version</code></pre>
-<p>In ra <code>0.1.0</code> là được. Không tìm thấy lệnh thì thêm <code>~/.local/bin</code> vào <code>PATH</code>. Hook cũng gọi <code>continuum</code> qua <code>PATH</code>; thiếu nó thì hook cho qua hết.</p>
+<p>In ra số phiên bản kèm mã commit đã build, ví dụ <code>0.1.0+dbc8296</code>, là được. Không tìm thấy lệnh thì thêm <code>~/.local/bin</code> vào <code>PATH</code>. Hook cũng gọi <code>continuum</code> qua <code>PATH</code>; thiếu nó thì hook cho qua hết.</p>
 <p>Máy khác thì đổi tên đích: <code>bun-darwin-x64</code>, <code>bun-linux-x64</code>, <code>bun-linux-arm64</code>, <code>bun-windows-x64</code>, <code>bun-windows-arm64</code>. Mới thử trên Mac chip Apple. Máy nhận file chạy không cần Node hay Bun, nên bạn build một lần rồi chép cho BA và Tester được.</p>
-<p>Bản build nào cũng in <code>0.1.0</code>, nên không nhìn số mà biết bản cũ hay mới. Cả đội nên dùng file từ cùng một lần build.</p>
+<p>Cả đội phải thấy cùng một chuỗi phiên bản. Đuôi <code>.dirty</code> nghĩa là bản đó build từ mã còn thay đổi chưa commit, <code>+unknown</code> là lúc build không đọc được commit: đừng phát hai loại này cho cả đội.</p>
 <h3>2. Cài vào repo dự án, một lần cho cả đội</h3>
 <p>Ở thư mục gốc của repo dự án. <code>init</code> phải chạy trước, nếu không <code>install</code> từ chối.</p>
 <pre tabindex="0" role="group" aria-label="Lệnh hoặc kết quả"><code>continuum init --language vi

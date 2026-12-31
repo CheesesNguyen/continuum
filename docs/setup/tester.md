@@ -7,7 +7,11 @@ Phase 6 supports **Claude Code** for the Tester Workflow. Kiro gets the Tester s
 
 ## 1. Install for a Tester
 
-Use **your own clone** of the repo, never a checkout where a DEV works: the read hook also refuses a DEV's reads of the source. From the repo root, with `continuum` on your `PATH`:
+Use **your own clone** of the repo, never a checkout where a DEV works: the read hook also refuses a DEV's reads of the source.
+
+A repo that already has `.continuum/config.yaml` is set up: do not run `init`. Only when the repo is being set up for the first time, run `continuum init --language vi` (or `--language en`) once at the repo root, before `install`.
+
+From the repo root, with `continuum` on your `PATH`:
 
 ```sh
 continuum install claude-code --role tester

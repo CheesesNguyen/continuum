@@ -56,7 +56,9 @@ jobs:
         shell: bash
         run: |
           bin=$(ls dist/continuum-*)
-          test "$("$bin" --version)" = "$(node -p "require('./package.json').version")"
+          version=$("$bin" --version)
+          expected="$(node -p "require('./package.json').version")+$(git rev-parse --short HEAD)"
+          test "${version%.dirty}" = "$expected"
       - name: Compare schema export (native binary vs Node)
         if: matrix.smoke
         shell: bash

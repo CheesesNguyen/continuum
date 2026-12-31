@@ -1,6 +1,6 @@
 ---
 name: continuum-tester
-description: Use when a Tester wants to design, automate, run or re-run the tests of a feature that has a published Contract, or to record test results and Defects. This is the Tester Workflow Skill of Continuum. It runs the Tester Steps (design, automate, verify, done) with the continuum CLI from the Contract alone, without opening the source, hands the Test Design and Automate Slots to their skills by exact name, carries out every git plan itself, and asks the Tester only for manual steps and unsure classifications.
+description: Use when a Tester wants to design, automate, run or re-run the tests of a feature that has a published Contract, to record test results and Defects, or to answer a DEV's dispute of a Tester test (an Escalation owned by the Tester). This is the Tester Workflow Skill of Continuum. It runs the Tester Steps (design, automate, verify, done) with the continuum CLI from the Contract alone, without opening the source, hands the Test Design and Automate Slots to their skills by exact name, carries out every git plan itself, and asks the Tester only for manual steps and unsure classifications.
 ---
 
 # continuum-tester: the Tester Workflow Skill
@@ -119,6 +119,14 @@ are unsure. The CLI routes it by its classification:
 Only a later passing run of the case closes its Defect; nobody edits a Defect by hand. The guide:
 [references/classify.md](references/classify.md).
 
+## Disputed tests
+
+A DEV's Phase Gate can stop on an Escalation that says a Tester test contradicts an AC or a
+Decision. When the Tester says "answer the disputed test <ESC-id> on <feature>", skip Entry and
+follow [references/steps.md](references/steps.md), "Answering a disputed test". The Tester decides
+who is right; a wrong test is corrected and merged first; the answer is a Decision in its own pull
+request. An answer that would change what the Contract says is the BA's.
+
 ## When you ask the Tester
 
 Only these:
@@ -129,6 +137,7 @@ Only these:
 - How to start the app, when the README does not say.
 - Each manual step you cannot do yourself, and what the Tester saw.
 - A failure you cannot classify with confidence.
+- Who is right in a disputed test, and whether unfinished tests may go along with its correction.
 
 ## Dispatching the Slots
 

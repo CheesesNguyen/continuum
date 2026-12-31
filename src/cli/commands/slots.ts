@@ -43,9 +43,12 @@ const BASE_SKILLS: Readonly<Record<SlotName | DevSlotName | TesterSlotName, stri
   automate: "continuum-test-automate",
 };
 
+/** Every Slot, in the order `slots` prints them. */
+export const SLOT_ORDER = [...SLOT_NAMES, ...DEV_SLOT_NAMES, ...TESTER_SLOT_NAMES] as const;
+
 /** The BA Slots, DEV Slots, then Tester Slots, in fixed order, each with its team binding or Base Skill. */
 export function resolveSlots(bindings: SlotBindings = {}): SlotEntry[] {
-  return [...SLOT_NAMES, ...DEV_SLOT_NAMES, ...TESTER_SLOT_NAMES].map((slot) => {
+  return SLOT_ORDER.map((slot) => {
     const bound = bindings[slot];
     return bound === undefined
       ? { slot, skill: BASE_SKILLS[slot], source: "base" }

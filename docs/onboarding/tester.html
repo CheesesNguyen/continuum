@@ -184,7 +184,7 @@ main>p,main>ul,main>ol,.rec,.steps,.lead{max-width:none}
 <div><dt>Decision</dt><dd>Điều đã chốt thêm, kèm lý do. Test cũng phải theo.</dd></div>
 <div><dt>Test Spec</dt><dd>Bộ test case của bạn cho một Contract Version. Mỗi test case có mã <code>TC-001</code>, <code>TC-002</code>… và nêu AC nó kiểm.</dd></div>
 <div><dt>Defect</dt><dd>Một test case trượt khi kiểm phần DEV đã làm xong.</dd></div>
-<div><dt>Escalation</dt><dd>Câu hỏi chính thức gửi Role khác. Bạn gửi DEV khi không có cách bấm hay gọi từ bên ngoài.</dd></div>
+<div><dt>Escalation</dt><dd>Câu hỏi chính thức gửi Role khác. Bạn gửi DEV khi không có cách bấm hay gọi từ bên ngoài. DEV gửi bạn khi cho rằng test của bạn sai.</dd></div>
 <div><dt>Phase Gate</dt><dd>Chốt kiểm của DEV cuối mỗi phần việc. Test tự động của bạn được chạy ở đây.</dd></div>
 <div><dt>Sign-off</dt><dd>Lần bạn nghiệm thu một Contract Version, với tư cách Required Reviewer.</dd></div>
 <div><dt>Pull request</dt><dd>Đề nghị gộp thay đổi trên GitHub. Agent mở giúp, người khác bấm gộp.</dd></div>
@@ -211,7 +211,7 @@ main>p,main>ul,main>ol,.rec,.steps,.lead{max-width:none}
 <ol>
 <li>Cài Claude Code và đăng nhập theo hướng dẫn của công ty.</li>
 <li>Mở ứng dụng Terminal (cửa sổ gõ lệnh). Nhờ DEV chỉ cách vào đúng thư mục dự án của bạn.</li>
-<li>Gõ <code>continuum --version</code>. Thấy <code>0.1.0</code> là được.</li>
+<li>Gõ <code>continuum --version</code>. Thấy một chuỗi như <code>0.1.0+dbc8296</code> là được. Cả đội phải thấy cùng một chuỗi; khác nhau thì nhờ DEV gửi lại file chạy.</li>
 <li>Gõ <code>claude</code>. Khi được hỏi có tin thư mục này không, chọn tin.</li>
 <li>Thử hook: bảo agent đọc một file trong thư mục code, ví dụ <code>src/</code>. Phải thấy bị chặn với mã <code>hook/read-outside</code>. Không bị chặn thì nhờ DEV cài lại bước 4 ở trên.</li>
 </ol>
@@ -294,7 +294,16 @@ DEF-20261231-813e (owner BA, requirement-gap, TC-003, REQ-002.AC-01)</code></pre
 <section class="rec"><h3>Pull request của bạn trượt (<code>verify/tester-scope</code>)</h3>
 <dl class="kv"><div><dt>Nghĩa là</dt><dd>Tên GitHub của bạn chưa có trong danh sách Tester, hoặc pull request sửa file không thuộc Tester.</dd></div><div><dt>Bạn làm</dt><dd>Nhờ DEV kiểm danh sách, hoặc bảo agent bỏ file thừa.</dd></div></dl></section>
 <section class="rec"><h3>DEV bảo test của bạn sai</h3>
-<dl class="kv"><div><dt>Nghĩa là</dt><dd>DEV không tự sửa được. Phase Gate gửi bạn một Escalation, kèm AC hoặc Decision mà test nói ngược.</dd></div><div><dt>Bạn làm</dt><dd>Đối chiếu với AC và chốt ai đúng, kèm lý do. Câu trả lời phải thành một Decision trên nhánh chính thì DEV mới đi tiếp. Skill Tester chưa có bước riêng cho việc này, nên nhờ BA hoặc DEV ghi giúp.</dd></div></dl></section>
+<dl class="kv"><div><dt>Nghĩa là</dt><dd>DEV không được tự sửa test của bạn, nên Phase Gate gửi bạn một Escalation, kèm AC hoặc Decision mà test nói ngược. DEV đưa bạn mã <code>ESC-</code> của nó, và dừng ở đó cho tới khi câu trả lời của bạn thành một Decision trên nhánh chính.</dd></div>
+<div class="you"><dt>Bạn nói</dt><dd>“Trả lời test bị phản đối ESC-20261231-1f05 của huy-dat-phong.”</dd></div>
+<div><dt>Agent làm</dt><dd>Đọc câu hỏi trên nhánh của DEV, so test với Contract và Decision, rồi đề xuất ai đúng kèm lý do. Không lấy code làm lý do. Việc bạn đang làm dở trên máy vẫn giữ nguyên.</dd></div>
+<div><dt>Bạn quyết</dt><dd>Một trong ba:</dd></div></dl>
+<ul>
+<li><strong>Test sai.</strong> Agent sửa test và mở pull request như thường lệ. Nhờ gộp pull request này <strong>trước</strong>. Gộp xong, nói lại câu trên để agent ghi câu trả lời. Làm ngược thứ tự thì DEV chạy tiếp vẫn gặp test cũ.</li>
+<li><strong>Test đúng.</strong> Agent ghi lý do của bạn. DEV sửa code.</li>
+<li><strong>Contract không nói rõ.</strong> Đừng tự chốt. Nhờ BA nói với agent của họ “trả lời Escalation” kèm mã đó, vì chỉ BA được thêm hay đổi điều Contract nói.</li>
+</ul>
+<p>Câu trả lời nằm trong một pull request riêng, chỉ có một file Decision. Nhờ DEV gộp, rồi báo họ chạy tiếp. Test của bạn còn dở thì agent hỏi trước khi gửi kèm bản sửa.</p></section>
 <section class="rec"><h3>Agent không gửi được lên GitHub</h3>
 <dl class="kv"><div><dt>Bạn làm</dt><dd>Agent có thể nhờ bạn gõ <code>! gh auth login</code> để đăng nhập lại; đó là lệnh duy nhất nó được nhờ. Lỗi có chữ <code>x509</code> hoặc <code>OSStatus</code> thì gửi DEV: hộp an toàn của Claude Code đang chặn GitHub.</dd></div></dl></section>
 
@@ -317,6 +326,7 @@ DEF-20261231-813e (owner BA, requirement-gap, TC-003, REQ-002.AC-01)</code></pre
 <h2 id="gioi-han">Điều chưa chắc và giới hạn</h2>
 <ul>
 <li><strong>Chưa có Tester thật nào chạy trọn luồng này.</strong> Lần chạy thử duy nhất dừng ở Test Spec: chưa chạy test, chưa có Defect. Hook đọc chưa được quan sát chặn thật trong Claude Code, nên hãy thử nó khi chuẩn bị.</li>
+<li>Cách trả lời khi DEV bảo test sai mới được chạy thử bằng lệnh trên repo tạm, chưa qua agent hay Tester thật.</li>
 <li>Không máy nào chứng minh được test được thiết kế mà không nhìn code.</li>
 <li>Máy nối test với test case bằng chữ <code>TC-001</code> trong file. Một file nhắc mã đó mà không kiểm gì vẫn được tính.</li>
 <li>Kết quả và loại Defect là do bạn và agent báo. Chọn sai loại thì việc về sai người.</li>

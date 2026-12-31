@@ -7,6 +7,14 @@ Phase 5 supports **Claude Code** for the DEV Workflow. Kiro gets the DEV skills 
 
 ## 1. Install for a DEV
 
+**Setting up a repo for the first time:** `init` runs once per repo, at the repo root, before any `install`. Without it `install` refuses.
+
+```sh
+continuum init --language vi    # or --language en: the language Contracts are written in
+```
+
+A repo that already has `.continuum/config.yaml` is set up: do not run `init` again.
+
 From the repo root, with `continuum` on your `PATH`:
 
 ```sh

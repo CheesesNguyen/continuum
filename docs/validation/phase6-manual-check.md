@@ -48,6 +48,7 @@ Mark each row `pass`, `fail` or `not run`. For a failure, attach a screenshot an
 | B2 | `tester spec --check-tests` passes; a test naming an unknown `TC-` ID or importing an LLM SDK fails |  |  |
 | B3 | The Tester pull request merges by hand after `verify` (exit 0) |  |  |
 | B4 | The DEV's next Phase Gate syncs and runs the Tester tests; a seeded bug gives `testsPassed: false` |  |  |
+| B5 | The Tester answers a disputed test: the correction merges first, the answer is one Decision from `answer/<ESC-id>`, and `ba/<feature>` and uncommitted files stay unchanged |  |  |
 
 ### Part C: a Contract Change flags cases (SC3)
 

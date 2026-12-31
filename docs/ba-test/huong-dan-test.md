@@ -10,7 +10,7 @@ Anh/chị sẽ dùng Claude Code để viết một yêu cầu (Contract) cùng 
 | 2    | Có sẵn thư mục repo của dự án trên máy, có code thật của hệ thống (để hỏi ở kịch bản B)                      | nhờ DEV/anh làm trước |
 | 3    | Đặt file chạy `continuum` vào máy; gõ `continuum --version` trong terminal phải ra số phiên bản             | nhờ DEV/anh làm trước |
 | 4    | Đăng nhập GitHub một lần bằng `gh auth login` (cần cho kịch bản C)                                          | nhờ DEV/anh làm trước |
-| 5    | Mở terminal trong thư mục repo, chạy `continuum install claude-code`. Lệnh chỉ ghi file, không sửa cài đặt | Anh/chị (hoặc DEV)    |
+| 5    | Mở terminal trong thư mục repo, chạy `continuum install claude-code`. Lệnh chỉ ghi file, không sửa cài đặt. Repo chưa có `.continuum/config.yaml` (cài lần đầu) thì trước đó chạy `continuum init --language vi`, một lần cho mỗi repo; đã có thì không chạy lại | Anh/chị (hoặc DEV)    |
 | 6    | Mở Claude Code trong thư mục repo đó (gõ `claude`)                                                          | Anh/chị               |
 
 Nếu bước 5 báo lỗi, chụp màn hình gửi lại và dừng. Trên macOS, nếu trợ lý báo "hộp an toàn (sandbox) chặn GitHub" thì nhờ DEV chỉnh một cài đặt; anh/chị không cần đăng nhập lại.

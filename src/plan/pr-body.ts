@@ -23,8 +23,7 @@ export interface PrBodyInput {
   readonly open: OpenCounts;
 }
 
-const MANUAL_MERGE =
-  "A DEV merges this pull request by hand; automatic merging arrives in Phase 4.";
+const MANUAL_MERGE = "A DEV checks this pull request and merges it by hand.";
 
 function readinessText(version: ContractVersion): string {
   const { passed, findings } = version.readiness;

@@ -1,5 +1,7 @@
 import { describe, expect, test } from "vitest";
+import { resolveSlots } from "../../src/cli/commands/slots.ts";
 import { run } from "../../src/cli/main.ts";
+import { DecisionId, DefectId, EscalationId, TestRunId } from "../../src/schemas/common.ts";
 import { captureOutput } from "../helpers/capture.ts";
 
 // `--help` for the root and every command, asserted inline (no snapshot files). Help is always
@@ -278,8 +280,9 @@ Options:
   --json      write a { ok, data, errors } envelope on stdout
   -h, --help  display help for command
 
-Slots are listed in the order elicit, decompose, resolve-review. Exits 0; 2
-when config.yaml is invalid.
+Slots are listed in the order
+elicit, decompose, resolve-review, plan, implement, test-design, automate.
+Exits 0; 2 when config.yaml is invalid.
 `;
 
 const INSTALL_HELP = `Usage: continuum install [options] [command]
@@ -555,7 +558,7 @@ Record the answer to an Escalation as a Decision
 
 Arguments:
   feature         the feature the Escalation belongs to
-  ESC-id          the Escalation ID, such as ESC-0a1b
+  ESC-id          the Escalation ID, such as ESC-20261129-7f3a
 
 Options:
   --input <file>  the draft Decision as YAML or JSON, or - to read it from stdin
@@ -869,6 +872,29 @@ async function helpOf(argv: readonly string[]) {
 }
 
 describe("--help", () => {
+  test("every example record ID in a help text is one the schema accepts", async () => {
+    // Arrange
+    const schemas = { ESC: EscalationId, DEC: DecisionId, DEF: DefectId, RUN: TestRunId };
+
+    // Act: examples only; a placeholder such as <ESC-id> has no digit after the prefix
+    const outputs = await Promise.all(CASES.map(([, argv]) => helpOf(argv)));
+    const examples = outputs.flatMap((o) => o.stdout.match(/\b(ESC|DEC|DEF|RUN)-\d[\w-]*/g) ?? []);
+
+    // Assert
+    const rejected = examples.filter(
+      (id) => !schemas[id.slice(0, 3) as keyof typeof schemas].safeParse(id).success,
+    );
+    expect(examples).not.toEqual([]);
+    expect(rejected).toEqual([]);
+  });
+
+  test("slots help names every Slot the command prints, in the printed order", async () => {
+    const result = await helpOf(["slots", "--help"]);
+
+    const printed = resolveSlots().map((entry) => entry.slot);
+    expect(result.stdout.replace(/\s+/g, " ")).toContain(`order ${printed.join(", ")}.`);
+  });
+
   test.each(CASES)("%s prints its help on stdout and exits 0", async (_name, argv, expected) => {
     // Act
     const result = await helpOf(argv);

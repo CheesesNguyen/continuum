@@ -29,7 +29,7 @@ Không kiểm trong buổi này, và vẫn **chưa chứng minh**: Eval cho skil
 | 3    | Có repo `continuum-sandbox` với remote GitHub mà DEV push và mở PR được; `gh auth login` đã xong. **Đừng bật `dev.planApproval` hay `dev.extraChecks`** (xem mục "Giới hạn đã biết") | DEV                   |
 | 4    | Sao chép thư mục `test/fixtures/features/dev-demo/repo/` của Continuum vào gốc sandbox, **xoá `src/booking/cancel.ts`** (để agent tự viết), rồi commit và push lên nhánh mặc định | DEV                   |
 | 5    | Trong `.continuum/config.yaml` của sandbox thêm khối `dev` dưới đây, rồi commit và push **trong một pull request riêng** (config `dev` đọc từ nhánh gốc)                    | DEV                   |
-| 6    | Chạy `continuum install claude-code --role dev`, rồi mở Claude Code trong thư mục repo. Chọn tin cậy (trust) thư mục                                                      | DEV                   |
+| 6    | `continuum init` chạy một lần cho mỗi repo, trước `install`. Sandbox đã có `.continuum/config.yaml` từ bước 4 thì không chạy; repo chưa có file đó thì chạy `continuum init --language vi` trước. Sau đó chạy `continuum install claude-code --role dev`, rồi mở Claude Code trong thư mục repo. Chọn tin cậy (trust) thư mục                                                      | DEV                   |
 | 7    | Cho phần C: một người đóng vai BA, có Claude Code riêng (máy khác hoặc thư mục clone khác) đã `continuum install claude-code`                                              | founder nhờ một BA    |
 | 8    | Cho phần E: một người (không phải agent của DEV) đóng vai người merge, có `continuum` và quyền đọc repo                                                                    | founder / DEV thứ hai |
 

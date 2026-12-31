@@ -99,7 +99,7 @@ function answerOf(decisions: readonly Decision[], escalationId: string): Decisio
 
 function reportUnanswered(unanswered: readonly Escalation[], output: DevOutput): number {
   const ids = unanswered.map((e) => e.id).join(", ");
-  const message = `no Decision on this branch answers ${ids}; wait for the BA's answer to reach the base branch, then sync and run \`continuum dev resume\` again`;
+  const message = `no Decision on this branch answers ${ids}; wait for the answer of the Role that owns it to reach the base branch, then sync and run \`continuum dev resume\` again`;
   const rule = "dev/escalation-unanswered";
   if (output.isJson) {
     output.context.writeOut(jsonEnvelope(false, null, [{ rule, message }]));

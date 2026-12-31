@@ -58,9 +58,9 @@ cp dist/continuum-darwin-arm64 ~/.local/bin/continuum
 continuum --version
 ```
 
-Lệnh cuối in `0.1.0` là được. Nếu máy báo không tìm thấy lệnh, thêm `~/.local/bin` vào `PATH`.
+Lệnh cuối in số phiên bản kèm mã commit đã build, ví dụ `0.1.0+dbc8296`, là được. Nếu máy báo không tìm thấy lệnh, thêm `~/.local/bin` vào `PATH`.
 
-Máy khác thì thay `bun-darwin-arm64` (Mac chip Apple) bằng `bun-darwin-x64`, `bun-linux-x64`, `bun-linux-arm64`, `bun-windows-x64` hoặc `bun-windows-arm64`. Đến nay file chạy mới được thử trên Mac chip Apple. Bản build nào cũng in `0.1.0`, nên cả đội hãy dùng file từ cùng một lần build.
+Máy khác thì thay `bun-darwin-arm64` (Mac chip Apple) bằng `bun-darwin-x64`, `bun-linux-x64`, `bun-linux-arm64`, `bun-windows-x64` hoặc `bun-windows-arm64`. Đến nay file chạy mới được thử trên Mac chip Apple. Cả đội phải thấy cùng một chuỗi phiên bản. Đuôi `.dirty` nghĩa là bản đó build từ mã còn thay đổi chưa commit, `+unknown` là lúc build không đọc được commit: đừng phát hai loại này cho cả đội.
 
 ### 2. Cài vào repo của dự án
 
@@ -132,7 +132,7 @@ Mọi lệnh đều có `--help`. Mã thoát: 0 là ổn, 1 là Gate hoặc lu�
 
 ## Đã chạy được tới đâu
 
-**Đã có test tự động:** các Gate, Contract Version không sửa lén được, Sign-off giả bị từ chối, Escalation và Defect về đúng Role, các luật `verify`. Bộ test hiện có 4.530 test đạt, 1 bỏ qua.
+**Đã có test tự động:** các Gate, Contract Version không sửa lén được, Sign-off giả bị từ chối, Escalation và Defect về đúng Role, các luật `verify`. Bộ test hiện có 4.556 test đạt, 1 bỏ qua.
 
 **Đã chạy với agent thật:** ba phiên Claude Code mới, mỗi phiên nhận một Contract và một module có 8 chỗ lệch cài sẵn. Cả ba lần đều tìm đủ 8 chỗ và nêu đúng mã. Đây là một module, một Contract và một model, chưa phải kết luận chung. Chi tiết: [criterion-1.md](docs/validation/criterion-1.md).
 

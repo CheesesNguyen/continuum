@@ -214,7 +214,7 @@ export function registerEscalation(
     .command("answer")
     .description("Record the answer to an Escalation as a Decision")
     .argument("<feature>", "the feature the Escalation belongs to")
-    .argument("<ESC-id>", "the Escalation ID, such as ESC-0a1b")
+    .argument("<ESC-id>", "the Escalation ID, such as ESC-20261129-7f3a")
     .requiredOption(
       "--input <file>",
       "the draft Decision as YAML or JSON, or - to read it from stdin",
